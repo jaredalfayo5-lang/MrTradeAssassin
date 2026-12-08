@@ -1,14 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { observer } from 'mobx-react-lite';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
+import { useStore } from '@/hooks/useStore';
 import {
     CONNECTION_STATUS,
     authData$,
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import Chart from '../chart/chart';
 import './manual-trader.scss';
 
 type TradeKind = 'OVER_UNDER' | 'MATCH_DIFF' | 'EVEN_ODD';
+type TradeMode = 'CLASSIC' | 'DIGITS';
+type ClassicKind = 'RISE_FALL' | 'HIGHER_LOWER' | 'TOUCH_NO_TOUCH';
 type Quote = { id: string; ask_price: number; payout: number; profit?: number };
 type Position = {
     id: string;
@@ -57,7 +62,12 @@ const formatMoney = (value?: number, currency = 'USD') =>
         : '—';
 
 const ManualTrader = () => {
-    const [symbol, setSymbol] = useState('1HZ100V');
+    const { chart_store } = useStore();
+    const [symbol, setSymbol] = useState(chart_store.symbol || '1HZ100V');
+    const [tradeMode, setTradeMode] = useState<TradeMode>('CLASSIC');
+    const [classicKind, setClassicKind] = useState<ClassicKind>('RISE_FALL');
+    const [classicBarrier, setClassicBarrier] = useState('+0.1');
+    const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm'>('t');
     const [ticks, setTicks] = useState<Tick[]>([]);
     const [kind, setKind] = useState<TradeKind>('OVER_UNDER');
     const [barrier, setBarrier] = useState(5);
@@ -74,6 +84,10 @@ const ManualTrader = () => {
     const tickSubscriptionId = useRef<string | null>(null);
     const latestTicks = useRef<Tick[]>([]);
     const apiRef = useRef<any>(null);
+
+    useEffect(() => {
+        if (chart_store.symbol && chart_store.symbol !== symbol) setSymbol(chart_store.symbol);
+    }, [chart_store.symbol]);
 
     const stake = Number(stakeInput);
     const currency = account?.currency || 'USD';
@@ -188,11 +202,13 @@ const ManualTrader = () => {
         }
         setQuoteLoading(true);
         const timer = setTimeout(async () => {
-            const contracts = kind === 'OVER_UNDER'
-                ? ['DIGITOVER', 'DIGITUNDER']
-                : kind === 'MATCH_DIFF'
-                    ? ['DIGITMATCH', 'DIGITDIFF']
-                    : ['DIGITEVEN', 'DIGITODD'];
+            const contracts = tradeMode === 'CLASSIC'
+                ? classicKind === 'RISE_FALL' ? ['CALL', 'PUT'] : classicKind === 'HIGHER_LOWER' ? ['HIGHER', 'LOWER'] : ['ONETOUCH', 'NOTOUCH']
+                : kind === 'OVER_UNDER'
+                    ? ['DIGITOVER', 'DIGITUNDER']
+                    : kind === 'MATCH_DIFF'
+                        ? ['DIGITMATCH', 'DIGITDIFF']
+                        : ['DIGITEVEN', 'DIGITODD'];
             const makeRequest = (contract_type: string) => ({
                 proposal: 1,
                 amount: stake,
@@ -200,9 +216,10 @@ const ManualTrader = () => {
                 contract_type,
                 currency,
                 duration,
-                duration_unit: 't',
+                duration_unit: tradeMode === 'CLASSIC' ? durationUnit : 't',
                 underlying_symbol: symbol,
-                ...(kind !== 'EVEN_ODD' ? { barrier } : {}),
+                ...(tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' ? { barrier: String(barrier) } : {}),
+                ...(tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' ? { barrier: classicBarrier } : {}),
             });
             try {
                 const [first, second] = await Promise.all(contracts.map(contract => doUntilDone(() => api.send(makeRequest(contract)), [], api_base)));
@@ -228,7 +245,7 @@ const ManualTrader = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [symbol, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
+    }, [symbol, tradeMode, classicKind, classicBarrier, durationUnit, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
 
     useEffect(() => {
         const api: any = api_base.api;
@@ -271,11 +288,13 @@ const ManualTrader = () => {
                 throw new Error(response?.error?.message || 'Deriv did not confirm the purchase.');
             }
             const contractId = String(response.buy.contract_id);
-            const contract = kind === 'OVER_UNDER'
-                ? (side === 'primary' ? 'Over' : 'Under')
-                : kind === 'MATCH_DIFF'
-                    ? (side === 'primary' ? 'Matches' : 'Differs')
-                    : (side === 'primary' ? 'Even' : 'Odd');
+            const contract = tradeMode === 'CLASSIC'
+                ? (classicKind === 'RISE_FALL' ? (side === 'primary' ? 'Rise' : 'Fall') : classicKind === 'HIGHER_LOWER' ? (side === 'primary' ? 'Higher' : 'Lower') : (side === 'primary' ? 'Touch' : 'No Touch'))
+                : kind === 'OVER_UNDER'
+                    ? (side === 'primary' ? 'Over' : 'Under')
+                    : kind === 'MATCH_DIFF'
+                        ? (side === 'primary' ? 'Matches' : 'Differs')
+                        : (side === 'primary' ? 'Even' : 'Odd');
             setPositions(previous => [{
                 id: contractId,
                 symbol,
@@ -293,7 +312,7 @@ const ManualTrader = () => {
         } finally {
             setTradeLoading(false);
         }
-    }, [quotes, isAuthorized, isDemo, tradeLoading, kind, symbol, stake]);
+    }, [quotes, isAuthorized, isDemo, tradeLoading, tradeMode, classicKind, kind, symbol, stake]);
 
     const sell = async (contractId: string) => {
         const api: any = api_base.api;
@@ -307,10 +326,10 @@ const ManualTrader = () => {
         }
     };
 
-    const primaryName = kind === 'OVER_UNDER' ? 'Over' : kind === 'MATCH_DIFF' ? 'Matches' : 'Even';
-    const oppositeName = kind === 'OVER_UNDER' ? 'Under' : kind === 'MATCH_DIFF' ? 'Differs' : 'Odd';
-    const primaryContract = kind === 'OVER_UNDER' ? 'DIGITOVER' : kind === 'MATCH_DIFF' ? 'DIGITMATCH' : 'DIGITEVEN';
-    const oppositeContract = kind === 'OVER_UNDER' ? 'DIGITUNDER' : kind === 'MATCH_DIFF' ? 'DIGITDIFF' : 'DIGITODD';
+    const primaryName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Rise' : classicKind === 'HIGHER_LOWER' ? 'Higher' : 'Touch') : kind === 'OVER_UNDER' ? 'Over' : kind === 'MATCH_DIFF' ? 'Matches' : 'Even';
+    const oppositeName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Fall' : classicKind === 'HIGHER_LOWER' ? 'Lower' : 'No Touch') : kind === 'OVER_UNDER' ? 'Under' : kind === 'MATCH_DIFF' ? 'Differs' : 'Odd';
+    const primaryContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'CALL' : classicKind === 'HIGHER_LOWER' ? 'HIGHER' : 'ONETOUCH') : kind === 'OVER_UNDER' ? 'DIGITOVER' : kind === 'MATCH_DIFF' ? 'DIGITMATCH' : 'DIGITEVEN';
+    const oppositeContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'PUT' : classicKind === 'HIGHER_LOWER' ? 'LOWER' : 'NOTOUCH') : kind === 'OVER_UNDER' ? 'DIGITUNDER' : kind === 'MATCH_DIFF' ? 'DIGITDIFF' : 'DIGITODD';
 
     return (
         <main className='ta-manual-trader'>
@@ -318,7 +337,7 @@ const ManualTrader = () => {
                 <div>
                     <span className='ta-manual-trader__eyebrow'>TRADE ASSASSIN · MANUAL EXECUTION</span>
                     <h1>Manual Trader</h1>
-                    <p>Live digit analysis and direct Deriv contract execution.</p>
+                    <p>Classic Deriv manual trading with a separate digit-trading workspace.</p>
                 </div>
                 <div className={`ta-manual-trader__feed ta-manual-trader__feed--${feedStatus === 'LIVE' ? 'live' : 'idle'}`}>
                     <i /> {feedStatus}
@@ -329,7 +348,7 @@ const ManualTrader = () => {
                 <div className='ta-manual-trader__market-icon'>▥</div>
                 <div className='ta-manual-trader__market-select'>
                     <label htmlFor='ta-market-select'>Market</label>
-                    <select id='ta-market-select' value={symbol} onChange={event => setSymbol(event.target.value)}>
+                    <select id='ta-market-select' value={symbol} onChange={event => { const nextSymbol = event.target.value; setSymbol(nextSymbol); chart_store.onSymbolChange(nextSymbol); }}>
                         {MARKETS.map(market => <option key={market.value} value={market.value}>{market.label}</option>)}
                     </select>
                     <span>{price} <small>{latestTick ? 'LIVE PRICE' : 'WAITING FOR PRICE'}</small></span>
@@ -339,6 +358,14 @@ const ManualTrader = () => {
                     <strong>{isAuthorized ? formatMoney(Number(account.balance), currency) : '—'}</strong>
                     <small>{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT · BUY LOCKED') : 'SIGN IN TO TRADE'}</small>
                 </div>
+            </section>
+
+            <section className='ta-manual-trader__classic-chart' aria-label='Classic Deriv trading chart'>
+                <div className='ta-manual-trader__section-heading'>
+                    <div><h2>Classic DTrader chart</h2><p>Deriv SmartCharts · market selector · timeframes · chart types · drawing tools</p></div>
+                    <span className='ta-manual-trader__quote-state'>LIVE CHART</span>
+                </div>
+                <Chart show_digits_stats={false} />
             </section>
 
             <section className='ta-manual-trader__chart'>
@@ -385,7 +412,19 @@ const ManualTrader = () => {
                     <div><h2>Trade ticket</h2><p>Choose a contract, prediction and stake.</p></div>
                     <span className='ta-manual-trader__quote-state'>{quoteLoading ? 'UPDATING QUOTES…' : 'LIVE DERIV QUOTES'}</span>
                 </div>
-                <div className='ta-manual-trader__types'>
+                <div className='ta-manual-trader__mode-switch' role='tablist' aria-label='Manual trading mode'>
+                    <button type='button' role='tab' aria-selected={tradeMode === 'CLASSIC'} className={tradeMode === 'CLASSIC' ? 'is-active' : ''} onClick={() => setTradeMode('CLASSIC')}>Classic DTrader</button>
+                    <button type='button' role='tab' aria-selected={tradeMode === 'DIGITS'} className={tradeMode === 'DIGITS' ? 'is-active' : ''} onClick={() => setTradeMode('DIGITS')}>Digit Trader</button>
+                </div>
+                {tradeMode === 'CLASSIC' && <div className='ta-manual-trader__types'>
+                    {([['RISE_FALL', 'Rise / Fall'], ['HIGHER_LOWER', 'Higher / Lower'], ['TOUCH_NO_TOUCH', 'Touch / No Touch']] as [ClassicKind, string][]).map(([value, label]) => (
+                        <button type='button' key={value} className={classicKind === value ? 'is-active' : ''} onClick={() => setClassicKind(value)}>{label}</button>
+                    ))}
+                </div>}
+                {tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' && <label className='ta-manual-trader__classic-barrier'>Barrier (relative to entry price)
+                    <input type='text' inputMode='decimal' value={classicBarrier} onChange={event => setClassicBarrier(event.target.value)} placeholder='+0.1 or -0.1' />
+                </label>}
+                {tradeMode === 'DIGITS' && <div className='ta-manual-trader__types'>
                     {([
                         ['OVER_UNDER', 'Over / Under'],
                         ['MATCH_DIFF', 'Matches / Differs'],
@@ -393,8 +432,8 @@ const ManualTrader = () => {
                     ] as [TradeKind, string][]).map(([value, label]) => (
                         <button key={value} className={kind === value ? 'is-active' : ''} onClick={() => setKind(value)}>{label}</button>
                     ))}
-                </div>
-                {kind !== 'EVEN_ODD' && (
+                </div>}
+                {tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' && (
                     <div className='ta-manual-trader__barriers' aria-label='Digit prediction'>
                         {Array.from({ length: 10 }, (_, digit) => (
                             <button key={digit} className={barrier === digit ? 'is-active' : ''} onClick={() => setBarrier(digit)}>{digit}</button>
@@ -403,8 +442,13 @@ const ManualTrader = () => {
                 )}
                 <div className='ta-manual-trader__settings'>
                     <label>Duration
-                        <div><input type='number' min='1' max='10' value={duration} onChange={event => setDuration(Math.max(1, Math.min(10, Number(event.target.value) || 1)))} /><span>ticks</span></div>
+                        <div><input type='number' min='1' max={tradeMode === 'CLASSIC' ? (durationUnit === 'm' ? 1440 : durationUnit === 's' ? 86400 : 10) : 10} value={duration} onChange={event => setDuration(Math.max(1, Math.min(tradeMode === 'CLASSIC' ? (durationUnit === 'm' ? 1440 : durationUnit === 's' ? 86400 : 10) : 10, Number(event.target.value) || 1)))} /><span>{tradeMode === 'CLASSIC' ? (durationUnit === 't' ? 'ticks' : durationUnit === 's' ? 'seconds' : 'minutes') : 'ticks'}</span></div>
                     </label>
+                    {tradeMode === 'CLASSIC' && <label>Duration unit
+                        <select value={durationUnit} onChange={event => setDurationUnit(event.target.value as 't' | 's' | 'm')}>
+                            <option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option>
+                        </select>
+                    </label>}
                     <label>Stake ({currency})
                         <div><input type='number' min='0.35' step='0.01' value={stakeInput} onChange={event => setStakeInput(event.target.value)} /><span>stake</span></div>
                     </label>
@@ -440,4 +484,4 @@ const ManualTrader = () => {
     );
 };
 
-export default ManualTrader;
+export default observer(ManualTrader);

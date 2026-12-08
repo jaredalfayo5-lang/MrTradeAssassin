@@ -1094,3 +1094,40 @@
         width: 100%;
     }
 }
+
+
+/* Portal layer: keep the account menu above sticky headers, tabs and page panels. */
+.acc-dropdown--portal {
+    position: fixed !important;
+    z-index: 10000 !important;
+    display: block;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    max-width: calc(100vw - 24px);
+    border: 1px solid rgba(53, 214, 232, 0.55);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
+    border-radius: 12px;
+    background: #0b1421;
+    isolation: isolate;
+}
+
+.acc-dropdown--portal .acc-dropdown__account {
+    min-height: 68px;
+    padding: 12px 16px;
+}
+
+.acc-dropdown--portal .acc-dropdown__heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #0b1421;
+}
+
+@media (max-width: 767px) {
+    .acc-dropdown--portal {
+        width: calc(100vw - 24px);
+        max-height: calc(100dvh - 100px);
+        border-radius: 12px;
+    }
+}

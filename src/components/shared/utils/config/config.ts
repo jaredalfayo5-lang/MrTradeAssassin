@@ -244,12 +244,21 @@ export const generateOAuthURL = async (prompt?: string) => {
         // The app handles the OAuth callback on its root route. This exact URI
         // must also be registered in the Deriv application settings.
         const redirectUrl = window.location.origin;
-        const authUrl = new URL('auth', hostname);
+        // Use the documented OAuth authorization endpoint explicitly. Keeping
+        // this absolute avoids accidental path changes if the configured base URL
+        // is ever edited (for example, losing the /oauth2/ segment).
+        const authEndpoint =
+            environment === 'production'
+                ? 'https://auth.deriv.com/oauth2/auth'
+                : 'https://staging-auth.deriv.com/oauth2/auth';
+        const authUrl = new URL(authEndpoint);
         authUrl.search = new URLSearchParams({
             response_type: 'code',
             client_id: clientId,
             redirect_uri: redirectUrl,
-            scope: 'trade',
+            // Account management is required by the account discovery flow;
+            // trade enables the bot's trading operations.
+            scope: 'trade account_manage',
             state: csrfToken,
             code_challenge: codeChallenge,
             code_challenge_method: 'S256',

@@ -256,3 +256,29 @@ textarea:focus {
         padding-inline: 1rem;
     }
 }
+
+
+/* MrTradeAssassin brand surfaces: keep the palette visible over Deriv theme modes. */
+body.theme.theme--dark,
+body.theme.theme--light {
+    background: #080d16 !important;
+    color: #c6d2e1 !important;
+}
+body.theme.theme--dark #root,
+body.theme.theme--light #root,
+body.theme.theme--dark .layout,
+body.theme.theme--light .layout,
+body.theme.theme--dark .main-body,
+body.theme.theme--light .main-body {
+    min-height: 100vh;
+    background: #080d16 !important;
+    color: #c6d2e1 !important;
+}
+.mta-landing-layout,
+.mta-landing-layout .main-body,
+.mta-landing-layout .main-body__content {
+    height: auto !important;
+    min-height: 100vh !important;
+    overflow: visible !important;
+    background: #080d16 !important;
+}

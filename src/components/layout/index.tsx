@@ -15,7 +15,9 @@ const Layout = observer(() => {
     const { isDesktop } = useDevice();
     const store = useStore();
     const is_quick_strategy_active = store?.quick_strategy?.is_open;
-    const isCallbackPage = window.location.pathname === '/callback';
+    const pathname = window.location.pathname;
+    const isCallbackPage = pathname === '/callback' || pathname === '/auth/deriv/callback';
+    const isLandingPage = pathname === '/';
 
     const checkClientAccount = JSON.parse(localStorage.getItem('clientAccounts') ?? '{}');
     const getQueryParams = new URLSearchParams(window.location.search);
@@ -27,15 +29,11 @@ const Layout = observer(() => {
         currency === 'demo' ||
         currency === '';
     const [clientHasCurrency, setClientHasCurrency] = useState(ifClientAccountHasCurrency);
-    const [isAuthenticating, setIsAuthenticating] = useState(true); // Start with true to prevent flashing
+    const [isAuthenticating, setIsAuthenticating] = useState(true);
 
-    // Expose setClientHasCurrency to window for global access
     useEffect(() => {
         (window as any).setClientHasCurrency = setClientHasCurrency;
-
-        return () => {
-            delete (window as any).setClientHasCurrency;
-        };
+        return () => { delete (window as any).setClientHasCurrency; };
     }, []);
 
     const validCurrencies = [...fiat_currencies_display_order, ...crypto_currencies_display_order];
@@ -45,16 +43,12 @@ const Layout = observer(() => {
     let subscription: { unsubscribe: () => void };
 
     const validateApiAccounts = ({ data }: any) => {
-        //TO do work on this with account switcher
         if (data.msg_type === 'authorize') {
             const account_list = data?.authorize?.account_list || [];
             const account_list_filter = account_list.filter((acc: any) => acc.is_disabled === 0);
             api_accounts.push(account_list_filter || []);
             const allCurrencies = new Set(Object.values(checkClientAccount).map((acc: any) => acc.currency));
-
-            // Skip disabled accounts when checking for missing currency
             const accounts = api_accounts.flat();
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
             let detected_currency = '';
             const hasMissingCurrency = accounts.some(data => {
                 if (!allCurrencies.has(data.currency)) {
@@ -64,50 +58,34 @@ const Layout = observer(() => {
                 detected_currency = data.currency;
                 return false;
             });
-
             let hasMissingToken = false;
             let missingTokenCurrency = '';
-
             for (const acc of account_list_filter) {
                 if (acc.loginid && !accountsList[acc.loginid]) {
                     hasMissingToken = true;
                     missingTokenCurrency = acc.currency || '';
-                    // Store the missing token's currency in session storage
-                    if (missingTokenCurrency) {
-                        sessionStorage.setItem('query_param_currency', missingTokenCurrency);
-                    }
+                    if (missingTokenCurrency) sessionStorage.setItem('query_param_currency', missingTokenCurrency);
                     break;
                 }
             }
-
             if (hasMissingCurrency || hasMissingToken) {
                 setClientHasCurrency(false);
             } else {
-                const account_list_ =
-                    account_list_filter?.find((acc: { currency: string }) => acc.currency === currency) ||
-                    account_list_filter?.[0];
-
-                let session_storage_currency =
-                    sessionStorage.getItem('query_param_currency') || account_list_?.currency || 'USD';
-
+                const account_list_ = account_list_filter?.find((acc: { currency: string }) => acc.currency === currency) || account_list_filter?.[0];
+                let session_storage_currency = sessionStorage.getItem('query_param_currency') || account_list_?.currency || 'USD';
                 session_storage_currency = `account=${session_storage_currency}`;
                 setClientHasCurrency(true);
                 if (!new URLSearchParams(window.location.search).has('account')) {
                     window.history.pushState({}, '', `${window.location.pathname}?${session_storage_currency}`);
                 }
-
                 setClientHasCurrency(true);
             }
-
-            if (subscription) {
-                subscription?.unsubscribe();
-            }
+            if (subscription) subscription?.unsubscribe();
         }
     };
 
     useEffect(() => {
         if (isCurrencyValid && api_base.api) {
-            // Subscribe to the onMessage event
             const is_valid_currency = currency && validCurrencies.includes(currency.toUpperCase());
             if (!is_valid_currency) return;
             subscription = api_base.api.onMessage().subscribe(validateApiAccounts);
@@ -115,44 +93,24 @@ const Layout = observer(() => {
     }, []);
 
     useEffect(() => {
-        // Always set the currency in session storage, even if the user is not logged in
-        // This ensures the currency is available on the callback page
         setIsAuthenticating(true);
-        if (currency) {
-            sessionStorage.setItem('query_param_currency', currency);
-        }
-
-        // Authentication is now handled by the OAuth flow
+        if (currency) sessionStorage.setItem('query_param_currency', currency);
         setIsAuthenticating(false);
     }, [isClientAccountsPopulated, isCallbackPage, clientHasCurrency, currency]);
 
-    // Add a state to track if initial authentication check is complete
     const [isInitialAuthCheckComplete, setIsInitialAuthCheckComplete] = useState(false);
-
-    // Effect to mark initial auth check as complete after a short delay
     useEffect(() => {
         if (!isAuthenticating && !isInitialAuthCheckComplete) {
-            // Wait a bit to ensure all state updates have propagated
-            const timer = setTimeout(() => {
-                setIsInitialAuthCheckComplete(true);
-            }, 500); // Give it enough time to stabilize
-
+            const timer = setTimeout(() => setIsInitialAuthCheckComplete(true), 500);
             return () => clearTimeout(timer);
         }
     }, [isAuthenticating, isInitialAuthCheckComplete]);
 
     return (
-        <div
-            className={clsx('layout', {
-                responsive: isDesktop,
-                'quick-strategy-active': is_quick_strategy_active && !isDesktop,
-            })}
-        >
-            {!isCallbackPage && <AppHeader isAuthenticating={isAuthenticating || !isInitialAuthCheckComplete} />}
-            <Body>
-                <Outlet />
-            </Body>
-            {!isCallbackPage && isDesktop && <Footer />}
+        <div className={clsx('layout', { responsive: isDesktop, 'quick-strategy-active': is_quick_strategy_active && !isDesktop, 'mta-landing-layout': isLandingPage })}>
+            {!isCallbackPage && !isLandingPage && <AppHeader isAuthenticating={isAuthenticating || !isInitialAuthCheckComplete} />}
+            <Body><Outlet /></Body>
+            {!isCallbackPage && !isLandingPage && isDesktop && <Footer />}
         </div>
     );
 });

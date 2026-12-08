@@ -69,6 +69,7 @@ const ManualTrader = () => {
     const [positions, setPositions] = useState<Position[]>([]);
     const [message, setMessage] = useState('Connect your Deriv account to begin.');
     const [feedStatus, setFeedStatus] = useState('CONNECTING');
+    const [connectionRevision, setConnectionRevision] = useState(0);
     const [account, setAccount] = useState<any>(authData$.getValue());
     const tickSubscriptionId = useRef<string | null>(null);
     const latestTicks = useRef<Tick[]>([]);
@@ -95,7 +96,7 @@ const ManualTrader = () => {
     useEffect(() => {
         const authSub = authData$.subscribe(value => setAccount(value));
         const statusSub = connectionStatus$.subscribe(status => {
-            if (status === CONNECTION_STATUS.OPENED) setFeedStatus('LIVE');
+            if (status === CONNECTION_STATUS.OPENED) { setFeedStatus('LIVE'); setConnectionRevision(value => value + 1); }
             else if (status === CONNECTION_STATUS.CLOSED) setFeedStatus('DISCONNECTED');
             else setFeedStatus('CONNECTING');
         });
@@ -164,7 +165,7 @@ const ManualTrader = () => {
             tickSubscriptionId.current = null;
             latestTicks.current = [];
         };
-    }, [symbol]);
+    }, [symbol, connectionRevision]);
 
     useEffect(() => {
         let cancelled = false;

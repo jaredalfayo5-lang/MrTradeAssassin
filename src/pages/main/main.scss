@@ -756,195 +756,126 @@
 }
 
 
-/* MrTradeAssassin: high-contrast Blockly workspace and editable controls. */
-.bot-builder,
-.bot-builder .injectionDiv,
-.bot-builder .blocklySvg {
-    color: #f7faff !important;
-}
-.bot-builder .blocklyMainBackground,
-.bot-builder .blocklyBackground {
-    fill: #080d16 !important;
-}
-.bot-builder .blocklyText,
-.bot-builder .blocklyFieldLabel,
-.bot-builder .blocklyFlyoutLabelText,
-.bot-builder .blocklyTextRootBlockHeader,
-.bot-builder .blocklyDropdownText {
-    fill: #f7faff !important;
-    color: #f7faff !important;
-    font-size: 14px !important;
-    font-weight: 600 !important;
-}
-.bot-builder .blocklyTextRootBlockHeader {
-    font-size: 16px !important;
-    font-weight: 800 !important;
-}
-.bot-builder .blocklyEditableText > rect,
-.bot-builder .blocklyDropdownRect,
-.bot-builder .blocklyFieldRect,
-.bot-builder .blocklyNonEditableText > rect {
-    fill: #203750 !important;
-    stroke: #91abc5 !important;
-    stroke-width: 1.5px !important;
-}
-.bot-builder .blocklyEditableText .blocklyText,
-.bot-builder .blocklyDropdownText,
-.bot-builder .blocklyNonEditableText .blocklyText {
-    fill: #ffffff !important;
-    color: #ffffff !important;
-}
-.bot-builder .blocklySelected > .blocklyPath {
-    stroke: #b7f34b !important;
-    stroke-width: 3px !important;
-}
-.blocklyDropDownDiv,
-.blocklyWidgetDiv .goog-menu,
-.blocklyWidgetDiv .goog-menuitem,
-.blocklyWidgetDiv .goog-menuitem-content,
-.blocklyHtmlInput {
-    background: #101d2d !important;
-    color: #ffffff !important;
-    border-color: #91abc5 !important;
-}
-.blocklyDropDownDiv .goog-menuitem-highlight,
-.blocklyWidgetDiv .goog-menuitem-highlight {
-    background: #29445e !important;
-}
-.blocklyHtmlInput {
-    min-height: 32px !important;
-    font-size: 16px !important;
-    padding: 4px 8px !important;
-    border: 2px solid #b7f34b !important;
-    border-radius: 4px !important;
-}
-.blocklyTooltipDiv {
-    background: #101d2d !important;
-    color: #ffffff !important;
-    border: 1px solid #91abc5 !important;
-    font-size: 13px !important;
-}
-@media (max-width: 767px) {
-    .bot-builder .blocklyText,
-    .bot-builder .blocklyDropdownText,
-    .bot-builder .blocklyFieldLabel {
-        font-size: 15px !important;
-    }
-    .blocklyHtmlInput {
-        font-size: 18px !important;
-        min-height: 38px !important;
-    }
-}
 
 
-/* Restore Deriv's native dark appearance inside the Bot Builder only.
-   The rest of MrTradeAssassin keeps its branded navy/lime theme. */
-#id-bot-builder,
-#id-bot-builder .bot-builder {
-    --general-main-1: #0e0e0e;
-    --general-main-2: #151717;
-    --general-main-3: #1d1f20;
-    --general-main-4: rgb(14 14 14 / 50%);
-    --general-section-1: #151717;
-    --general-section-2: #0e0e0e;
-    --general-section-3: #242828;
-    --general-section-4: #242828;
-    --general-section-5: #242828;
-    --general-section-6: #6e6e6e;
-    --general-disabled: #1d1f20;
-    --general-hover: #242828;
-    --general-active: #323738;
-    --text-prominent: #fff;
-    --text-general: #c2c2c2;
-    --text-less-prominent: #6e6e6e;
-    --text-primary: #999;
-    --text-disabled: #3e3e3e;
-    --text-disabled-1: #3e3e3e;
-    --text-profit-success: #00a79e;
-    --text-loss-danger: #cc2e3d;
+/* Reference-matched original Deriv LIGHT Bot Builder appearance.
+   Strictly scoped to the Bot Builder tab; other modules retain MrTradeAssassin theme. */
+#id-bot-builder {
+    --general-main-1: #ffffff;
+    --general-main-2: #ffffff;
+    --general-main-3: #999999;
+    --general-main-4: rgb(255 255 255 / 70%);
+    --general-section-1: #f2f3f4;
+    --general-section-2: #f2f3f4;
+    --general-section-3: #fafafa;
+    --general-section-4: #f5f7fa;
+    --general-section-5: #f2f3f4;
+    --general-section-6: #f2f3f4;
+    --general-disabled: #eaeced;
+    --general-hover: #e6e9e9;
+    --general-active: #d6dadb;
+    --text-general: #333333;
+    --text-primary: #999999;
+    --text-less-prominent: #999999;
+    --text-prominent: #333333;
+    --text-disabled: #999999;
+    --text-disabled-1: #d6d6d6;
+    --text-loss-danger: #ec3f3f;
+    --text-profit-success: #4bb4b3;
+    --text-warning: #ffad3a;
     --text-red: #ff444f;
-    --text-colored-background: #fff;
-    --text-info-blue: #92b8ff;
-    --text-info-blue-background: #182130;
+    --text-colored-background: #ffffff;
+    --text-info-blue: #377cfc;
+    --text-info-blue-background: #dfeaff;
     --text-status-info-blue: #377cfc;
-    --text-hint: #c2c2c2;
+    --text-hint: #333333;
     --icon-light-background: #5c5c5c;
-    --icon-dark-background: #fff;
-    --icon-grey-background: #333;
-    --icon-black-plus: #fff;
-    --purchase-main-1: #00a79e;
-    --purchase-section-1: #008079;
-    --purchase-main-2: #cc2e3d;
-    --purchase-section-2: #a32430;
-    --purchase-disabled-main: #1d1f20;
-    --purchase-disabled-section: #0e0e0e;
+    --icon-dark-background: #ffffff;
+    --icon-grey-background: #f2f3f4;
+    --icon-black-plus: #000000;
+    --purchase-main-1: #4bb4b3;
+    --purchase-section-1: #3d9494;
+    --purchase-main-2: #ec3f3f;
+    --purchase-section-2: #d33636;
+    --purchase-disabled-main: #eaeced;
+    --purchase-disabled-section: #e6e9e9;
     --button-primary-default: #ff444f;
-    --button-secondary-default: #6e6e6e;
+    --button-secondary-default: #999999;
     --button-tertiary-default: transparent;
-    --button-primary-light-default: rgb(255 68 79 / 16%);
+    --button-primary-light-default: rgb(236 63 63 / 16%);
     --button-primary-hover: #eb3e48;
-    --button-secondary-hover: rgb(255 255 255 / 8%);
-    --button-tertiary-hover: rgb(255 68 79 / 8%);
-    --button-primary-light-hover: rgb(255 68 79 / 24%);
+    --button-secondary-hover: rgb(0 0 0 / 8%);
+    --button-tertiary-hover: rgb(236 63 63 / 8%);
+    --button-primary-light-hover: rgb(236 63 63 / 24%);
     --button-toggle-primary: #0796e0;
-    --button-toggle-secondary: #323738;
-    --button-toggle-alternate: #323738;
-    --button-get-started-bg: #fff;
-    --overlay-outside-dialog: rgb(0 0 0 / 72%);
-    --overlay-inside-dialog: rgb(14 14 14 / 96%);
-    --shadow-menu: rgb(0 0 0 / 84%);
+    --button-toggle-secondary: #d6dadb;
+    --button-toggle-alternate: #ffffff;
+    --button-get-started-bg: #ffffff;
+    --overlay-outside-dialog: rgb(0 0 0 / 28%);
+    --overlay-inside-dialog: rgb(255 255 255 / 96%);
+    --shadow-menu: rgb(0 0 0 / 16%);
     --shadow-menu-2: rgb(0 0 0 / 16%);
-    --shadow-drop: rgb(0 0 0 / 64%);
-    --shadow-box: #333;
-    --state-normal: #0e0e0e;
-    --state-hover: #242828;
-    --state-active: #323738;
-    --state-disabled: #1d1f20;
-    --checkbox-disabled-grey: #6e6e6e;
-    --sidebar-tab: #6e6e6e;
-    --border-normal: #323738;
+    --shadow-drop: rgb(0 0 0 / 8%);
+    --shadow-box: #d6dadb;
+    --state-normal: #ffffff;
+    --state-hover: #e6e9e9;
+    --state-active: #d6dadb;
+    --state-disabled: #eaeced;
+    --checkbox-disabled-grey: #d6d6d6;
+    --sidebar-tab: #d6d6d6;
+    --border-normal: #d6dadb;
     --border-normal-1: #d6dadb;
-    --border-normal-2: #999;
-    --border-normal-3: #6e6e6e;
-    --border-hover: #6e6e6e;
+    --border-normal-2: #d6dadb;
+    --border-normal-3: #d6d6d6;
+    --border-hover: #999999;
     --border-hover-1: #5c5c5c;
     --border-active: #85acb0;
-    --border-disabled: #1d1f20;
-    --border-divider: #2e2e2e;
-    --fill-normal: #0e0e0e;
-    --fill-normal-1: #333;
-    --fill-hover: #6e6e6e;
+    --border-disabled: #eaeced;
+    --border-divider: #f2f3f4;
+    --fill-normal: #ffffff;
+    --fill-normal-1: #c2c2c2;
+    --fill-hover: #999999;
     --fill-active: #85acb0;
-    --fill-disabled: #1d1f20;
+    --fill-disabled: #eaeced;
     --status-default: #eaeced;
-    --status-adjustment: #999;
-    --status-danger: #cc2e3d;
+    --status-adjustment: #999999;
+    --status-danger: #ec3f3f;
     --status-warning: #ffad3a;
     --status-warning-transparent: rgb(255 173 58 / 16%);
-    --status-success: #00a79e;
+    --status-success: #4bb4b3;
     --status-transfer: #ff6444;
     --status-info: #377cfc;
-    --status-colored-background: #fff;
+    --status-colored-background: #ffffff;
     --status-alert-background: rgb(255 173 58 / 16%);
-    --transparent-success: rgb(0 167 158 / 92%);
-    --transparent-info: rgb(55 124 252 / 8%);
+    --transparent-success: rgb(75 180 179 / 92%);
+    --transparent-info: rgb(55 124 252 / 16%);
     --transparent-hint: rgb(55 124 252 / 8%);
-    --transparent-danger: rgb(204 46 61 / 16%);
+    --transparent-danger: rgb(236 63 63 / 16%);
     --transparent-correct-message: #4bb4b3;
     --transparent-fake-message: rgb(236 63 63 / 16%);
-    --gradient-right-edge: linear-gradient(to right, transparent -5%, #0e0e0e 71%);
+    --gradient-right-edge: linear-gradient(to right, transparent -5%, #ffffff 71%);
     --gradient-blue: linear-gradient(90deg, #00a8af 0%, #04cfd8 104.41%);
     --gradient-gold: linear-gradient(90deg, #f7931a 0%, #ffc71b 104.41%);
     --gradient-green: linear-gradient(90deg, #1db193 0%, #09da7a 104.41%);
-    background: #0e0e0e !important;
-    color: #c2c2c2;
+    background: #ffffff !important;
+    color: #333333 !important;
+    color-scheme: light;
 }
 
+#id-bot-builder,
+#id-bot-builder > *,
 #id-bot-builder .bot-builder,
-#id-bot-builder .bot-builder .injectionDiv,
+#id-bot-builder .injectionDiv,
 #id-bot-builder .blocklySvg,
-#id-bot-builder .blocklyMainBackground {
-    background: #0e0e0e !important;
+#id-bot-builder .blocklyMainBackground,
+#id-bot-builder .blocklyBackground {
+    background-color: #ffffff !important;
+}
+
+#id-bot-builder .blocklyMainBackground,
+#id-bot-builder .blocklyBackground {
+    fill: #ffffff !important;
+    stroke: #ffffff !important;
 }
 
 #id-bot-builder .blocklyToolboxDiv,
@@ -952,18 +883,69 @@
 #id-bot-builder .blocklyWidgetDiv,
 #id-bot-builder .blocklyDropDownDiv,
 #id-bot-builder .goog-menu {
-    background-color: #151717 !important;
-    color: #c2c2c2 !important;
+    background-color: #ffffff !important;
+    color: #333333 !important;
 }
 
-#id-bot-builder .blocklyText,
 #id-bot-builder .blocklyTreeLabel,
+#id-bot-builder .blocklyText,
+#id-bot-builder .blocklyDropdownText,
+#id-bot-builder .blocklyFieldLabel,
 #id-bot-builder .goog-menuitem-content {
-    fill: #c2c2c2;
-    color: #c2c2c2;
+    color: #333333 !important;
+    fill: #333333 !important;
 }
 
-#id-bot-builder .blocklyMainBackground {
-    fill: #0e0e0e !important;
-    stroke: #323738 !important;
+#id-bot-builder .blocklyEditableText > rect,
+#id-bot-builder .blocklyNonEditableText > rect,
+#id-bot-builder .blocklyDropdownRect,
+#id-bot-builder .blocklyFieldRect {
+    fill: #ffffff !important;
+    stroke: #d6dadb !important;
+}
+
+#id-bot-builder .blocklyDropDownDiv .goog-menuitem-highlight,
+#id-bot-builder .blocklyWidgetDiv .goog-menuitem-highlight {
+    background: #eaeced !important;
+    color: #333333 !important;
+}
+
+#id-bot-builder .blocklyHtmlInput {
+    min-height: 36px !important;
+    padding: 4px 8px !important;
+    border: 1px solid #999999 !important;
+    border-radius: 4px !important;
+    background: #ffffff !important;
+    color: #333333 !important;
+    font-size: 16px !important;
+}
+
+#id-bot-builder .blocklyTooltipDiv {
+    background: #ffffff !important;
+    color: #333333 !important;
+    border: 1px solid #d6dadb !important;
+    font-size: 13px !important;
+}
+
+#id-bot-builder .blocklySelected > .blocklyPath {
+    stroke: #377cfc !important;
+    stroke-width: 3px !important;
+}
+
+#id-bot-builder .quick-strategy__button,
+#id-bot-builder [class*='quick-strategy'] button {
+    background: #ff444f !important;
+    color: #ffffff !important;
+}
+
+@media (max-width: 767px) {
+    #id-bot-builder .blocklyText,
+    #id-bot-builder .blocklyDropdownText,
+    #id-bot-builder .blocklyFieldLabel {
+        font-size: 15px !important;
+    }
+    #id-bot-builder .blocklyHtmlInput {
+        min-height: 40px !important;
+        font-size: 18px !important;
+    }
 }

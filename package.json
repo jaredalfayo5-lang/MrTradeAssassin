@@ -178,17 +178,17 @@
         "sass-embedded-win32-x64": "1.85.1"
     },
     "overrides": {
-        "glob": "14.0.6",
+        "glob": "14.0.2",
         "cross-spawn": "^7.0.6",
         "braces": "^3.0.3",
         "@deriv-com/quill-tokens": "^2.0.32",
         "form-data": "4.0.6",
-        "minimatch": "11.0.12",
+        "minimatch": "11.0.1",
         "brace-expansion": "^5.0.12",
         "picomatch": "^4.0.4",
         "fast-uri": "^3.1.9",
         "qs": "6.16.1",
-        "ws": "8.23.1",
+        "ws": "8.21.0",
         "uuid": "^11.1.1",
         "shell-quote": "^1.11.0",
         "@xmldom/xmldom": "0.8.15",
@@ -199,8 +199,8 @@
                 "argparse": "^2.0.1"
             }
         },
-        "websocket-driver": "0.8.3",
-        "http-proxy-middleware": "2.0.12",
+        "websocket-driver": "0.7.5",
+        "http-proxy-middleware": "2.0.10",
         "launch-editor": "2.14.2",
         "serialize-javascript": "7.1.3",
         "colord": "2.9.4",

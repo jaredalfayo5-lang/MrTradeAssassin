@@ -21,8 +21,8 @@ jobs:
           cache: npm
       - name: Regenerate lockfile and apply compatible security fixes
         run: |
-          npm install --package-lock-only
-          npm audit fix
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --ignore-scripts
           npm audit --audit-level=moderate
       - name: Install locked dependencies
         run: npm ci

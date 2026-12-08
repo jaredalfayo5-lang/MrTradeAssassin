@@ -348,3 +348,6 @@ body.theme.theme--light .main-body {
     .blocklyDropdownRect,
     .blocklyFieldRect { stroke-width: 1.5px !important; }
 }
+
+/* High-visibility account mode, quick-strategy settings and Blockly controls. */
+.acc-info__account-type{color:#b7f34b!important;font-weight:800!important;font-size:1.2rem!important}.acc-info__balance{color:#f7faff!important}.acc-info--is-virtual .acc-info__account-type{color:#b7f34b!important}.acc-dropdown{background:#101d2d!important;border:1px solid #45627f!important}.acc-dropdown__account-type{color:#dce7f3!important}.acc-dropdown__account-type--virtual{color:#b7f34b!important}.acc-dropdown__balance{color:#fff!important}.quick-strategy,.quick-strategy__container,.quick-strategy__content,.qs__container{color:#f3f7fc!important}.quick-strategy label,.quick-strategy p,.quick-strategy span,.quick-strategy__container label{color:#eaf1f8!important}.quick-strategy input,.quick-strategy select,.quick-strategy textarea{background:#172a40!important;color:#fff!important;border:1px solid #66819d!important}.blocklyFlyoutLabelText,.blocklyText{fill:#fff!important}.blocklyEditableText>rect,.blocklyDropdownRect{fill:#203750!important;stroke:#8ba6c2!important}

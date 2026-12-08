@@ -19,11 +19,10 @@ export const DBOT_TABS: TDashboardTabIndex = Object.freeze({
     FREE_BOTS: 4,
     VOLATILITY_PROPHET: 5,
     PRO_ANALYSIS: 6,
-    ALPHA_BOT: 7,
 });
 
 export const MAX_STRATEGIES = 10;
 
-export const TAB_IDS = ['id-dbot-dashboard', 'id-bot-builder', 'id-charts', 'id-tutorials', 'id-free-bots', 'id-volatility-prophet', 'id-pro-analysis', 'id-alpha-bot'];
+export const TAB_IDS = ['id-dbot-dashboard', 'id-bot-builder', 'id-charts', 'id-tutorials', 'id-free-bots', 'id-volatility-prophet', 'id-pro-analysis'];
 
 export const DEBOUNCE_INTERVAL_TIME = 500;

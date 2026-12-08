@@ -519,16 +519,9 @@ const AppWrapper = observer(() => {
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px' }}>
                                         <div>
                                             <strong>Volatility Prophet</strong>
-                                            <div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Live Deriv market analysis · External service</div>
+                                            <div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Live Deriv market analysis · Integrated analysis workspace</div>
                                         </div>
-                                        <a
-                                            href='https://volatilitprophet.vercel.app/'
-                                            target='_blank'
-                                            rel='noopener noreferrer'
-                                            style={{ color: 'var(--brand-red-coral)', fontWeight: 600, textDecoration: 'underline' }}
-                                        >
-                                            Open in new tab
-                                        </a>
+                                        
                                     </div>
                                     <iframe
                                         title='Volatility Prophet — Deriv Market Analyzer'
@@ -553,29 +546,13 @@ const AppWrapper = observer(() => {
                                 <section style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                     <div style={{ padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                                         <div><strong>Trade Assassin Pro Analysis Tool</strong><div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Full analysis module hosted by the existing Trade Assassin service.</div></div>
-                                        <a href='https://trade-assassincom.vercel.app/?module=tradeAssassinPro' target='_blank' rel='noopener noreferrer'>Open separately</a>
+                                        
                                     </div>
-                                    <iframe title='Trade Assassin Pro Analysis Tool' src='https://trade-assassincom.vercel.app/?module=tradeAssassinPro' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
+                                    <iframe title='Trade Assassin Pro Analysis Tool' src='https://trade-assasin.vercel.app/' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
                                 </section>
                             </div>
 
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedPuzzlePieceTwoCaptionBoldIcon height='24px' width='24px' fill='var(--text-general)' />
-                                        <Localize i18n_default_text='Alpha Bot 3.0' />
-                                    </>
-                                }
-                                id='id-alpha-bot'
-                            >
-                                <section style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                    <div style={{ padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                                        <div><strong>Alpha Bot 3.0</strong><div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Demo-first strategy scanner and execution controls. Real accounts remain blocked by the Alpha service.</div></div>
-                                        <a href='https://trade-assassincom.vercel.app/?module=alpha' target='_blank' rel='noopener noreferrer'>Open separately</a>
-                                    </div>
-                                    <iframe title='Alpha Bot 3.0' src='https://trade-assassincom.vercel.app/?module=alpha' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
-                                </section>
-                            </div>
+
                         </Tabs>
                         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}
                     </div>

@@ -22,6 +22,7 @@ type Position = {
     stake: number;
     payout: number;
     status: string;
+    canSell?: boolean;
     profit?: number;
     buyTime: string;
 };
@@ -301,10 +302,11 @@ const ManualTrader = () => {
             if (!id) return;
             setPositions(previous => previous.map(position => position.id === id ? {
                 ...position,
-                status: contract.is_sold ? 'CLOSED' : 'OPEN',
+                status: contract.is_sold || contract.is_expired ? 'CLOSED' : 'OPEN',
+                canSell: Boolean(contract.is_valid_to_sell) && !contract.is_sold && !contract.is_expired,
                 profit: Number(contract.profit ?? position.profit ?? 0),
             } : position));
-            if (contract.is_sold && !historyRefreshIds.current.has(id)) {
+            if ((contract.is_sold || contract.is_expired) && !historyRefreshIds.current.has(id)) {
                 historyRefreshIds.current.add(id);
                 void loadHistory();
             }
@@ -420,6 +422,15 @@ const ManualTrader = () => {
 
     const sell = async (contractId: string) => {
         const api: any = api_base.api;
+        if (!isDemo) {
+            setMessage('Real-account selling is locked in this integration stage.');
+            return;
+        }
+        const position = positions.find(item => item.id === contractId);
+        if (!position?.canSell) {
+            setMessage('This contract is not currently valid to sell.');
+            return;
+        }
         if (!api || api.connection?.readyState !== 1) return;
         try {
             const result = await doUntilDone(() => api.send({ sell: Number(contractId), price: 0 }), [], api_base);
@@ -585,7 +596,7 @@ const ManualTrader = () => {
                     <article className='ta-manual-trader__position' key={position.id}>
                         <div><strong>{position.contract} · {position.symbol}</strong><small>#{position.id} · {position.buyTime}</small></div>
                         <div><b>{formatMoney(position.stake, currency)}</b><small>{position.status} · P/L {formatMoney(position.profit, currency)}</small></div>
-                        {position.status === 'OPEN' && <button onClick={() => sell(position.id)}>Sell</button>}
+                        {position.status === 'OPEN' && <button disabled={!isDemo || !position.canSell} title={!isDemo ? 'Real-account selling is locked' : !position.canSell ? 'Waiting for Deriv sell eligibility' : 'Sell contract'} onClick={() => sell(position.id)}>Sell</button>}
                     </article>
                 )) : <p className='ta-manual-trader__empty'>No contracts placed in this session.</p>}
             </section>

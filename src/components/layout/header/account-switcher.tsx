@@ -12,8 +12,17 @@ import { TAccountSwitcher } from './common/types';
 import AccountInfoWrapper from './account-info-wrapper';
 import './account-switcher.scss';
 
+type TFormattedAccount = {
+    loginid: string;
+    currency: string;
+    balance: string;
+    isVirtual: boolean;
+    isActive: boolean;
+};
+
 const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
     const [isOpen, setIsOpen] = useState(false);
+    const [pendingRealAccount, setPendingRealAccount] = useState<TFormattedAccount | null>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const { accountList, activeLoginid } = useApiBase();
     const { client, run_panel } = useStore() ?? {};
@@ -25,10 +34,14 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
         const handleClickOutside = (e: MouseEvent) => {
             if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
                 setIsOpen(false);
+                setPendingRealAccount(null);
             }
         };
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setIsOpen(false);
+            if (e.key === 'Escape') {
+                setIsOpen(false);
+                setPendingRealAccount(null);
+            }
         };
         document.addEventListener('mousedown', handleClickOutside);
         document.addEventListener('keydown', handleKeyDown);
@@ -41,6 +54,7 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
     const toggleDropdown = useCallback(() => {
         if (is_bot_running || isSingleAccount) return;
         setIsOpen(prev => !prev);
+        setPendingRealAccount(null);
     }, [is_bot_running, isSingleAccount]);
 
     const handleAccountSelect = useCallback(
@@ -48,11 +62,12 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
             localStorage.setItem('active_loginid', loginid);
             client?.checkAndRegenerateWebSocket();
             setIsOpen(false);
+            setPendingRealAccount(null);
         },
         [client]
     );
 
-    const formattedAccounts = useMemo(() => {
+    const formattedAccounts = useMemo<TFormattedAccount[]>(() => {
         if (!accountList) return [];
         return accountList
             .map(account => ({
@@ -70,55 +85,39 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
     const { currency, isVirtual, balance } = activeAccount;
     const showChevron = !isSingleAccount && !is_bot_running;
 
+    const confirmRealAccount = () => {
+        if (!pendingRealAccount || is_bot_running) return;
+        handleAccountSelect(pendingRealAccount.loginid);
+    };
+
     return (
         <div className='acc-info__wrapper' ref={wrapperRef}>
             <AccountInfoWrapper>
-                <div
+                <button
+                    type='button'
                     data-testid='dt_acc_info'
                     id='dt_core_account-info_acc-info'
-                    role={showChevron ? 'button' : undefined}
-                    tabIndex={showChevron ? 0 : -1}
                     aria-expanded={showChevron ? isOpen : undefined}
                     aria-haspopup={showChevron ? 'listbox' : undefined}
-                    className={classNames('acc-info', {
+                    aria-label={showChevron ? 'Current account. Switch account' : 'Current account'}
+                    className={classNames('acc-info', 'acc-info--account-button', {
                         'acc-info--is-virtual': isVirtual,
+                        'acc-info--is-real': !isVirtual,
                         'acc-info--interactive': showChevron,
                     })}
                     onClick={toggleDropdown}
-                    onKeyDown={e => {
-                        if (showChevron && (e.key === 'Enter' || e.key === ' ')) {
-                            e.preventDefault();
-                            toggleDropdown();
-                        }
-                    }}
+                    disabled={!showChevron}
                 >
-                    <span className='acc-info__id' aria-hidden='true'></span>
+                    <span className='acc-info__status-dot' aria-hidden='true' />
                     <div className='acc-info__content'>
                         <div className='acc-info__account-type-header'>
                             <Text as='p' size='xs' className='acc-info__account-type'>
                                 {isVirtual ? (
-                                    <Localize i18n_default_text='Demo account' />
+                                    <Localize i18n_default_text='DEMO ACCOUNT' />
                                 ) : (
-                                    <Localize i18n_default_text='Real account' />
+                                    <Localize i18n_default_text='REAL ACCOUNT' />
                                 )}
                             </Text>
-                            {showChevron && (
-                                <span
-                                    className={classNames('acc-info__select-arrow', {
-                                        'acc-info__select-arrow--invert': isOpen,
-                                    })}
-                                >
-                                    <svg width='12' height='12' viewBox='0 0 12 12' fill='none'>
-                                        <path
-                                            d='M2 4L6 8L10 4'
-                                            stroke='currentColor'
-                                            strokeWidth='1.5'
-                                            strokeLinecap='round'
-                                            strokeLinejoin='round'
-                                        />
-                                    </svg>
-                                </span>
-                            )}
                         </div>
                         {(typeof balance !== 'undefined' || !currency) && (
                             <div className='acc-info__balance-section'>
@@ -137,49 +136,100 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                             </div>
                         )}
                     </div>
-                </div>
+                    {showChevron && (
+                        <span className='acc-info__switch-action'>
+                            <span className='acc-info__switch-label'>SWITCH ACCOUNT</span>
+                            <span
+                                className={classNames('acc-info__select-arrow', {
+                                    'acc-info__select-arrow--invert': isOpen,
+                                })}
+                                aria-hidden='true'
+                            >
+                                <svg width='12' height='12' viewBox='0 0 12 12' fill='none'>
+                                    <path
+                                        d='M2 4L6 8L10 4'
+                                        stroke='currentColor'
+                                        strokeWidth='1.8'
+                                        strokeLinecap='round'
+                                        strokeLinejoin='round'
+                                    />
+                                </svg>
+                            </span>
+                        </span>
+                    )}
+                </button>
             </AccountInfoWrapper>
             {isOpen && (
-                <div className='acc-dropdown' role='listbox'>
+                <div className='acc-dropdown' role='listbox' aria-label='Choose trading account'>
+                    <div className='acc-dropdown__heading'>SELECT TRADING ACCOUNT</div>
                     {formattedAccounts.map(account => (
-                        <div
+                        <button
+                            type='button'
                             key={account.loginid}
                             role='option'
                             aria-selected={account.isActive}
-                            tabIndex={0}
                             className={classNames('acc-dropdown__account', {
                                 'acc-dropdown__account--selected': account.isActive,
                                 'acc-dropdown__account--virtual': account.isVirtual,
                             })}
-                            onClick={() => !account.isActive && handleAccountSelect(account.loginid)}
-                            onKeyDown={e => {
-                                if (!account.isActive && (e.key === 'Enter' || e.key === ' ')) {
-                                    e.preventDefault();
+                            disabled={account.isActive || is_bot_running}
+                            onClick={() => {
+                                if (account.isActive) return;
+                                if (!account.isVirtual) {
+                                    setPendingRealAccount(account);
+                                } else {
                                     handleAccountSelect(account.loginid);
                                 }
                             }}
                         >
-                            <Text
-                                size='xxxs'
-                                className={classNames('acc-dropdown__account-type', {
+                            <span className='acc-dropdown__account-main'>
+                                <span className={classNames('acc-dropdown__account-type', {
                                     'acc-dropdown__account-type--virtual': account.isVirtual,
-                                })}
-                            >
-                                {account.isVirtual ? (
-                                    <Localize i18n_default_text='Demo account' />
-                                ) : (
-                                    <Localize i18n_default_text='Real account' />
-                                )}
-                            </Text>
-                            <Text size='xs' weight='bold' className='acc-dropdown__balance'>
-                                {account.currency ? (
-                                    `${account.balance} ${getCurrencyDisplayCode(account.currency)}`
-                                ) : (
-                                    <Localize i18n_default_text='No currency assigned' />
-                                )}
-                            </Text>
-                        </div>
+                                })}>
+                                    {account.isVirtual ? 'DEMO ACCOUNT' : 'REAL ACCOUNT'}
+                                </span>
+                                <span className='acc-dropdown__balance'>
+                                    {account.currency
+                                        ? `${account.balance} ${getCurrencyDisplayCode(account.currency)}`
+                                        : 'No currency assigned'}
+                                </span>
+                            </span>
+                            <span className='acc-dropdown__account-id'>{account.loginid}</span>
+                            {account.isActive && <span className='acc-dropdown__active-tag'>CURRENT</span>}
+                        </button>
                     ))}
+                </div>
+            )}
+            {pendingRealAccount && (
+                <div className='acc-live-confirm__backdrop' role='presentation' onMouseDown={event => {
+                    if (event.target === event.currentTarget) setPendingRealAccount(null);
+                }}>
+                    <section
+                        className='acc-live-confirm'
+                        role='dialog'
+                        aria-modal='true'
+                        aria-labelledby='acc-live-confirm-title'
+                        aria-describedby='acc-live-confirm-description'
+                    >
+                        <span className='acc-live-confirm__badge'>LIVE ACCOUNT</span>
+                        <h2 id='acc-live-confirm-title'>Switch to real trading?</h2>
+                        <p id='acc-live-confirm-description'>
+                            You are selecting your Deriv real account ({pendingRealAccount.loginid}).
+                            Trades placed while this account is active use real funds and can result in losses.
+                        </p>
+                        <div className='acc-live-confirm__account'>
+                            <strong>{pendingRealAccount.balance} {getCurrencyDisplayCode(pendingRealAccount.currency)}</strong>
+                            <span>Available account balance</span>
+                        </div>
+                        <div className='acc-live-confirm__actions'>
+                            <button type='button' className='acc-live-confirm__cancel' onClick={() => setPendingRealAccount(null)}>
+                                Cancel
+                            </button>
+                            <button type='button' className='acc-live-confirm__continue' onClick={confirmRealAccount}>
+                                Confirm real account
+                            </button>
+                        </div>
+                    </section>
                 </div>
             )}
         </div>

@@ -6,6 +6,7 @@ import {
     authData$,
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import Chart from '../chart/chart';
 import './manual-trader.scss';
 
 type TradeKind = 'OVER_UNDER' | 'MATCH_DIFF' | 'EVEN_ODD';
@@ -339,6 +340,14 @@ const ManualTrader = () => {
                     <strong>{isAuthorized ? formatMoney(Number(account.balance), currency) : '—'}</strong>
                     <small>{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT · BUY LOCKED') : 'SIGN IN TO TRADE'}</small>
                 </div>
+            </section>
+
+            <section className='ta-manual-trader__classic-chart' aria-label='Classic Deriv trading chart'>
+                <div className='ta-manual-trader__section-heading'>
+                    <div><h2>Classic DTrader chart</h2><p>Deriv SmartCharts · market selector · timeframes · chart types · drawing tools</p></div>
+                    <span className='ta-manual-trader__quote-state'>LIVE CHART</span>
+                </div>
+                <Chart show_digits_stats={false} />
             </section>
 
             <section className='ta-manual-trader__chart'>

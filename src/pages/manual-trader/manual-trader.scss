@@ -184,3 +184,28 @@
 .ta-manual-trader__chart-wait { height:100%; display:grid; place-items:center; color:#98a5b2; font-size:13px; }
 .ta-manual-trader__chart-footer { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-top:10px; color:#8d9aa8; font-size:9px; font-weight:800; letter-spacing:.5px; }
 @media(max-width:700px) { .ta-manual-trader__chart { padding:12px; } .ta-manual-trader__chart-canvas { height:180px; } .ta-manual-trader__chart-price { font-size:16px!important; } }
+
+
+/* Reuse the application's native Deriv SmartCharts workspace in Manual Trader. */
+.ta-manual-trader__classic-chart {
+    min-width: 0;
+    height: 520px;
+    min-height: 380px;
+    overflow: hidden;
+    margin: 0 0 16px;
+    padding: 14px;
+    background: #111820;
+    border: 1px solid rgba(255,255,255,.10);
+    border-radius: 12px;
+}
+.ta-manual-trader__classic-chart > .ta-manual-trader__section-heading { margin-bottom: 10px; }
+.ta-manual-trader__classic-chart .dashboard__chart-wrapper {
+    width: 100%;
+    height: calc(100% - 44px);
+    min-height: 0;
+    background: #0a1016;
+}
+.ta-manual-trader__classic-chart .smartcharts { height: 100%; min-height: 0; }
+@media(max-width:700px) {
+    .ta-manual-trader__classic-chart { height: 460px; padding: 10px; }
+}

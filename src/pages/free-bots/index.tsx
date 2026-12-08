@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React from "react";
-import "./FreeBots.css";
+import "./free-bots.css";
 
 function createBotXml(bot) {
   const id = "ta-free-" + bot.id;

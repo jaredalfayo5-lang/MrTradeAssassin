@@ -79,7 +79,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'alpha_bot'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -538,6 +538,42 @@ const AppWrapper = observer(() => {
                                         referrerPolicy='strict-origin-when-cross-origin'
                                         allow='clipboard-read; clipboard-write'
                                     />
+                                </section>
+                            </div>
+
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='Trade Assassin Pro Analysis' />
+                                    </>
+                                }
+                                id='id-pro-analysis'
+                            >
+                                <section style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    <div style={{ padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                        <div><strong>Trade Assassin Pro Analysis Tool</strong><div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Full analysis module hosted by the existing Trade Assassin service.</div></div>
+                                        <a href='https://trade-assassincom.vercel.app/?module=tradeAssassinPro' target='_blank' rel='noopener noreferrer'>Open separately</a>
+                                    </div>
+                                    <iframe title='Trade Assassin Pro Analysis Tool' src='https://trade-assassincom.vercel.app/?module=tradeAssassinPro' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
+                                </section>
+                            </div>
+
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedPuzzlePieceTwoCaptionBoldIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='Alpha Bot 3.0' />
+                                    </>
+                                }
+                                id='id-alpha-bot'
+                            >
+                                <section style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    <div style={{ padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                        <div><strong>Alpha Bot 3.0</strong><div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Demo-first strategy scanner and execution controls. Real accounts remain blocked by the Alpha service.</div></div>
+                                        <a href='https://trade-assassincom.vercel.app/?module=alpha' target='_blank' rel='noopener noreferrer'>Open separately</a>
+                                    </div>
+                                    <iframe title='Alpha Bot 3.0' src='https://trade-assassincom.vercel.app/?module=alpha' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
                                 </section>
                             </div>
                         </Tabs>

@@ -754,3 +754,84 @@
     align-items: center;
     justify-content: center;
 }
+
+
+/* MrTradeAssassin: high-contrast Blockly workspace and editable controls. */
+.bot-builder,
+.bot-builder .injectionDiv,
+.bot-builder .blocklySvg {
+    color: #f7faff !important;
+}
+.bot-builder .blocklyMainBackground,
+.bot-builder .blocklyBackground {
+    fill: #080d16 !important;
+}
+.bot-builder .blocklyText,
+.bot-builder .blocklyFieldLabel,
+.bot-builder .blocklyFlyoutLabelText,
+.bot-builder .blocklyTextRootBlockHeader,
+.bot-builder .blocklyDropdownText {
+    fill: #f7faff !important;
+    color: #f7faff !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+}
+.bot-builder .blocklyTextRootBlockHeader {
+    font-size: 16px !important;
+    font-weight: 800 !important;
+}
+.bot-builder .blocklyEditableText > rect,
+.bot-builder .blocklyDropdownRect,
+.bot-builder .blocklyFieldRect,
+.bot-builder .blocklyNonEditableText > rect {
+    fill: #203750 !important;
+    stroke: #91abc5 !important;
+    stroke-width: 1.5px !important;
+}
+.bot-builder .blocklyEditableText .blocklyText,
+.bot-builder .blocklyDropdownText,
+.bot-builder .blocklyNonEditableText .blocklyText {
+    fill: #ffffff !important;
+    color: #ffffff !important;
+}
+.bot-builder .blocklySelected > .blocklyPath {
+    stroke: #b7f34b !important;
+    stroke-width: 3px !important;
+}
+.blocklyDropDownDiv,
+.blocklyWidgetDiv .goog-menu,
+.blocklyWidgetDiv .goog-menuitem,
+.blocklyWidgetDiv .goog-menuitem-content,
+.blocklyHtmlInput {
+    background: #101d2d !important;
+    color: #ffffff !important;
+    border-color: #91abc5 !important;
+}
+.blocklyDropDownDiv .goog-menuitem-highlight,
+.blocklyWidgetDiv .goog-menuitem-highlight {
+    background: #29445e !important;
+}
+.blocklyHtmlInput {
+    min-height: 32px !important;
+    font-size: 16px !important;
+    padding: 4px 8px !important;
+    border: 2px solid #b7f34b !important;
+    border-radius: 4px !important;
+}
+.blocklyTooltipDiv {
+    background: #101d2d !important;
+    color: #ffffff !important;
+    border: 1px solid #91abc5 !important;
+    font-size: 13px !important;
+}
+@media (max-width: 767px) {
+    .bot-builder .blocklyText,
+    .bot-builder .blocklyDropdownText,
+    .bot-builder .blocklyFieldLabel {
+        font-size: 15px !important;
+    }
+    .blocklyHtmlInput {
+        font-size: 18px !important;
+        min-height: 38px !important;
+    }
+}

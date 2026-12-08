@@ -109,10 +109,18 @@ const AppWrapper = observer(() => {
             if (workspace && BlocklyApi?.utils?.xml?.textToDom && BlocklyApi?.Xml?.clearWorkspaceAndLoadFromXml) {
                 try {
                     const xmlDom = BlocklyApi.utils.xml.textToDom(pendingFreeBot.xml);
-                    BlocklyApi.Xml.clearWorkspaceAndLoadFromXml(xmlDom, workspace);
-                    workspace.strategy_to_load = pendingFreeBot.xml;
-                    workspace.cleanUp?.();
-                    workspace.clearUndo?.();
+                    // Use the same event-group convention as Deriv's saved-strategy loader.
+                    // Several native Blockly blocks use this group to preserve imported
+                    // duration, prediction and stake values while their dropdowns initialize.
+                    BlocklyApi.Events?.setGroup?.('dbot-load');
+                    try {
+                        BlocklyApi.Xml.clearWorkspaceAndLoadFromXml(xmlDom, workspace);
+                        workspace.strategy_to_load = pendingFreeBot.xml;
+                        workspace.cleanUp?.();
+                        workspace.clearUndo?.();
+                    } finally {
+                        BlocklyApi.Events?.setGroup?.(false);
+                    }
                     setPendingFreeBot(null);
                 } catch (error) {
                     console.error('Unable to load Free Bot XML:', error);

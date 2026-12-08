@@ -90,7 +90,7 @@ function createBotXml(bot, mode = "automated") {
 const BOTS = [
   ...[5, 8, 10, 14, 20].flatMap(period => [
     { id: "sma-" + period + "-rise", name: "SMA " + period + " Trend Rise", group: "Rise / Fall", risk: "Moderate", description: "Rise when the latest tick is above the " + period + "-period simple moving average.", kind: "sma", tradeType: "callput", period, direction: "CALL", operator: "GT" },
-    { id: "sma-" + period + "-fall", name: "SMA " + period + " Trend Fall", group: "Rise / Fall", risk: "Moderate", description: "Fall when the latest tick is below the " + period + "-period simple moving average.", kind: "sma", tradeType: "risefall", period, direction: "PUT", operator: "LT" }
+    { id: "sma-" + period + "-fall", name: "SMA " + period + " Trend Fall", group: "Rise / Fall", risk: "Moderate", description: "Fall when the latest tick is below the " + period + "-period simple moving average.", kind: "sma", tradeType: "callput", period, direction: "PUT", operator: "LT" }
   ]),
   { id: "digit-even", name: "Last Digit Even", group: "Even / Odd", risk: "High", description: "Even contract when the last digit is even.", kind: "digit", tradeType: "evenodd", direction: "DIGITEVEN", property: "EVEN" },
   { id: "digit-odd", name: "Last Digit Odd", group: "Even / Odd", risk: "High", description: "Odd contract when the last digit is odd.", kind: "digit", tradeType: "evenodd", direction: "DIGITODD", property: "ODD" },

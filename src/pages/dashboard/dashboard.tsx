@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import Text from '@/components/shared_ui/text';
@@ -17,10 +17,21 @@ import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observab
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type TMarketSignal = { symbol:string; family:string; contract:string; score:number; sample:number; detail:string; prediction:number|null; purchase:string };
-const SignalCenter = ({handleTabChange}:{handleTabChange:(tab:number)=>void}) => {
+const SignalCenter = () => {
  const [feed,setFeed]=useState('CONNECTING'); const [tickCount,setTickCount]=useState(0);
  const [signals,setSignals]=useState<TMarketSignal[]>([]); const [selected,setSelected]=useState<TMarketSignal|null>(null);
  const [updated,setUpdated]=useState('Waiting for live ticks');
+ const { client }=useStore();
+ const [autoRunning,setAutoRunning]=useState(false);
+ const [executionStatus,setExecutionStatus]=useState('DEMO ONLY · STOPPED');
+ const [stake,setStake]=useState(1);
+ const [trades,setTrades]=useState<Array<{id:string;symbol:string;contract:string;stake:number;status:string;profit?:number;time:string}>>([]);
+ const executionLock=useRef(false);
+ const activeContractId=useRef<string|null>(null);
+ const lastSignalKey=useRef('');
+ const lastExecutionAt=useRef(0);
+ const tradeCount=useRef(0);
+ const dailyNet=useRef(0);
  useEffect(()=>{
   const samples:Record<string,number[]>={};
   const prices:Record<string,number[]>={};
@@ -91,6 +102,7 @@ const SignalCenter = ({handleTabChange}:{handleTabChange:(tab:number)=>void}) =>
    messageSubscription=api.onMessage().subscribe((message:any)=>{
     const data=message?.data||message;
     if(data?.error){setFeed('STREAM ERROR: '+(data.error.message||data.error.code||'Deriv rejected request'));return;}
+    if(data?.msg_type==='proposal_open_contract'&&data.proposal_open_contract){const contract=data.proposal_open_contract;if(activeContractId.current&&String(contract.contract_id)===activeContractId.current&&contract.is_sold){const profit=Number(contract.profit||0);dailyNet.current+=profit;setTrades(previous=>previous.map(item=>item.id===activeContractId.current?{...item,status:profit>=0?'WON':'LOST',profit}:item));activeContractId.current=null;setExecutionStatus(profit>=0?'TRADE WON · '+profit.toFixed(2):'TRADE LOST · '+profit.toFixed(2));}}
     if(data?.subscription?.id)subscriptionIds.add(data.subscription.id);
     if(data?.msg_type==='tick'&&data.tick){
      const q=Number(data.tick.quote);
@@ -136,22 +148,66 @@ const SignalCenter = ({handleTabChange}:{handleTabChange:(tab:number)=>void}) =>
    stopScan();
   };
  },[]);
- const load=()=>{
-  if(!selected)return;
-  const id='ta-live-signal-'+Date.now();
-  const isDigit=selected.family!=='Rise / Fall';
-  const tradeType=selected.family==='Even / Odd'?'evenodd':selected.family==='Over / Under'?'overunder':selected.family==='Matches / Differs'?'matchesdiffers':'callput';
-  const category=isDigit?'digits':'callput';
-  const prediction=['overunder','matchesdiffers'].includes(tradeType)?'<value name="PREDICTION"><shadow type="math_number_positive"><field name="NUM">'+(selected.prediction??5)+'</field></shadow></value>':'';
-  const xml='<xml xmlns="http://www.w3.org/1999/xhtml" collection="false" is_dbot="true"><block type="trade_definition" id="'+id+'-trade" x="0" y="0"><statement name="TRADE_OPTIONS"><block type="trade_definition_market" id="'+id+'-market"><field name="MARKET_LIST">volidx</field><field name="SUBMARKET_LIST">random_index</field><field name="SYMBOL_LIST">'+selected.symbol+'</field><next><block type="trade_definition_tradetype" id="'+id+'-type"><field name="TRADETYPECAT_LIST">'+category+'</field><field name="TRADETYPE_LIST">'+tradeType+'</field><next><block type="trade_definition_contracttype" id="'+id+'-contract"><field name="TYPE_LIST">'+selected.purchase+'</field><next><block type="trade_definition_candleinterval" id="'+id+'-candle"><field name="CANDLEINTERVAL_LIST">60</field><next><block type="trade_definition_restartbuysell"><field name="TIME_MACHINE_ENABLED">FALSE</field><next><block type="trade_definition_restartonerror"><field name="RESTARTONERROR">FALSE</field></block></next></block></next></block></next></block></next></block></next></block></statement><statement name="SUBMARKET"><block type="trade_definition_tradeoptions" id="'+id+'-options"><mutation has_first_barrier="false" has_second_barrier="false" has_prediction="'+String(!!prediction)+'"></mutation><field name="DURATIONTYPE_LIST">t</field><field name="CURRENCY_LIST">USD</field><value name="DURATION"><shadow type="math_number"><field name="NUM">5</field></shadow></value><value name="AMOUNT"><shadow type="math_number"><field name="NUM">1</field></shadow></value>'+prediction+'</block></statement></block><block type="before_purchase" id="'+id+'-before" x="0" y="420"><statement name="BEFOREPURCHASE_STACK"><block type="controls_if" id="'+id+'-guard"><value name="IF0"><block type="logic_boolean"><field name="BOOL">FALSE</field></block></value><statement name="DO0"><block type="purchase" id="'+id+'-purchase"><field name="PURCHASE_LIST">'+selected.purchase+'</field></block></statement></block></statement></block></xml>';
-  window.dispatchEvent(new CustomEvent('trade-assassin:inspect-import',{detail:{source:xml,name:'Signal Center — '+selected.symbol+' '+selected.contract}}));
-  handleTabChange(DBOT_TABS.BOT_BUILDER);
-};
+ useEffect(()=>{
+  if(!autoRunning||!signals.length)return;
+  const signal=signals[0];
+  const key=[signal.symbol,signal.family,signal.contract].join('|');
+  if(key===lastSignalKey.current||executionLock.current||activeContractId.current)return;
+  if(Date.now()-lastExecutionAt.current<30000)return;
+  const api:any=api_base.api;
+  const clientStore:any=client;
+  if(!clientStore?.is_virtual||!String(clientStore?.loginid||'').match(/^(VRTC|VRW|DEM|DOT)/)){
+   setAutoRunning(false);setExecutionStatus('BLOCKED · DEMO ACCOUNT REQUIRED');return;
+  }
+  if(!api||api.connection?.readyState!==1){setExecutionStatus('WAITING FOR DERIV CONNECTION');return;}
+  if(tradeCount.current>=5||dailyNet.current<=-5){
+   setAutoRunning(false);setExecutionStatus(tradeCount.current>=5?'DAILY TRADE LIMIT REACHED':'DAILY LOSS LIMIT REACHED');return;
+  }
+  executionLock.current=true;
+  lastExecutionAt.current=Date.now();
+  setExecutionStatus('REQUESTING DEMO QUOTE · '+signal.symbol);
+  (async()=>{
+   try{
+    const currency=clientStore.currency||'USD';
+    const proposalRequest:any={proposal:1,amount:stake,basis:'stake',contract_type:signal.purchase,currency,duration:5,duration_unit:'t',underlying_symbol:signal.symbol};
+    if(signal.prediction!==null)proposalRequest.barrier=signal.prediction;
+    const proposalResponse:any=await api.send(proposalRequest);
+    if(proposalResponse?.error||!proposalResponse?.proposal?.id)throw new Error(proposalResponse?.error?.message||'No valid proposal returned');
+    const quote=proposalResponse.proposal;
+    const buyResponse:any=await api.send({buy:quote.id,price:quote.ask_price});
+    if(buyResponse?.error||!buyResponse?.buy?.contract_id)throw new Error(buyResponse?.error?.message||'Demo purchase was not confirmed');
+    const contractId=String(buyResponse.buy.contract_id);
+    activeContractId.current=contractId;
+    lastSignalKey.current=key;
+    tradeCount.current+=1;
+    setTrades(previous=>[{id:contractId,symbol:signal.symbol,contract:signal.contract,stake,status:'OPEN',time:new Date().toLocaleTimeString()},...previous].slice(0,30));
+    setExecutionStatus('DEMO TRADE OPEN · '+signal.symbol);
+    await api.send({proposal_open_contract:1,contract_id:Number(contractId),subscribe:1});
+   }catch(error:any){
+    lastExecutionAt.current=Date.now();
+    setExecutionStatus('TRADE REJECTED · '+(error?.message||'Unknown Deriv error'));
+   }finally{executionLock.current=false;}
+  })();
+ },[autoRunning,signals,stake,client]);
+
  return <section className='ta-signal-center'>
   <div className='ta-signal-center__heading'><div><span className='ta-signal-center__eyebrow'>TRADE ASSASSIN INTELLIGENCE</span><h2>TRADE ASSASSIN SIGNAL CENTER</h2><p>Live digit-market scan across all 13 Volatility Indices.</p></div><span className='ta-signal-center__status'>{feed}</span></div>
   <div className='ta-signal-center__stats'><div><strong>13</strong><span>Markets</span></div><div><strong>{tickCount}</strong><span>Live ticks</span></div><div><strong>{signals.length}</strong><span>Current setups</span></div><div><strong>{updated}</strong><span>Last scan</span></div></div>
   <div className='ta-signal-center__body'><div className='ta-signal-center__list'><h3>Strongest observed setups</h3>{signals.length?signals.map((v,i)=><button key={v.symbol+v.family+v.contract} className={'ta-signal-center__signal '+(selected===v?'is-selected':'')} onClick={()=>setSelected(v)}><span className='ta-signal-center__rank'>#{i+1}</span><span className='ta-signal-center__signal-main'><strong>{v.symbol}</strong><small>{v.family} · {v.contract}</small></span><span className='ta-signal-center__score'>{v.score}%<small>sample frequency</small></span></button>):<p className='ta-signal-center__empty'>Collecting live samples. A setup appears after enough ticks arrive.</p>}</div>
-   <div className='ta-signal-center__detail'><h3>Signal details</h3>{selected?<><strong className='ta-signal-center__contract'>{selected.contract}</strong><p>{selected.symbol} · {selected.family}</p><p>{selected.detail}</p><p className='ta-signal-center__note'>This is observed sample frequency, not a forecast probability or guaranteed edge. Verify the strategy and risk before trading.</p><button onClick={load}>LOAD SIGNAL INTO BOT BUILDER</button></>:<p className='ta-signal-center__empty'>No qualified setup yet.</p>}</div>
+   <div className='ta-signal-center__detail'><h3>Signal details</h3>{selected?<><strong className='ta-signal-center__contract'>{selected.contract}</strong><p>{selected.symbol} · {selected.family}</p><p>{selected.detail}</p><p className='ta-signal-center__note'>This is observed sample frequency, not a forecast probability or guaranteed edge. Verify the strategy and risk before trading.</p></>:<p className='ta-signal-center__empty'>No qualified setup yet.</p>}</div>
+  </div>
+  <div className='ta-signal-engine'>
+   <div className='ta-signal-engine__heading'><div><h3>Independent Signal Trading Engine</h3><p>Trades execute here. The Blockly Bot Builder is not used.</p></div><span className='ta-signal-engine__demo'>DEMO ACCOUNT ONLY</span></div>
+   <div className='ta-signal-engine__controls'>
+    <label>Fixed stake ({client.currency||'USD'}) <input type='number' min='0.35' max='5' step='0.05' value={stake} onChange={event=>setStake(Math.max(0.35,Math.min(5,Number(event.target.value)||1)))}/></label>
+    <div><strong>5 ticks</strong><small>Contract duration</small></div><div><strong>5 trades</strong><small>Session maximum</small></div><div><strong>5 {client.currency||'USD'}</strong><small>Session loss limit</small></div>
+   </div>
+   <div className='ta-signal-engine__actions'>
+    <button type='button' disabled={autoRunning||!signals.length} onClick={()=>{if(!client.is_virtual){setExecutionStatus('BLOCKED · DEMO ACCOUNT REQUIRED');return;}setAutoRunning(true);setExecutionStatus('ARMED · WAITING FOR NEXT QUALIFIED SIGNAL');}}>START AUTO TRADING</button>
+    <button type='button' disabled={!autoRunning} onClick={()=>{setAutoRunning(false);setExecutionStatus(activeContractId.current?'STOPPED · CURRENT TRADE WILL SETTLE':'STOPPED · NO NEW TRADES');}}>STOP NEW TRADES</button>
+    <strong>{executionStatus}</strong>
+   </div>
+   <div className='ta-signal-engine__history'><h3>Executed trade results</h3>{trades.length?<div className='ta-signal-engine__table'><div className='ta-signal-engine__row ta-signal-engine__row--head'><span>Market / Signal</span><span>Stake</span><span>Status / P&L</span></div>{trades.map(trade=><div className='ta-signal-engine__row' key={trade.id}><span><b>{trade.symbol}</b><small>{trade.contract} · {trade.time}</small></span><span>{trade.stake.toFixed(2)} {client.currency||'USD'}</span><span><b>{trade.status}</b><small>{trade.profit===undefined?'Awaiting settlement':(trade.profit>=0?'+':'')+trade.profit.toFixed(2)+' '+(client.currency||'USD')}</small></span></div>)}</div>:<p>No trades executed in this session.</p>}</div>
   </div>
  </section>;
 };
@@ -175,7 +231,7 @@ const DashboardComponent = observer(({ handleTabChange }: TMobileIconGuide) => {
                 })}
             >
                 <div className='tab__dashboard__content'>
-                    <div className='ta-dashboard-upgrade'><SignalCenter handleTabChange={handleTabChange}/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['Volatility Prophet',DBOT_TABS.VOLATILITY_PROPHET],['Pro Analysis Tool',DBOT_TABS.PRO_ANALYSIS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
+                    <div className='ta-dashboard-upgrade'><SignalCenter/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['Volatility Prophet',DBOT_TABS.VOLATILITY_PROPHET],['Pro Analysis Tool',DBOT_TABS.PRO_ANALYSIS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
                     {client.is_logged_in && (
                         <Announcements is_mobile={!isDesktop} is_tablet={isTablet} handleTabChange={handleTabChange} />
                     )}

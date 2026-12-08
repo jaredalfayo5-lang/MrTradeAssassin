@@ -835,3 +835,135 @@
         min-height: 38px !important;
     }
 }
+
+
+/* Restore Deriv's native dark appearance inside the Bot Builder only.
+   The rest of MrTradeAssassin keeps its branded navy/lime theme. */
+#id-bot-builder,
+#id-bot-builder .bot-builder {
+    --general-main-1: #0e0e0e;
+    --general-main-2: #151717;
+    --general-main-3: #1d1f20;
+    --general-main-4: rgb(14 14 14 / 50%);
+    --general-section-1: #151717;
+    --general-section-2: #0e0e0e;
+    --general-section-3: #242828;
+    --general-section-4: #242828;
+    --general-section-5: #242828;
+    --general-section-6: #6e6e6e;
+    --general-disabled: #1d1f20;
+    --general-hover: #242828;
+    --general-active: #323738;
+    --text-prominent: #fff;
+    --text-general: #c2c2c2;
+    --text-less-prominent: #6e6e6e;
+    --text-primary: #999;
+    --text-disabled: #3e3e3e;
+    --text-disabled-1: #3e3e3e;
+    --text-profit-success: #00a79e;
+    --text-loss-danger: #cc2e3d;
+    --text-red: #ff444f;
+    --text-colored-background: #fff;
+    --text-info-blue: #92b8ff;
+    --text-info-blue-background: #182130;
+    --text-status-info-blue: #377cfc;
+    --text-hint: #c2c2c2;
+    --icon-light-background: #5c5c5c;
+    --icon-dark-background: #fff;
+    --icon-grey-background: #333;
+    --icon-black-plus: #fff;
+    --purchase-main-1: #00a79e;
+    --purchase-section-1: #008079;
+    --purchase-main-2: #cc2e3d;
+    --purchase-section-2: #a32430;
+    --purchase-disabled-main: #1d1f20;
+    --purchase-disabled-section: #0e0e0e;
+    --button-primary-default: #ff444f;
+    --button-secondary-default: #6e6e6e;
+    --button-tertiary-default: transparent;
+    --button-primary-light-default: rgb(255 68 79 / 16%);
+    --button-primary-hover: #eb3e48;
+    --button-secondary-hover: rgb(255 255 255 / 8%);
+    --button-tertiary-hover: rgb(255 68 79 / 8%);
+    --button-primary-light-hover: rgb(255 68 79 / 24%);
+    --button-toggle-primary: #0796e0;
+    --button-toggle-secondary: #323738;
+    --button-toggle-alternate: #323738;
+    --button-get-started-bg: #fff;
+    --overlay-outside-dialog: rgb(0 0 0 / 72%);
+    --overlay-inside-dialog: rgb(14 14 14 / 96%);
+    --shadow-menu: rgb(0 0 0 / 84%);
+    --shadow-menu-2: rgb(0 0 0 / 16%);
+    --shadow-drop: rgb(0 0 0 / 64%);
+    --shadow-box: #333;
+    --state-normal: #0e0e0e;
+    --state-hover: #242828;
+    --state-active: #323738;
+    --state-disabled: #1d1f20;
+    --checkbox-disabled-grey: #6e6e6e;
+    --sidebar-tab: #6e6e6e;
+    --border-normal: #323738;
+    --border-normal-1: #d6dadb;
+    --border-normal-2: #999;
+    --border-normal-3: #6e6e6e;
+    --border-hover: #6e6e6e;
+    --border-hover-1: #5c5c5c;
+    --border-active: #85acb0;
+    --border-disabled: #1d1f20;
+    --border-divider: #2e2e2e;
+    --fill-normal: #0e0e0e;
+    --fill-normal-1: #333;
+    --fill-hover: #6e6e6e;
+    --fill-active: #85acb0;
+    --fill-disabled: #1d1f20;
+    --status-default: #eaeced;
+    --status-adjustment: #999;
+    --status-danger: #cc2e3d;
+    --status-warning: #ffad3a;
+    --status-warning-transparent: rgb(255 173 58 / 16%);
+    --status-success: #00a79e;
+    --status-transfer: #ff6444;
+    --status-info: #377cfc;
+    --status-colored-background: #fff;
+    --status-alert-background: rgb(255 173 58 / 16%);
+    --transparent-success: rgb(0 167 158 / 92%);
+    --transparent-info: rgb(55 124 252 / 8%);
+    --transparent-hint: rgb(55 124 252 / 8%);
+    --transparent-danger: rgb(204 46 61 / 16%);
+    --transparent-correct-message: #4bb4b3;
+    --transparent-fake-message: rgb(236 63 63 / 16%);
+    --gradient-right-edge: linear-gradient(to right, transparent -5%, #0e0e0e 71%);
+    --gradient-blue: linear-gradient(90deg, #00a8af 0%, #04cfd8 104.41%);
+    --gradient-gold: linear-gradient(90deg, #f7931a 0%, #ffc71b 104.41%);
+    --gradient-green: linear-gradient(90deg, #1db193 0%, #09da7a 104.41%);
+    background: #0e0e0e !important;
+    color: #c2c2c2;
+}
+
+#id-bot-builder .bot-builder,
+#id-bot-builder .bot-builder .injectionDiv,
+#id-bot-builder .blocklySvg,
+#id-bot-builder .blocklyMainBackground {
+    background: #0e0e0e !important;
+}
+
+#id-bot-builder .blocklyToolboxDiv,
+#id-bot-builder .blocklyFlyout,
+#id-bot-builder .blocklyWidgetDiv,
+#id-bot-builder .blocklyDropDownDiv,
+#id-bot-builder .goog-menu {
+    background-color: #151717 !important;
+    color: #c2c2c2 !important;
+}
+
+#id-bot-builder .blocklyText,
+#id-bot-builder .blocklyTreeLabel,
+#id-bot-builder .goog-menuitem-content {
+    fill: #c2c2c2;
+    color: #c2c2c2;
+}
+
+#id-bot-builder .blocklyMainBackground {
+    fill: #0e0e0e !important;
+    stroke: #323738 !important;
+}

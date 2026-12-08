@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import {
     CONNECTION_STATUS,
     authData$,
     connectionStatus$,
-    isAuthorized$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import './manual-trader.scss';
 
@@ -77,8 +77,8 @@ const ManualTrader = () => {
 
     const stake = Number(stakeInput);
     const currency = account?.currency || 'USD';
-    const isDemo = account?.is_virtual === 1;
-    const isAuthorized = isAuthorized$.getValue() && !!account?.loginid;
+    const isDemo = account?.is_virtual === 1 || account?.is_virtual === true || account?.account_type === 'demo' || /^VRT/.test(account?.loginid || '');
+    const isAuthorized = Boolean(account?.loginid);
     const latestTick = ticks[ticks.length - 1];
     const precision = getPrecision(symbol, latestTick?.quote);
     const price = latestTick ? latestTick.quote.toFixed(precision) : '—';
@@ -127,13 +127,13 @@ const ManualTrader = () => {
                 setTicks(latestTicks.current);
             });
             try {
-                const response = await api.send({
+                const response = await doUntilDone(() => api.send({
                     ticks_history: symbol,
                     count: 100,
                     end: 'latest',
                     style: 'ticks',
                     subscribe: 1,
-                });
+                }), [], api_base);
                 if (disposed) return;
                 if (response?.error) throw new Error(response.error.message || 'Market data request failed');
                 const history = response?.history;
@@ -193,7 +193,7 @@ const ManualTrader = () => {
                 ...(kind !== 'EVEN_ODD' ? { barrier } : {}),
             });
             try {
-                const [first, second] = await Promise.all(contracts.map(contract => api.send(makeRequest(contract))));
+                const [first, second] = await Promise.all(contracts.map(contract => doUntilDone(() => api.send(makeRequest(contract)), [], api_base)));
                 if (cancelled) return;
                 if (first?.error || second?.error) {
                     throw new Error(first?.error?.message || second?.error?.message || 'Quote unavailable');
@@ -216,7 +216,7 @@ const ManualTrader = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [symbol, kind, barrier, duration, stake, currency, isAuthorized]);
+    }, [symbol, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
 
     useEffect(() => {
         const api: any = api_base.api;
@@ -254,7 +254,7 @@ const ManualTrader = () => {
         setTradeLoading(true);
         setMessage('Submitting demo purchase…');
         try {
-            const response = await api.send({ buy: quote.id, price: quote.ask_price });
+            const response = await doUntilDone(() => api.send({ buy: quote.id, price: quote.ask_price }), [], api_base);
             if (response?.error || !response?.buy?.contract_id) {
                 throw new Error(response?.error?.message || 'Deriv did not confirm the purchase.');
             }
@@ -274,7 +274,7 @@ const ManualTrader = () => {
                 profit: 0,
                 buyTime: new Date().toLocaleTimeString(),
             }, ...previous].slice(0, 20));
-            await api.send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1 });
+            await doUntilDone(() => api.send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1 }), [], api_base);
             setMessage(`Demo contract ${contractId} purchased successfully.`);
         } catch (error: any) {
             setMessage(error?.message || 'Purchase failed.');
@@ -287,7 +287,7 @@ const ManualTrader = () => {
         const api: any = api_base.api;
         if (!api || api.connection?.readyState !== 1) return;
         try {
-            const result = await api.send({ sell: Number(contractId), price: 0 });
+            const result = await doUntilDone(() => api.send({ sell: Number(contractId), price: 0 }), [], api_base);
             if (result?.error) throw new Error(result.error.message);
             setMessage(`Close request submitted for contract ${contractId}.`);
         } catch (error: any) {

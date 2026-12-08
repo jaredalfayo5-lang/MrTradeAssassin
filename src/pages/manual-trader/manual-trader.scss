@@ -107,3 +107,58 @@
  .ta-manual-trader__position { grid-template-columns:minmax(0,1fr) auto; }
  .ta-manual-trader__position button { grid-column:2; }
 }
+
+
+/* Manual Trader: keep the complete ticket and activity area reachable on small screens. */
+#id-manual-trader {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+.ta-manual-trader {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    height: auto;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.ta-manual-trader__header > div:first-child,
+.ta-manual-trader__market-select,
+.ta-manual-trader__ticket,
+.ta-manual-trader__positions {
+    min-width: 0;
+}
+.ta-manual-trader__market select {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+}
+.ta-manual-trader__actions,
+.ta-manual-trader__settings {
+    min-width: 0;
+}
+@media (max-width: 420px) {
+    .ta-manual-trader__digit-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        column-gap: 3px;
+    }
+    .ta-manual-trader__digit-ring {
+        width: min(100%, 58px);
+    }
+    .ta-manual-trader__buy {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .ta-manual-trader__buy span {
+        flex-wrap: wrap;
+    }
+}

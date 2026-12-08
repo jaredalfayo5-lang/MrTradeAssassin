@@ -79,7 +79,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -504,6 +504,41 @@ const AppWrapper = observer(() => {
                                 id='id-free-bots'
                             >
                                 <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} />
+                            </div>
+
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='Volatility Prophet' />
+                                    </>
+                                }
+                                id='id-volatility-prophet'
+                            >
+                                <section className='volatility-prophet-module' style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px' }}>
+                                        <div>
+                                            <strong>Volatility Prophet</strong>
+                                            <div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Live Deriv market analysis · External service</div>
+                                        </div>
+                                        <a
+                                            href='https://volatilitprophet.vercel.app/'
+                                            target='_blank'
+                                            rel='noopener noreferrer'
+                                            style={{ color: 'var(--brand-red-coral)', fontWeight: 600, textDecoration: 'underline' }}
+                                        >
+                                            Open in new tab
+                                        </a>
+                                    </div>
+                                    <iframe
+                                        title='Volatility Prophet — Deriv Market Analyzer'
+                                        src='https://volatilitprophet.vercel.app/'
+                                        style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }}
+                                        loading='lazy'
+                                        referrerPolicy='strict-origin-when-cross-origin'
+                                        allow='clipboard-read; clipboard-write'
+                                    />
+                                </section>
                             </div>
                         </Tabs>
                         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}

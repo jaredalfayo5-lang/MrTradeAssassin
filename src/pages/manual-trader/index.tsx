@@ -25,6 +25,15 @@ type Position = {
     profit?: number;
     buyTime: string;
 };
+type HistoryTrade = {
+    id: string;
+    symbol: string;
+    contract: string;
+    stake: number;
+    payout: number;
+    profit: number;
+    buyTime: string;
+};
 type Tick = { quote: number; epoch: number };
 
 const MARKETS = [
@@ -78,6 +87,8 @@ const ManualTrader = () => {
     const [quoteLoading, setQuoteLoading] = useState(false);
     const [tradeLoading, setTradeLoading] = useState(false);
     const [positions, setPositions] = useState<Position[]>([]);
+    const [history, setHistory] = useState<HistoryTrade[]>([]);
+    const historyRefreshIds = useRef<Set<string>>(new Set());
     const [message, setMessage] = useState('Connect your Deriv account to begin.');
     const [feedStatus, setFeedStatus] = useState('CONNECTING');
     const [connectionRevision, setConnectionRevision] = useState(0);
@@ -249,6 +260,37 @@ const ManualTrader = () => {
         };
     }, [symbol, tradeMode, classicKind, classicBarrier, classicBarrier2, durationUnit, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
 
+    const loadHistory = useCallback(async () => {
+        const api: any = api_base.api;
+        if (!isAuthorized || !api || api.connection?.readyState !== 1) return;
+        try {
+            const response = await doUntilDone(() => api.send({
+                profit_table: 1,
+                limit: 25,
+                sort: 'DESC',
+                description: 1,
+            }), [], api_base);
+            if (response?.error) throw new Error(response.error.message || 'Unable to load trade history.');
+            const transactions = response?.profit_table?.transactions || [];
+            setHistory(transactions.map((transaction: any, index: number) => {
+                const buyPrice = Number(transaction.buy_price || 0);
+                const sellPrice = Number(transaction.sell_price || transaction.payout || 0);
+                const purchaseTime = Number(transaction.purchase_time || 0);
+                return {
+                    id: String(transaction.transaction_id || transaction.contract_id || `history-${purchaseTime}-${index}`),
+                    symbol: String(transaction.underlying_symbol || transaction.symbol || transaction.shortcode || '—'),
+                    contract: String(transaction.contract_type || transaction.shortcode || 'Closed contract'),
+                    stake: buyPrice,
+                    payout: Number(transaction.payout || sellPrice),
+                    profit: Number(transaction.profit ?? (sellPrice - buyPrice)),
+                    buyTime: purchaseTime ? new Date(purchaseTime * 1000).toLocaleString() : '—',
+                };
+            }));
+        } catch (error: any) {
+            setMessage(error?.message || 'Unable to load recent trade history.');
+        }
+    }, [isAuthorized, connectionRevision]);
+
     useEffect(() => {
         const api: any = api_base.api;
         if (!api || api.connection?.readyState !== 1) return;
@@ -262,9 +304,22 @@ const ManualTrader = () => {
                 status: contract.is_sold ? 'CLOSED' : 'OPEN',
                 profit: Number(contract.profit ?? position.profit ?? 0),
             } : position));
+            if (contract.is_sold && !historyRefreshIds.current.has(id)) {
+                historyRefreshIds.current.add(id);
+                void loadHistory();
+            }
         });
         return () => subscription?.unsubscribe?.();
-    }, [feedStatus]);
+    }, [feedStatus, loadHistory]);
+
+    useEffect(() => {
+        if (!isAuthorized) {
+            setHistory([]);
+            historyRefreshIds.current.clear();
+            return;
+        }
+        void loadHistory();
+    }, [isAuthorized, connectionRevision, account?.loginid, loadHistory]);
 
     // Restore the account's open contracts when Manual Trader is opened or the account reconnects.
     useEffect(() => {
@@ -533,6 +588,16 @@ const ManualTrader = () => {
                         {position.status === 'OPEN' && <button onClick={() => sell(position.id)}>Sell</button>}
                     </article>
                 )) : <p className='ta-manual-trader__empty'>No contracts placed in this session.</p>}
+            </section>
+            <section className='ta-manual-trader__history'>
+                <div className='ta-manual-trader__section-heading'><div><h2>Trade history</h2><p>Recent settled contracts from your Deriv account.</p></div><span>{history.length} CLOSED</span></div>
+                {history.length ? history.map(trade => (
+                    <article className='ta-manual-trader__position' key={trade.id}>
+                        <div><strong>{trade.contract} · {trade.symbol}</strong><small>#{trade.id} · {trade.buyTime}</small></div>
+                        <div><b>{formatMoney(trade.stake, currency)}</b><small>Closed · P/L {formatMoney(trade.profit, currency)}</small></div>
+                        <div><b>{formatMoney(trade.payout, currency)}</b><small>payout</small></div>
+                    </article>
+                )) : <p className='ta-manual-trader__empty'>No settled trades are available in the recent account history.</p>}
             </section>
             <footer className='ta-manual-trader__disclaimer'>Trading involves risk. Digit frequencies describe historical observations and do not predict the next outcome. Demo trading only in this integration stage.</footer>
         </main>

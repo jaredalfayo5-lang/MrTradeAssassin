@@ -1,10 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { generateOAuthURL } from '@/components/shared';
 import './landing-page.scss';
 
 const LandingPage = () => {
     const [isRedirecting, setIsRedirecting] = useState(false);
     const [loginError, setLoginError] = useState('');
+    const [isSpeaking, setIsSpeaking] = useState(false);
+
+    useEffect(() => () => {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }, []);
+
+    const handleWelcomeVoice = () => {
+        if (!('speechSynthesis' in window)) {
+            setLoginError('Voice narration is not supported by this browser.');
+            return;
+        }
+        if (isSpeaking) {
+            window.speechSynthesis.cancel();
+            setIsSpeaking(false);
+            return;
+        }
+        const narration = new SpeechSynthesisUtterance(
+            'Welcome to Trade Assassin. Your trading command centre. Explore the Trade Assassin Signal Center for market scanning and signal analysis. Build strategies with the visual Deriv Bot Builder. Explore Free Bots, Volatility Prophet, and Pro Analysis. Review your settings, use demo mode to test, and stay in control of every trading decision. Trade Assassin. Analyse. Strategise. Execute with discipline.'
+        );
+        narration.lang = 'en-GB';
+        narration.rate = 0.94;
+        narration.pitch = 0.9;
+        narration.volume = 1;
+        narration.onstart = () => setIsSpeaking(true);
+        narration.onend = () => setIsSpeaking(false);
+        narration.onerror = () => setIsSpeaking(false);
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(narration);
+    };
 
     const handleLogin = async () => {
         if (isRedirecting) return;
@@ -55,6 +84,12 @@ const LandingPage = () => {
 
             <section className='mta-hero'>
                 <div className='mta-hero__copy'>
+                    <div className='mta-hero__brand-orbit' aria-label='Trade Assassin animated logo'>
+                        <span className='mta-hero__orbit mta-hero__orbit--one' />
+                        <span className='mta-hero__orbit mta-hero__orbit--two' />
+                        <span className='mta-hero__logo-core'><img src='/mrtradeassassin-logo.webp' alt='Trade Assassin logo' /></span>
+                        <span className='mta-hero__orbit-label'>TRADE ASSASSIN · COMMAND CENTRE</span>
+                    </div>
                     <div className='mta-eyebrow'><span /> DERIV-POWERED VISUAL BOT WORKSPACE</div>
                     <h1>Build your strategy.<br /><em>Own your process.</em></h1>
                     <p className='mta-hero__lead'>
@@ -66,6 +101,12 @@ const LandingPage = () => {
                             {isRedirecting ? 'Connecting to Deriv…' : 'Connect with Deriv'} <span aria-hidden='true'>↗</span>
                         </button>
                         <a className='mta-button mta-button--ghost' href='/dashboard'>Explore workspace <span aria-hidden='true'>→</span></a>
+                    </div>
+                    <div className='mta-hero__voice-row'>
+                        <button className='mta-voice-button' type='button' onClick={handleWelcomeVoice} aria-pressed={isSpeaking}>
+                            <span aria-hidden='true'>{isSpeaking ? 'Ⅱ' : '▶'}</span> {isSpeaking ? 'Stop welcome voice' : 'Hear the Trade Assassin welcome'}
+                        </button>
+                        <span className='mta-voice-caption'>Spoken platform introduction · English</span>
                     </div>
                     <div className='mta-login-note'>Secure sign-in through Deriv OAuth. MrTradeAssassin never asks for your Deriv password.</div>
                     {loginError && <div className='mta-login-error' role='alert'>{loginError}</div>}

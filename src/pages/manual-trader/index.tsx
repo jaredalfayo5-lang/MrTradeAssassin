@@ -13,7 +13,7 @@ import './manual-trader.scss';
 
 type TradeKind = 'OVER_UNDER' | 'MATCH_DIFF' | 'EVEN_ODD';
 type TradeMode = 'CLASSIC' | 'DIGITS';
-type ClassicKind = 'RISE_FALL' | 'HIGHER_LOWER' | 'TOUCH_NO_TOUCH';
+type ClassicKind = 'RISE_FALL' | 'HIGHER_LOWER' | 'TOUCH_NO_TOUCH' | 'STAYS_IN_GOES_OUT' | 'ENDS_IN_OUT';
 type Quote = { id: string; ask_price: number; payout: number; profit?: number };
 type Position = {
     id: string;
@@ -67,6 +67,7 @@ const ManualTrader = () => {
     const [tradeMode, setTradeMode] = useState<TradeMode>('CLASSIC');
     const [classicKind, setClassicKind] = useState<ClassicKind>('RISE_FALL');
     const [classicBarrier, setClassicBarrier] = useState('+0.1');
+    const [classicBarrier2, setClassicBarrier2] = useState('-0.1');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm'>('t');
     const [ticks, setTicks] = useState<Tick[]>([]);
     const [kind, setKind] = useState<TradeKind>('OVER_UNDER');
@@ -203,7 +204,7 @@ const ManualTrader = () => {
         setQuoteLoading(true);
         const timer = setTimeout(async () => {
             const contracts = tradeMode === 'CLASSIC'
-                ? classicKind === 'RISE_FALL' ? ['CALL', 'PUT'] : classicKind === 'HIGHER_LOWER' ? ['HIGHER', 'LOWER'] : ['ONETOUCH', 'NOTOUCH']
+                ? classicKind === 'RISE_FALL' ? ['CALL', 'PUT'] : classicKind === 'HIGHER_LOWER' ? ['HIGHER', 'LOWER'] : classicKind === 'TOUCH_NO_TOUCH' ? ['ONETOUCH', 'NOTOUCH'] : classicKind === 'STAYS_IN_GOES_OUT' ? ['RANGE', 'UPORDOWN'] : ['EXPIRYRANGE', 'EXPIRYMISS']
                 : kind === 'OVER_UNDER'
                     ? ['DIGITOVER', 'DIGITUNDER']
                     : kind === 'MATCH_DIFF'
@@ -220,6 +221,7 @@ const ManualTrader = () => {
                 underlying_symbol: symbol,
                 ...(tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' ? { barrier: String(barrier) } : {}),
                 ...(tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' ? { barrier: classicBarrier } : {}),
+                ...(tradeMode === 'CLASSIC' && (classicKind === 'STAYS_IN_GOES_OUT' || classicKind === 'ENDS_IN_OUT') ? { barrier2: classicBarrier2 } : {}),
             });
             try {
                 const [first, second] = await Promise.all(contracts.map(contract => doUntilDone(() => api.send(makeRequest(contract)), [], api_base)));
@@ -245,7 +247,7 @@ const ManualTrader = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [symbol, tradeMode, classicKind, classicBarrier, durationUnit, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
+    }, [symbol, tradeMode, classicKind, classicBarrier, classicBarrier2, durationUnit, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
 
     useEffect(() => {
         const api: any = api_base.api;
@@ -289,7 +291,7 @@ const ManualTrader = () => {
             }
             const contractId = String(response.buy.contract_id);
             const contract = tradeMode === 'CLASSIC'
-                ? (classicKind === 'RISE_FALL' ? (side === 'primary' ? 'Rise' : 'Fall') : classicKind === 'HIGHER_LOWER' ? (side === 'primary' ? 'Higher' : 'Lower') : (side === 'primary' ? 'Touch' : 'No Touch'))
+                ? (classicKind === 'RISE_FALL' ? (side === 'primary' ? 'Rise' : 'Fall') : classicKind === 'HIGHER_LOWER' ? (side === 'primary' ? 'Higher' : 'Lower') : classicKind === 'TOUCH_NO_TOUCH' ? (side === 'primary' ? 'Touch' : 'No Touch') : classicKind === 'STAYS_IN_GOES_OUT' ? (side === 'primary' ? 'Stays In' : 'Goes Out') : (side === 'primary' ? 'Ends In' : 'Ends Out'))
                 : kind === 'OVER_UNDER'
                     ? (side === 'primary' ? 'Over' : 'Under')
                     : kind === 'MATCH_DIFF'
@@ -326,10 +328,11 @@ const ManualTrader = () => {
         }
     };
 
-    const primaryName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Rise' : classicKind === 'HIGHER_LOWER' ? 'Higher' : 'Touch') : kind === 'OVER_UNDER' ? 'Over' : kind === 'MATCH_DIFF' ? 'Matches' : 'Even';
-    const oppositeName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Fall' : classicKind === 'HIGHER_LOWER' ? 'Lower' : 'No Touch') : kind === 'OVER_UNDER' ? 'Under' : kind === 'MATCH_DIFF' ? 'Differs' : 'Odd';
-    const primaryContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'CALL' : classicKind === 'HIGHER_LOWER' ? 'HIGHER' : 'ONETOUCH') : kind === 'OVER_UNDER' ? 'DIGITOVER' : kind === 'MATCH_DIFF' ? 'DIGITMATCH' : 'DIGITEVEN';
-    const oppositeContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'PUT' : classicKind === 'HIGHER_LOWER' ? 'LOWER' : 'NOTOUCH') : kind === 'OVER_UNDER' ? 'DIGITUNDER' : kind === 'MATCH_DIFF' ? 'DIGITDIFF' : 'DIGITODD';
+    const primaryName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Rise' : classicKind === 'HIGHER_LOWER' ? 'Higher' : classicKind === 'TOUCH_NO_TOUCH' ? 'Touch' : classicKind === 'STAYS_IN_GOES_OUT' ? 'Stays In' : 'Ends In') : kind === 'OVER_UNDER' ? 'Over' : kind === 'MATCH_DIFF' ? 'Matches' : 'Even';
+    const oppositeName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Fall' : classicKind === 'HIGHER_LOWER' ? 'Lower' : classicKind === 'TOUCH_NO_TOUCH' ? 'No Touch' : classicKind === 'STAYS_IN_GOES_OUT' ? 'Goes Out' : 'Ends Out') : kind === 'OVER_UNDER' ? 'Under' : kind === 'MATCH_DIFF' ? 'Differs' : 'Odd';
+    const primaryContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'CALL' : classicKind === 'HIGHER_LOWER' ? 'HIGHER' : classicKind === 'TOUCH_NO_TOUCH' ? 'ONETOUCH' : classicKind === 'STAYS_IN_GOES_OUT' ? 'RANGE' : 'EXPIRYRANGE') : kind === 'OVER_UNDER' ? 'DIGITOVER' : kind === 'MATCH_DIFF' ? 'DIGITMATCH' : 'DIGITEVEN';
+    const oppositeContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'PUT' : classicKind === 'HIGHER_LOWER' ? 'LOWER' : classicKind === 'TOUCH_NO_TOUCH' ? 'NOTOUCH' : classicKind === 'STAYS_IN_GOES_OUT' ? 'UPORDOWN' : 'EXPIRYMISS') : kind === 'OVER_UNDER' ? 'DIGITUNDER' : kind === 'MATCH_DIFF' ? 'DIGITDIFF' : 'DIGITODD';
+    const requiresTwoBarriers = tradeMode === 'CLASSIC' && (classicKind === 'STAYS_IN_GOES_OUT' || classicKind === 'ENDS_IN_OUT');
 
     return (
         <main className='ta-manual-trader'>
@@ -417,13 +420,18 @@ const ManualTrader = () => {
                     <button type='button' role='tab' aria-selected={tradeMode === 'DIGITS'} className={tradeMode === 'DIGITS' ? 'is-active' : ''} onClick={() => setTradeMode('DIGITS')}>Digit Trader</button>
                 </div>
                 {tradeMode === 'CLASSIC' && <div className='ta-manual-trader__types'>
-                    {([['RISE_FALL', 'Rise / Fall'], ['HIGHER_LOWER', 'Higher / Lower'], ['TOUCH_NO_TOUCH', 'Touch / No Touch']] as [ClassicKind, string][]).map(([value, label]) => (
+                    {([['RISE_FALL', 'Rise / Fall'], ['HIGHER_LOWER', 'Higher / Lower'], ['TOUCH_NO_TOUCH', 'Touch / No Touch'], ['STAYS_IN_GOES_OUT', 'Stays In / Goes Out'], ['ENDS_IN_OUT', 'Ends In / Ends Out']] as [ClassicKind, string][]).map(([value, label]) => (
                         <button type='button' key={value} className={classicKind === value ? 'is-active' : ''} onClick={() => setClassicKind(value)}>{label}</button>
                     ))}
                 </div>}
-                {tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' && <label className='ta-manual-trader__classic-barrier'>Barrier (relative to entry price)
-                    <input type='text' inputMode='decimal' value={classicBarrier} onChange={event => setClassicBarrier(event.target.value)} placeholder='+0.1 or -0.1' />
-                </label>}
+                {tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' && <div className='ta-manual-trader__classic-barriers'>
+                    <label className='ta-manual-trader__classic-barrier'>{requiresTwoBarriers ? 'Upper barrier' : 'Barrier'} (relative to entry price)
+                        <input type='text' inputMode='decimal' value={classicBarrier} onChange={event => setClassicBarrier(event.target.value)} placeholder='+0.1' />
+                    </label>
+                    {requiresTwoBarriers && <label className='ta-manual-trader__classic-barrier'>Lower barrier (relative to entry price)
+                        <input type='text' inputMode='decimal' value={classicBarrier2} onChange={event => setClassicBarrier2(event.target.value)} placeholder='-0.1' />
+                    </label>}
+                </div>}
                 {tradeMode === 'DIGITS' && <div className='ta-manual-trader__types'>
                     {([
                         ['OVER_UNDER', 'Over / Under'],

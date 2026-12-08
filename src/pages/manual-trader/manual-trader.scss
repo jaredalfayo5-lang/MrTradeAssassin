@@ -186,3 +186,6 @@
 .ta-manual-trader__classic-barrier { display:block; margin:0 0 14px; color:#d5dde6; font-size:12px; font-weight:700; }
 .ta-manual-trader__classic-barrier input { display:block; max-width:260px; }
 @media(max-width:700px) { .ta-manual-trader__classic-chart { height:460px; padding:10px; } .ta-manual-trader__mode-switch { width:100%; } .ta-manual-trader__mode-switch button { flex:1; padding-inline:8px; } }
+
+.ta-manual-trader__classic-barriers { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 14px; }
+.ta-manual-trader__classic-barriers .ta-manual-trader__classic-barrier { margin:0; }

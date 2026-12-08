@@ -225,41 +225,38 @@ export const generateOAuthURL = async (prompt?: string) => {
         // Use brand config for login URLs
         const environment = isProduction() ? 'production' : 'staging';
         const hostname = brandConfig?.platform.auth2_url?.[environment];
-        const clientId = process.env.CLIENT_ID;
+        // Deriv OAuth client_id is the registered Deriv App ID.
+        const clientId = process.env.CLIENT_ID || process.env.APP_ID;
 
-        if (hostname && clientId) {
-            // Generate CSRF token for security
-            const csrfToken = generateCSRFToken();
-
-            // Store token for validation after callback
-            storeCSRFToken(csrfToken);
-
-            // Generate PKCE parameters
-            const codeVerifier = generateCodeVerifier();
-            const codeChallenge = await generateCodeChallenge(codeVerifier);
-
-            // Store code verifier for token exchange
-            storeCodeVerifier(codeVerifier);
-
-            // Build redirect URL
-            const protocol = window.location.protocol;
-            const host = window.location.host;
-            const redirectUrl = `${protocol}//${host}`;
-            const scopes = 'trade';
-
-            // Build OAuth URL with PKCE parameters
-            // - state: CSRF token for security
-            // - code_challenge: SHA-256 hash of code_verifier
-            // - code_challenge_method: S256 (SHA-256)
-            let oauthUrl = `${hostname}auth?scope=${scopes}&response_type=code&client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUrl)}&state=${csrfToken}&code_challenge=${codeChallenge}&code_challenge_method=S256`;
-
-            // Optional: prompt parameter (e.g. 'registration' for signup flow)
-            if (prompt) {
-                oauthUrl += `&prompt=${encodeURIComponent(prompt)}`;
-            }
-
-            return oauthUrl;
+        if (!hostname || !clientId) {
+            console.error('[OAuth] Missing Deriv OAuth endpoint or CLIENT_ID/APP_ID build configuration.');
+            return '';
         }
+
+        // Generate fresh CSRF and PKCE values for every authorization attempt.
+        const csrfToken = generateCSRFToken();
+        storeCSRFToken(csrfToken);
+
+        const codeVerifier = generateCodeVerifier();
+        const codeChallenge = await generateCodeChallenge(codeVerifier);
+        storeCodeVerifier(codeVerifier);
+
+        // The app handles the OAuth callback on its root route. This exact URI
+        // must also be registered in the Deriv application settings.
+        const redirectUrl = window.location.origin;
+        const authUrl = new URL('auth', hostname);
+        authUrl.search = new URLSearchParams({
+            response_type: 'code',
+            client_id: clientId,
+            redirect_uri: redirectUrl,
+            scope: 'trade account_manage payment',
+            state: csrfToken,
+            code_challenge: codeChallenge,
+            code_challenge_method: 'S256',
+            ...(prompt ? { prompt } : {}),
+        }).toString();
+
+        return authUrl.toString();
     } catch (error) {
         console.error('Error generating OAuth URL:', error);
     }

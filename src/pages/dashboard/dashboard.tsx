@@ -9,6 +9,7 @@ import OnboardTourHandler from '../tutorials/dbot-tours/onboarding-tour';
 import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
+import './dashboard.scss';
 
 type TMobileIconGuide = {
     handleTabChange: (active_number: number) => void;

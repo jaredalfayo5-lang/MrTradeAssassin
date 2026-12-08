@@ -101,9 +101,9 @@ const AppWrapper = observer(() => {
 
     React.useEffect(() => {
         if (!pendingFreeBot || active_tab !== BOT_BUILDER || is_loading) return;
-        const BlocklyApi = (window as any).Blockly;
         let attempts = 0;
         const timer = window.setInterval(() => {
+            const BlocklyApi = (window as any).Blockly;
             const workspace = BlocklyApi?.derivWorkspace;
             attempts += 1;
             if (workspace && BlocklyApi?.utils?.xml?.textToDom && BlocklyApi?.Xml?.clearWorkspaceAndLoadFromXml) {

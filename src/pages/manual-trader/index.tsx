@@ -266,6 +266,53 @@ const ManualTrader = () => {
         return () => subscription?.unsubscribe?.();
     }, [feedStatus]);
 
+    // Restore the account's open contracts when Manual Trader is opened or the account reconnects.
+    useEffect(() => {
+        let cancelled = false;
+        const api: any = api_base.api;
+        if (!isAuthorized) {
+            setPositions([]);
+            return;
+        }
+        if (!api || api.connection?.readyState !== 1) return;
+        const restorePortfolio = async () => {
+            try {
+                const response = await doUntilDone(() => api.send({ portfolio: 1 }), [], api_base);
+                if (response?.error) throw new Error(response.error.message || 'Unable to load account portfolio.');
+                const contracts = response?.portfolio?.contracts || [];
+                if (cancelled) return;
+                const restored = contracts.map((contract: any) => ({
+                    id: String(contract.contract_id),
+                    symbol: String(contract.underlying_symbol || '—'),
+                    contract: String(contract.contract_type || 'Contract'),
+                    stake: Number(contract.buy_price || 0),
+                    payout: Number(contract.payout || 0),
+                    status: 'OPEN',
+                    profit: Number(contract.profit || 0),
+                    buyTime: contract.purchase_time
+                        ? new Date(Number(contract.purchase_time) * 1000).toLocaleTimeString()
+                        : '—',
+                }));
+                setPositions(previous => {
+                    const restoredIds = new Set(restored.map((position: Position) => position.id));
+                    const recentLocal = previous.filter(position => !restoredIds.has(position.id));
+                    return [...recentLocal, ...restored].slice(0, 20);
+                });
+                await Promise.all(contracts.slice(0, 20).map((contract: any) =>
+                    doUntilDone(() => api.send({
+                        proposal_open_contract: 1,
+                        contract_id: Number(contract.contract_id),
+                        subscribe: 1,
+                    }), [], api_base).catch(() => undefined)
+                ));
+            } catch (error: any) {
+                if (!cancelled) setMessage(error?.message || 'Unable to restore open account contracts.');
+            }
+        };
+        restorePortfolio();
+        return () => { cancelled = true; };
+    }, [isAuthorized, connectionRevision, account?.loginid]);
+
     const buy = useCallback(async (side: 'primary' | 'opposite') => {
         const quote = quotes[side];
         const api: any = api_base.api;
@@ -478,7 +525,7 @@ const ManualTrader = () => {
             </section>
 
             <section className='ta-manual-trader__positions'>
-                <div className='ta-manual-trader__section-heading'><div><h2>Trade activity</h2><p>Contracts purchased in this session.</p></div><span>{positions.filter(position => position.status === 'OPEN').length} OPEN</span></div>
+                <div className='ta-manual-trader__section-heading'><div><h2>Portfolio</h2><p>Open contracts restored from your Deriv portfolio and this session.</p></div><span>{positions.filter(position => position.status === 'OPEN').length} OPEN</span></div>
                 {positions.length ? positions.map(position => (
                     <article className='ta-manual-trader__position' key={position.id}>
                         <div><strong>{position.contract} · {position.symbol}</strong><small>#{position.id} · {position.buyTime}</small></div>

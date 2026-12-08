@@ -20,10 +20,11 @@ const SignalCenter = ({handleTabChange}:{handleTabChange:(tab:number)=>void}) =>
  const [signals,setSignals]=useState<TMarketSignal[]>([]); const [selected,setSelected]=useState<TMarketSignal|null>(null);
  const [updated,setUpdated]=useState('Waiting for live ticks');
  useEffect(()=>{
-  const samples:Record<string,number[]>={}; let total=0; let ws:WebSocket|null=null; let stopped=false; let retry:ReturnType<typeof setTimeout>|undefined;
+  const samples:Record<string,number[]>={}; const prices:Record<string,number[]>={}; let total=0; let ws:WebSocket|null=null; let stopped=false; let retry:ReturnType<typeof setTimeout>|undefined;
   const scan=()=>{
    const results:TMarketSignal[]=[];
    TA_SYMBOLS.forEach(symbol=>{
+    const priceSeries=prices[symbol]||[]; if(priceSeries.length>=12){const recentPrices=priceSeries.slice(-20);const moves=recentPrices.slice(1).map((value,index)=>value-recentPrices[index]);const rises=moves.filter(value=>value>0).length,falls=moves.filter(value=>value<0).length;const trendScore=Math.round(Math.max(rises,falls)/Math.max(1,moves.length)*100);if(trendScore>=60)results.push({symbol,family:'Rise / Fall',contract:rises>=falls?'RISE':'FALL',score:trendScore,sample:moves.length,detail:Math.max(rises,falls)+' of '+moves.length+' recent tick changes moved in this direction',prediction:null,purchase:rises>=falls?'CALL':'PUT'});}
     const ds=samples[symbol]||[]; if(ds.length<20)return;
     const tail=ds.slice(-50);
     const even=tail.filter(d=>d%2===0).length, odd=tail.length-even;
@@ -37,7 +38,7 @@ const SignalCenter = ({handleTabChange}:{handleTabChange:(tab:number)=>void}) =>
    });
    results.sort((a,b)=>b.score-a.score||b.sample-a.sample);setSignals(results.slice(0,8));setSelected(current=>current?results.find(x=>x.symbol===current.symbol&&x.contract===current.contract)||results[0]||null:results[0]||null);setTickCount(total);setUpdated(new Date().toLocaleTimeString());
   };
-  const connect=()=>{if(stopped)return;setFeed('CONNECTING');ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=35aYYd55gbv8pGP99lIJL');ws.onopen=()=>{setFeed('LIVE SCANNING');TA_SYMBOLS.forEach(symbol=>ws?.send(JSON.stringify({ticks:symbol,subscribe:1})));};ws.onmessage=e=>{try{const data=JSON.parse(e.data);if(data.error){setFeed('FEED ERROR');return;}if(data.tick){const q=Number(data.tick.quote);const symbol=data.tick.symbol;const pip=Number(data.tick.pip_size??2);const digit=Number(q.toFixed(Math.max(0,Math.min(8,pip))).replace('.','').slice(-1));const arr=samples[symbol]||(samples[symbol]=[]);arr.push(digit);if(arr.length>100)arr.shift();total++;scan();}}catch{setFeed('FEED ERROR');}};ws.onerror=()=>setFeed('FEED ERROR');ws.onclose=()=>{if(!stopped){setFeed('RECONNECTING');retry=setTimeout(connect,2500);}};};
+  const connect=()=>{if(stopped)return;setFeed('CONNECTING');ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=35aYYd55gbv8pGP99lIJL');ws.onopen=()=>{setFeed('LIVE SCANNING');TA_SYMBOLS.forEach(symbol=>ws?.send(JSON.stringify({ticks:symbol,subscribe:1})));};ws.onmessage=e=>{try{const data=JSON.parse(e.data);if(data.error){setFeed('FEED ERROR');return;}if(data.tick){const q=Number(data.tick.quote);const symbol=data.tick.symbol;const priceList=prices[symbol]||(prices[symbol]=[]);priceList.push(q);if(priceList.length>100)priceList.shift();const pip=Number(data.tick.pip_size??2);const digit=Number(q.toFixed(Math.max(0,Math.min(8,pip))).replace('.','').slice(-1));const arr=samples[symbol]||(samples[symbol]=[]);arr.push(digit);if(arr.length>100)arr.shift();total++;scan();}}catch{setFeed('FEED ERROR');}};ws.onerror=()=>setFeed('FEED ERROR');ws.onclose=()=>{if(!stopped){setFeed('RECONNECTING');retry=setTimeout(connect,2500);}};};
   connect();return()=>{stopped=true;if(retry)clearTimeout(retry);ws?.close();};
  },[]);
  const load=()=>{

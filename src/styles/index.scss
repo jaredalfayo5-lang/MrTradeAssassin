@@ -29,8 +29,8 @@ body {
    visually consistent throughout the dashboard and Blockly workspace.
    ========================================================================== */
 :root,
-.theme--light,
-.theme--dark {
+:root body.theme--light,
+:root body.theme--dark {
     color-scheme: dark;
     --brand-primary: #b7f34b;
     --brand-secondary: #a7b7ca;

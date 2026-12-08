@@ -949,3 +949,41 @@
         font-size: 18px !important;
     }
 }
+
+
+/* Final contrast pass for Blockly's SVG-rendered editable fields (stake, prediction, duration and dropdowns). */
+#id-bot-builder .blocklyEditableText text,
+#id-bot-builder .blocklyNonEditableText text,
+#id-bot-builder .blocklyDropdownText,
+#id-bot-builder .blocklyFieldLabel,
+#id-bot-builder .blocklyTextRootBlockHeader,
+#id-bot-builder .blocklyEditableText .blocklyText {
+    fill: #222222 !important;
+    color: #222222 !important;
+    opacity: 1 !important;
+}
+#id-bot-builder .blocklyEditableText > rect,
+#id-bot-builder .blocklyNonEditableText > rect,
+#id-bot-builder .blocklyDropdownRect,
+#id-bot-builder .blocklyFieldRect {
+    fill: #f1f2f3 !important;
+    stroke: #b7babc !important;
+    stroke-width: 1px !important;
+}
+#id-bot-builder .blocklyHtmlInput,
+#id-bot-builder input.blocklyHtmlInput,
+#id-bot-builder .blocklyWidgetDiv input,
+#id-bot-builder .blocklyDropDownDiv input {
+    background: #ffffff !important;
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+    caret-color: #222222 !important;
+    opacity: 1 !important;
+    font-weight: 600 !important;
+}
+#id-bot-builder .blocklyDropDownDiv .goog-menuitem-content,
+#id-bot-builder .blocklyWidgetDiv .goog-menuitem-content,
+#id-bot-builder .blocklyTreeLabel {
+    color: #222222 !important;
+    -webkit-text-fill-color: #222222 !important;
+}

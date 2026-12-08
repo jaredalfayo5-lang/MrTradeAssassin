@@ -12,16 +12,13 @@ function createBotXml(bot, mode = "automated") {
     ? '<value name="PREDICTION"><shadow type="math_number_positive" id="' + id + '-prediction"><field name="NUM">' + bot.prediction + '</field></shadow></value>'
     : "";
 
-  // Manual templates must visibly contain a native purchase block.
-  // The default FALSE guard prevents an unconfigured manual template from
-  // placing trades immediately when the user presses Run.
+  // Manual template: show a native Purchase block immediately.
+  // The user chooses the entry rules by editing the Blockly workspace.
+  // Run will repeat this purchase cycle until the user presses Stop.
   let beforePurchase = "";
   if (mode === "manual") {
     beforePurchase =
-      '<block type="controls_if" id="' + id + '-manual-condition">' +
-      '<value name="IF0"><block type="logic_boolean" id="' + id + '-manual-guard"><field name="BOOL">FALSE</field></block></value>' +
-      '<statement name="DO0"><block type="purchase" id="' + id + '-purchase"><field name="PURCHASE_LIST">' + bot.direction + '</field></block></statement>' +
-      '</block>';
+      '<block type="purchase" id="' + id + '-purchase"><field name="PURCHASE_LIST">' + bot.direction + '</field></block>';
   }
   if (mode === "automated" && isDigitBot) {
     const digitCondition = bot.property
@@ -92,6 +89,9 @@ function createBotXml(bot, mode = "automated") {
     '</block></statement></block>',
     '<block type="before_purchase" id="' + id + '-before" x="0" y="420"><statement name="BEFOREPURCHASE_STACK">',
     beforePurchase,
+    '</statement></block>',
+    '<block type="after_purchase" id="' + id + '-after" x="0" y="760"><statement name="AFTERPURCHASE_STACK">',
+    '<block type="trade_again" id="' + id + '-trade-again"></block>',
     '</statement></block>',
     '</xml>'
   ].join("");

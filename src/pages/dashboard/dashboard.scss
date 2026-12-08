@@ -535,3 +535,37 @@
  .ta-signal-engine__actions button { flex:1 1 100%; }
  .ta-signal-engine__row { grid-template-columns:minmax(0,1.2fr) minmax(5.5rem,.8fr) minmax(6.5rem,1fr); gap:.45rem; padding:.8rem .2rem; font-size:1rem; }
 }
+
+
+/* Trade Assassin module selection and signal palette: charcoal, electric green, cyan and coral. */
+.main__container .dc-tabs__item.dc-tabs__active {
+    color: #b7f34b !important;
+    background: linear-gradient(180deg, rgba(183,243,75,.13), rgba(183,243,75,.035)) !important;
+    box-shadow: inset 0 -3px 0 #b7f34b;
+}
+.main__container .dc-tabs__item.dc-tabs__active svg,
+.main__container .dc-tabs__item.dc-tabs__active svg * {
+    fill: #b7f34b !important;
+    color: #b7f34b !important;
+}
+.main__container .dc-tabs__active-line {
+    background: linear-gradient(90deg,#b7f34b,#35d6e8) !important;
+    height: 3px !important;
+}
+.ta-module-navigation__grid button {
+    position: relative;
+    background: linear-gradient(145deg,#111d2b,#0a111b) !important;
+    border: 1px solid #30445b !important;
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.ta-module-navigation__grid button:hover,
+.ta-module-navigation__grid button:focus-visible {
+    border-color: #b7f34b !important;
+    box-shadow: 0 0 0 1px rgba(183,243,75,.28), 0 8px 24px rgba(0,0,0,.24);
+    transform: translateY(-1px);
+    outline: none;
+}
+.ta-signal-center__status { border-color:#35d6e8 !important; background:rgba(53,214,232,.1) !important; color:#72eafa !important; }
+.ta-signal-center__score,.ta-signal-center__contract { color:#b7f34b !important; }
+.ta-signal-engine__actions button:first-child { background:#b7f34b !important; border-color:#b7f34b !important; color:#10170b !important; }
+.ta-signal-engine__actions button:nth-child(2) { background:#351821 !important; border-color:#ff647c !important; color:#ff9aaa !important; }

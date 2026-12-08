@@ -28,7 +28,6 @@ const SignalCenter = () => {
  const [trades,setTrades]=useState<Array<{id:string;symbol:string;contract:string;stake:number;status:string;profit?:number;time:string}>>([]);
  const executionLock=useRef(false);
  const activeContractId=useRef<string|null>(null);
- const lastSignalKey=useRef('');
  const lastExecutionAt=useRef(0);
  const tradeCount=useRef(0);
  const dailyNet=useRef(0);
@@ -54,37 +53,96 @@ const SignalCenter = () => {
   };
   const scan=()=>{
    const results:TMarketSignal[]=[];
+   const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
+   const ema=(values:number[],period:number)=>{
+    const alpha=2/(period+1);
+    return values.slice(1).reduce((value,next)=>value+alpha*(next-value),values[0]||0);
+   };
+   const rsi=(values:number[])=>{
+    const changes=values.slice(1).map((value,index)=>value-values[index]).slice(-14);
+    const gains=changes.reduce((sum,value)=>sum+Math.max(0,value),0)/Math.max(1,changes.length);
+    const losses=changes.reduce((sum,value)=>sum+Math.max(0,-value),0)/Math.max(1,changes.length);
+    if(losses===0)return 100;
+    return 100-(100/(1+gains/losses));
+   };
    TA_SYMBOLS.forEach(symbol=>{
     const priceSeries=prices[symbol]||[];
-    if(priceSeries.length>=12){
-     const recentPrices=priceSeries.slice(-20);
-     const moves=recentPrices.slice(1).map((value,index)=>value-recentPrices[index]);
-     const rises=moves.filter(value=>value>0).length;
-     const falls=moves.filter(value=>value<0).length;
-     const trendScore=Math.round(Math.max(rises,falls)/Math.max(1,moves.length)*100);
-     if(trendScore>=60)results.push({symbol,family:'Rise / Fall',contract:rises>=falls?'RISE':'FALL',score:trendScore,sample:moves.length,detail:Math.max(rises,falls)+' of '+moves.length+' recent tick changes moved in this direction',prediction:null,purchase:rises>=falls?'CALL':'PUT'});
+    if(priceSeries.length>=30){
+     const recent=priceSeries.slice(-21);
+     const moves=recent.slice(1).map((value,index)=>value-recent[index]);
+     const up=moves.filter(value=>value>0).length;
+     const down=moves.filter(value=>value<0).length;
+     const persistence=Math.max(up,down)/Math.max(1,moves.length);
+     const fast=ema(priceSeries.slice(-30),9);
+     const slow=ema(priceSeries.slice(-30),21);
+     const momentum=rsi(priceSeries.slice(-30));
+     const riseAligned=fast>slow&&priceSeries[priceSeries.length-1]>fast;
+     const fallAligned=fast<slow&&priceSeries[priceSeries.length-1]<fast;
+     const riseMomentum=clamp((momentum-45)/20*100,0,100);
+     const fallMomentum=clamp((55-momentum)/20*100,0,100);
+     const riseScore=Math.round(persistence*50+(riseAligned?30:0)+riseMomentum*.2);
+     const fallScore=Math.round(persistence*50+(fallAligned?30:0)+fallMomentum*.2);
+     if(riseAligned&&up>down&&persistence>=.58&&momentum>=48&&momentum<=72&&riseScore>=70){
+      results.push({symbol,family:'Rise / Fall',contract:'RISE',score:riseScore,sample:moves.length,detail:'EMA 9 is above EMA 21, price is above the fast EMA, '+up+'/'+moves.length+' recent moves rose, RSI '+momentum.toFixed(1)+'.',prediction:null,purchase:'CALL'});
+     }
+     if(fallAligned&&down>up&&persistence>=.58&&momentum<=52&&momentum>=28&&fallScore>=70){
+      results.push({symbol,family:'Rise / Fall',contract:'FALL',score:fallScore,sample:moves.length,detail:'EMA 9 is below EMA 21, price is below the fast EMA, '+down+'/'+moves.length+' recent moves fell, RSI '+momentum.toFixed(1)+'.',prediction:null,purchase:'PUT'});
+     }
     }
-    const ds=samples[symbol]||[];
-    if(ds.length<20)return;
-    const tail=ds.slice(-50);
+    const digits=samples[symbol]||[];
+    if(digits.length<60)return;
+    const tail=digits.slice(-100);
+    const split=Math.floor(tail.length/2);
+    const first=tail.slice(0,split),second=tail.slice(split);
     const even=tail.filter(d=>d%2===0).length;
     const odd=tail.length-even;
-    const parity=Math.round(Math.max(even,odd)/tail.length*100);
-    if(parity>=60)results.push({symbol,family:'Even / Odd',contract:even>=odd?'EVEN':'ODD',score:parity,sample:tail.length,detail:Math.max(even,odd)+' of '+tail.length+' recent last digits',prediction:null,purchase:even>=odd?'DIGITEVEN':'DIGITODD'});
+    const evenRate=even/tail.length,oddRate=odd/tail.length;
+    const evenFirst=first.filter(d=>d%2===0).length/first.length;
+    const evenSecond=second.filter(d=>d%2===0).length/second.length;
+    const parityStable=(evenRate>=oddRate&&evenFirst>.5&&evenSecond>.5)||(oddRate>evenRate&&evenFirst<.5&&evenSecond<.5);
+    const parityRate=Math.max(evenRate,oddRate);
+    const parityScore=Math.round(60+clamp((parityRate-.5)*150,0,30));
+    if(parityStable&&parityRate>=.58&&parityScore>=70){
+     const isEven=evenRate>oddRate;
+     results.push({symbol,family:'Even / Odd',contract:isEven?'EVEN':'ODD',score:parityScore,sample:tail.length,detail:Math.max(even,odd)+'/'+tail.length+' observations support '+(isEven?'even':'odd')+', with the same side leading in both sample halves. Evidence score, not win probability.',prediction:null,purchase:isEven?'DIGITEVEN':'DIGITODD'});
+    }
     [4,5,6].forEach(barrier=>{
-     const over=tail.filter(d=>d>barrier).length;
-     const under=tail.filter(d=>d<barrier).length;
-     const high=Math.max(over,under);
-     const score=Math.round(high/tail.length*100);
-     if(score>=65)results.push({symbol,family:'Over / Under',contract:(over>=under?'OVER ':'UNDER ')+barrier,score,sample:tail.length,detail:high+' of '+tail.length+' observations',prediction:barrier,purchase:over>=under?'DIGITOVER':'DIGITUNDER'});
+     const expectedOver=(9-barrier)/10;
+     const over=tail.filter(d=>d>barrier).length/tail.length;
+     const under=tail.filter(d=>d<barrier).length/tail.length;
+     const overFirst=first.filter(d=>d>barrier).length/first.length;
+     const overSecond=second.filter(d=>d>barrier).length/second.length;
+     const underFirst=first.filter(d=>d<barrier).length/first.length;
+     const underSecond=second.filter(d=>d<barrier).length/second.length;
+     const overEdge=over-expectedOver;
+     const expectedUnder=barrier/10;
+     const underEdge=under-expectedUnder;
+     if(overEdge>=.08&&overFirst>expectedOver&&overSecond>expectedOver){
+      const score=Math.round(65+clamp(overEdge*150,0,25));
+      results.push({symbol,family:'Over / Under',contract:'OVER '+barrier,score,sample:tail.length,detail:'Observed OVER frequency '+(over*100).toFixed(1)+'% versus '+(expectedOver*100).toFixed(0)+'% baseline; both sample halves agree. Historical deviation is not a forecast.',prediction:barrier,purchase:'DIGITOVER'});
+     }
+     if(underEdge>=.08&&underFirst>expectedUnder&&underSecond>expectedUnder){
+      const score=Math.round(65+clamp(underEdge*150,0,25));
+      results.push({symbol,family:'Over / Under',contract:'UNDER '+barrier,score,sample:tail.length,detail:'Observed UNDER frequency '+(under*100).toFixed(1)+'% versus '+((1-expectedOver)*100).toFixed(0)+'% baseline; both sample halves agree. Historical deviation is not a forecast.',prediction:barrier,purchase:'DIGITUNDER'});
+     }
     });
-    const counts=Array.from({length:10},(_,d)=>tail.filter(x=>x===d).length);
+    const counts=Array.from({length:10},(_,digit)=>tail.filter(value=>value===digit).length);
     const most=counts.indexOf(Math.max(...counts));
     const least=counts.indexOf(Math.min(...counts));
-    const match=Math.round(counts[most]/tail.length*100);
-    const diff=Math.round((tail.length-counts[least])/tail.length*100);
-    if(match>=18)results.push({symbol,family:'Matches / Differs',contract:'MATCH '+most,score:match,sample:tail.length,detail:counts[most]+' occurrences of digit '+most,prediction:most,purchase:'DIGITMATCH'});
-    if(diff>=80)results.push({symbol,family:'Matches / Differs',contract:'DIFFERS '+least,score:diff,sample:tail.length,detail:(tail.length-counts[least])+' of '+tail.length+' observations differed from '+least,prediction:least,purchase:'DIGITDIFF'});
+    const matchRate=counts[most]/tail.length;
+    const matchFirst=first.filter(value=>value===most).length/first.length;
+    const matchSecond=second.filter(value=>value===most).length/second.length;
+    if(matchRate>=.16&&matchFirst>=.12&&matchSecond>=.12){
+     const score=Math.round(65+clamp((matchRate-.1)*100,0,25));
+     results.push({symbol,family:'Matches / Differs',contract:'MATCH '+most,score,sample:tail.length,detail:'Digit '+most+' appeared '+counts[most]+'/'+tail.length+' times and remained elevated across both sample halves. Historical deviation is not a forecast.',prediction:most,purchase:'DIGITMATCH'});
+    }
+    const diffRate=1-counts[least]/tail.length;
+    const diffFirst=1-first.filter(value=>value===least).length/first.length;
+    const diffSecond=1-second.filter(value=>value===least).length/second.length;
+    if(diffRate>=.94&&diffFirst>=.9&&diffSecond>=.9){
+     const score=Math.round(65+clamp((diffRate-.9)*100,0,25));
+     results.push({symbol,family:'Matches / Differs',contract:'DIFFERS '+least,score,sample:tail.length,detail:'Digit '+least+' appeared '+counts[least]+'/'+tail.length+' times; differs frequency was '+(diffRate*100).toFixed(1)+'% in the sample. Historical deviation is not a forecast.',prediction:least,purchase:'DIGITDIFF'});
+    }
    });
    results.sort((a,b)=>b.score-a.score||b.sample-a.sample);
    setSignals(results.slice(0,8));
@@ -151,8 +209,7 @@ const SignalCenter = () => {
  useEffect(()=>{
   if(!autoRunning||!signals.length)return;
   const signal=signals[0];
-  const key=[signal.symbol,signal.family,signal.contract].join('|');
-  if(key===lastSignalKey.current||executionLock.current||activeContractId.current)return;
+  if(executionLock.current||activeContractId.current)return;
   if(Date.now()-lastExecutionAt.current<30000)return;
   const api:any=api_base.api;
   const clientStore:any=client;
@@ -178,7 +235,6 @@ const SignalCenter = () => {
     if(buyResponse?.error||!buyResponse?.buy?.contract_id)throw new Error(buyResponse?.error?.message||'Demo purchase was not confirmed');
     const contractId=String(buyResponse.buy.contract_id);
     activeContractId.current=contractId;
-    lastSignalKey.current=key;
     tradeCount.current+=1;
     setTrades(previous=>[{id:contractId,symbol:signal.symbol,contract:signal.contract,stake,status:'OPEN',time:new Date().toLocaleTimeString()},...previous].slice(0,30));
     setExecutionStatus('DEMO TRADE OPEN · '+signal.symbol);
@@ -191,10 +247,10 @@ const SignalCenter = () => {
  },[autoRunning,signals,stake,client]);
 
  return <section className='ta-signal-center'>
-  <div className='ta-signal-center__heading'><div><span className='ta-signal-center__eyebrow'>TRADE ASSASSIN INTELLIGENCE</span><h2>TRADE ASSASSIN SIGNAL CENTER</h2><p>Live digit-market scan across all 13 Volatility Indices.</p></div><span className='ta-signal-center__status'>{feed}</span></div>
+  <div className='ta-signal-center__heading'><div><span className='ta-signal-center__eyebrow'>TRADE ASSASSIN INTELLIGENCE</span><h2>TRADE ASSASSIN SIGNAL CENTER</h2><p>Live 13-market scan · EMA trend, RSI momentum and digit-distribution checks.</p></div><span className='ta-signal-center__status'>{feed}</span></div>
   <div className='ta-signal-center__stats'><div><strong>13</strong><span>Markets</span></div><div><strong>{tickCount}</strong><span>Live ticks</span></div><div><strong>{signals.length}</strong><span>Current setups</span></div><div><strong>{updated}</strong><span>Last scan</span></div></div>
-  <div className='ta-signal-center__body'><div className='ta-signal-center__list'><h3>Strongest observed setups</h3>{signals.length?signals.map((v,i)=><button key={v.symbol+v.family+v.contract} className={'ta-signal-center__signal '+(selected===v?'is-selected':'')} onClick={()=>setSelected(v)}><span className='ta-signal-center__rank'>#{i+1}</span><span className='ta-signal-center__signal-main'><strong>{v.symbol}</strong><small>{v.family} · {v.contract}</small></span><span className='ta-signal-center__score'>{v.score}%<small>sample frequency</small></span></button>):<p className='ta-signal-center__empty'>Collecting live samples. A setup appears after enough ticks arrive.</p>}</div>
-   <div className='ta-signal-center__detail'><h3>Signal details</h3>{selected?<><strong className='ta-signal-center__contract'>{selected.contract}</strong><p>{selected.symbol} · {selected.family}</p><p>{selected.detail}</p><p className='ta-signal-center__note'>This is observed sample frequency, not a forecast probability or guaranteed edge. Verify the strategy and risk before trading.</p></>:<p className='ta-signal-center__empty'>No qualified setup yet.</p>}</div>
+  <div className='ta-signal-center__body'><div className='ta-signal-center__list'><h3>Highest-ranked strategy setups</h3>{signals.length?signals.map((v,i)=><button key={v.symbol+v.family+v.contract} className={'ta-signal-center__signal '+(selected===v?'is-selected':'')} onClick={()=>setSelected(v)}><span className='ta-signal-center__rank'>#{i+1}</span><span className='ta-signal-center__signal-main'><strong>{v.symbol}</strong><small>{v.family} · {v.contract}</small></span><span className='ta-signal-center__score'>{v.score}%<small>evidence score</small></span></button>):<p className='ta-signal-center__empty'>Collecting live samples. A setup appears after enough ticks arrive.</p>}</div>
+   <div className='ta-signal-center__detail'><h3>Signal details</h3>{selected?<><strong className='ta-signal-center__contract'>{selected.contract}</strong><p>{selected.symbol} · {selected.family}</p><p>{selected.detail}</p><p className='ta-signal-center__note'>Evidence score combines historical sample consistency and indicator alignment. It is not a probability of winning or a guarantee. Test on demo and review risk before trading.</p></>:<p className='ta-signal-center__empty'>No qualified setup yet.</p>}</div>
   </div>
   <div className='ta-signal-engine'>
    <div className='ta-signal-engine__heading'><div><h3>Independent Signal Trading Engine</h3><p>Trades execute here. The Blockly Bot Builder is not used.</p></div><span className='ta-signal-engine__demo'>DEMO ACCOUNT ONLY</span></div>

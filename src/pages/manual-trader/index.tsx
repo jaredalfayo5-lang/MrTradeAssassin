@@ -219,7 +219,7 @@ const ManualTrader = () => {
                 duration,
                 duration_unit: tradeMode === 'CLASSIC' ? durationUnit : 't',
                 underlying_symbol: symbol,
-                ...(tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' ? { barrier } : {}),
+                ...(tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' ? { barrier: String(barrier) } : {}),
                 ...(tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' ? { barrier: classicBarrier } : {}),
             });
             try {
@@ -443,7 +443,7 @@ const ManualTrader = () => {
                 )}
                 <div className='ta-manual-trader__settings'>
                     <label>Duration
-                        <div><input type='number' min='1' max={tradeMode === 'CLASSIC' && durationUnit === 'm' ? 1440 : 10} value={duration} onChange={event => setDuration(Math.max(1, Math.min(tradeMode === 'CLASSIC' && durationUnit === 'm' ? 1440 : 10, Number(event.target.value) || 1)))} /><span>{tradeMode === 'CLASSIC' ? (durationUnit === 't' ? 'ticks' : durationUnit === 's' ? 'seconds' : 'minutes') : 'ticks'}</span></div>
+                        <div><input type='number' min='1' max={tradeMode === 'CLASSIC' ? (durationUnit === 'm' ? 1440 : durationUnit === 's' ? 86400 : 10) : 10} value={duration} onChange={event => setDuration(Math.max(1, Math.min(tradeMode === 'CLASSIC' ? (durationUnit === 'm' ? 1440 : durationUnit === 's' ? 86400 : 10) : 10, Number(event.target.value) || 1)))} /><span>{tradeMode === 'CLASSIC' ? (durationUnit === 't' ? 'ticks' : durationUnit === 's' ? 'seconds' : 'minutes') : 'ticks'}</span></div>
                     </label>
                     {tradeMode === 'CLASSIC' && <label>Duration unit
                         <select value={durationUnit} onChange={event => setDurationUnit(event.target.value as 't' | 's' | 'm')}>

@@ -157,10 +157,32 @@ const LandingPage = () => {
                 </div>
             </section>
 
+            <section className='mta-market-ribbon' aria-label='Platform capabilities'>
+                <span>MRTRADEASSASSIN INTELLIGENCE</span><i /> <span>DERIV-POWERED TOOLS</span><i /> <span>MANUAL & AUTOMATED WORKFLOWS</span><i /> <span>DEMO-FIRST RISK CONTROLS</span>
+            </section>
+
+            <section className='mta-welcome' aria-labelledby='mta-welcome-title'>
+                <div className='mta-welcome__intro'>
+                    <div className='mta-eyebrow'><span /> YOUR TRADING COMMAND CENTRE</div>
+                    <h2 id='mta-welcome-title'>Welcome to <em>MrTradeAssassin.</em></h2>
+                    <p>One workspace for market intelligence, manual trading and strategy automation. Explore the tools, connect your Deriv account securely and choose how you want to trade.</p>
+                </div>
+                <div className='mta-welcome__grid'>
+                    <article><b>01</b><h3>Explore your dashboard</h3><p>Start from a clear command centre for your trading tools and account.</p></article>
+                    <article><b>02</b><h3>Analyse the markets</h3><p>Review the Signal Center and market-analysis modules before making decisions.</p></article>
+                    <article><b>03</b><h3>Trade manually</h3><p>Use a dedicated DTrader-style terminal for chart-led, user-directed trading.</p></article>
+                    <article><b>04</b><h3>Build your strategy</h3><p>Create visual strategies with the original Deriv Blockly Bot Builder.</p></article>
+                    <article><b>05</b><h3>Explore trading bots</h3><p>Access Free Bots and your connected analysis tools in one place.</p></article>
+                    <article><b>06</b><h3>Stay in control</h3><p>Test with Demo first, review risk settings and confirm every live-trading action.</p></article>
+                </div>
+            </section>
+
             <section className='mta-feature-strip' id='platform'>
-                <article><span>01</span><div><h3>Visual strategy building</h3><p>Assemble trading logic with an intuitive block-based builder.</p></div></article>
-                <article><span>02</span><div><h3>Deriv account connection</h3><p>Authorize securely and access supported account information.</p></div></article>
-                <article><span>03</span><div><h3>Workflow control</h3><p>Review your setup and stay in control of when you run it.</p></div></article>
+                <article><span>01</span><div><h3>Manual Trader</h3><p>A dedicated DTrader-style workspace for chart-based manual trading.</p></div></article>
+                <article><span>02</span><div><h3>Market intelligence</h3><p>Review Signal Center analysis and your market research tools.</p></div></article>
+                <article><span>03</span><div><h3>Visual Bot Builder</h3><p>Keep the original Deriv Blockly workspace and its native strategy blocks.</p></div></article>
+                <article><span>04</span><div><h3>Free Bots & analysis</h3><p>Access your existing bots, Volatility Prophet and Pro Analysis modules.</p></div></article>
+                <article><span>05</span><div><h3>Account control</h3><p>Switch clearly between Demo and Real and review execution settings.</p></div></article>
             </section>
 
             <section className='mta-workflow' id='workflow'>

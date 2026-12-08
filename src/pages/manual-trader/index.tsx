@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
+import { useStore } from '@/hooks/useStore';
 import {
     CONNECTION_STATUS,
     authData$,
@@ -59,7 +60,8 @@ const formatMoney = (value?: number, currency = 'USD') =>
         : '—';
 
 const ManualTrader = () => {
-    const [symbol, setSymbol] = useState('1HZ100V');
+    const { chart_store } = useStore();
+    const [symbol, setSymbol] = useState(chart_store.symbol || '1HZ100V');
     const [tradeMode, setTradeMode] = useState<TradeMode>('CLASSIC');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm'>('t');
     const [ticks, setTicks] = useState<Tick[]>([]);
@@ -78,6 +80,11 @@ const ManualTrader = () => {
     const tickSubscriptionId = useRef<string | null>(null);
     const latestTicks = useRef<Tick[]>([]);
     const apiRef = useRef<any>(null);
+
+    // Keep the classic chart's native market selector and the manual trade ticket on one symbol.
+    useEffect(() => {
+        if (chart_store.symbol && chart_store.symbol !== symbol) setSymbol(chart_store.symbol);
+    }, [chart_store.symbol]);
 
     const stake = Number(stakeInput);
     const currency = account?.currency || 'USD';
@@ -337,7 +344,7 @@ const ManualTrader = () => {
                 <div className='ta-manual-trader__market-icon'>▥</div>
                 <div className='ta-manual-trader__market-select'>
                     <label htmlFor='ta-market-select'>Market</label>
-                    <select id='ta-market-select' value={symbol} onChange={event => setSymbol(event.target.value)}>
+                    <select id='ta-market-select' value={symbol} onChange={event => { const nextSymbol = event.target.value; setSymbol(nextSymbol); chart_store.onSymbolChange(nextSymbol); }}>
                         {MARKETS.map(market => <option key={market.value} value={market.value}>{market.label}</option>)}
                     </select>
                     <span>{price} <small>{latestTick ? 'LIVE PRICE' : 'WAITING FOR PRICE'}</small></span>

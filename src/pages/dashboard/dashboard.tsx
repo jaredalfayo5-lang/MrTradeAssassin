@@ -102,7 +102,7 @@ const SignalCenter = () => {
    messageSubscription=api.onMessage().subscribe((message:any)=>{
     const data=message?.data||message;
     if(data?.error){setFeed('STREAM ERROR: '+(data.error.message||data.error.code||'Deriv rejected request'));return;}
-    if(data?.msg_type==='proposal_open_contract'&&data.proposal_open_contract){const contract=data.proposal_open_contract;if(activeContractId.current&&String(contract.contract_id)===activeContractId.current&&contract.is_sold){const profit=Number(contract.profit||0);dailyNet.current+=profit;setTrades(previous=>previous.map(item=>item.id===activeContractId.current?{...item,status:profit>=0?'WON':'LOST',profit}:item));activeContractId.current=null;setExecutionStatus(profit>=0?'TRADE WON · '+profit.toFixed(2):'TRADE LOST · '+profit.toFixed(2));}}
+    if(data?.msg_type==='proposal_open_contract'&&data.proposal_open_contract){const contract=data.proposal_open_contract;if(activeContractId.current&&String(contract.contract_id)===activeContractId.current&&contract.is_sold){const profit=Number(contract.profit||0);const finishedId=String(contract.contract_id);dailyNet.current+=profit;setTrades(previous=>previous.map(item=>item.id===finishedId?{...item,status:profit>=0?'WON':'LOST',profit}:item));activeContractId.current=null;setExecutionStatus(profit>=0?'TRADE WON · '+profit.toFixed(2):'TRADE LOST · '+profit.toFixed(2));}}
     if(data?.subscription?.id)subscriptionIds.add(data.subscription.id);
     if(data?.msg_type==='tick'&&data.tick){
      const q=Number(data.tick.quote);
@@ -161,7 +161,7 @@ const SignalCenter = () => {
   }
   if(!api||api.connection?.readyState!==1){setExecutionStatus('WAITING FOR DERIV CONNECTION');return;}
   if(tradeCount.current>=5||dailyNet.current<=-5){
-   setAutoRunning(false);setExecutionStatus(tradeCount.current>=5?'DAILY TRADE LIMIT REACHED':'DAILY LOSS LIMIT REACHED');return;
+   setAutoRunning(false);setExecutionStatus(tradeCount.current>=5?'SESSION TRADE LIMIT REACHED':'SESSION LOSS LIMIT REACHED');return;
   }
   executionLock.current=true;
   lastExecutionAt.current=Date.now();

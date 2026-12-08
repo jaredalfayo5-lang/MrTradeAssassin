@@ -11,6 +11,8 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
+import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -20,26 +22,119 @@ const SignalCenter = ({handleTabChange}:{handleTabChange:(tab:number)=>void}) =>
  const [signals,setSignals]=useState<TMarketSignal[]>([]); const [selected,setSelected]=useState<TMarketSignal|null>(null);
  const [updated,setUpdated]=useState('Waiting for live ticks');
  useEffect(()=>{
-  const samples:Record<string,number[]>={}; const prices:Record<string,number[]>={}; let total=0; let ws:WebSocket|null=null; let stopped=false; let retry:ReturnType<typeof setTimeout>|undefined;
+  const samples:Record<string,number[]>={};
+  const prices:Record<string,number[]>={};
+  let total=0;
+  let active=false;
+  let disposed=false;
+  let messageSubscription:{unsubscribe:()=>void}|null=null;
+  let statusSubscription:{unsubscribe:()=>void}|null=null;
+  let connectedApi:any=null;
+  const subscriptionIds=new Set<string>();
+  const stopScan=()=>{
+   active=false;
+   messageSubscription?.unsubscribe();
+   messageSubscription=null;
+   if(connectedApi&&connectedApi.connection?.readyState===1){
+    subscriptionIds.forEach(id=>connectedApi.send({forget:id}));
+   }
+   subscriptionIds.clear();
+   connectedApi=null;
+  };
   const scan=()=>{
    const results:TMarketSignal[]=[];
    TA_SYMBOLS.forEach(symbol=>{
-    const priceSeries=prices[symbol]||[]; if(priceSeries.length>=12){const recentPrices=priceSeries.slice(-20);const moves=recentPrices.slice(1).map((value,index)=>value-recentPrices[index]);const rises=moves.filter(value=>value>0).length,falls=moves.filter(value=>value<0).length;const trendScore=Math.round(Math.max(rises,falls)/Math.max(1,moves.length)*100);if(trendScore>=60)results.push({symbol,family:'Rise / Fall',contract:rises>=falls?'RISE':'FALL',score:trendScore,sample:moves.length,detail:Math.max(rises,falls)+' of '+moves.length+' recent tick changes moved in this direction',prediction:null,purchase:rises>=falls?'CALL':'PUT'});}
-    const ds=samples[symbol]||[]; if(ds.length<20)return;
+    const priceSeries=prices[symbol]||[];
+    if(priceSeries.length>=12){
+     const recentPrices=priceSeries.slice(-20);
+     const moves=recentPrices.slice(1).map((value,index)=>value-recentPrices[index]);
+     const rises=moves.filter(value=>value>0).length;
+     const falls=moves.filter(value=>value<0).length;
+     const trendScore=Math.round(Math.max(rises,falls)/Math.max(1,moves.length)*100);
+     if(trendScore>=60)results.push({symbol,family:'Rise / Fall',contract:rises>=falls?'RISE':'FALL',score:trendScore,sample:moves.length,detail:Math.max(rises,falls)+' of '+moves.length+' recent tick changes moved in this direction',prediction:null,purchase:rises>=falls?'CALL':'PUT'});
+    }
+    const ds=samples[symbol]||[];
+    if(ds.length<20)return;
     const tail=ds.slice(-50);
-    const even=tail.filter(d=>d%2===0).length, odd=tail.length-even;
+    const even=tail.filter(d=>d%2===0).length;
+    const odd=tail.length-even;
     const parity=Math.round(Math.max(even,odd)/tail.length*100);
     if(parity>=60)results.push({symbol,family:'Even / Odd',contract:even>=odd?'EVEN':'ODD',score:parity,sample:tail.length,detail:Math.max(even,odd)+' of '+tail.length+' recent last digits',prediction:null,purchase:even>=odd?'DIGITEVEN':'DIGITODD'});
-    [4,5,6].forEach(barrier=>{const over=tail.filter(d=>d>barrier).length,under=tail.filter(d=>d<barrier).length;const high=Math.max(over,under),score=Math.round(high/tail.length*100);if(score>=65)results.push({symbol,family:'Over / Under',contract:(over>=under?'OVER ':'UNDER ')+barrier,score,sample:tail.length,detail:high+' of '+tail.length+' observations',prediction:barrier,purchase:over>=under?'DIGITOVER':'DIGITUNDER'});});
-    const counts=Array.from({length:10},(_,d)=>tail.filter(x=>x===d).length);const most=counts.indexOf(Math.max(...counts));const least=counts.indexOf(Math.min(...counts));
-    const match=Math.round(counts[most]/tail.length*100),diff=Math.round((tail.length-counts[least])/tail.length*100);
+    [4,5,6].forEach(barrier=>{
+     const over=tail.filter(d=>d>barrier).length;
+     const under=tail.filter(d=>d<barrier).length;
+     const high=Math.max(over,under);
+     const score=Math.round(high/tail.length*100);
+     if(score>=65)results.push({symbol,family:'Over / Under',contract:(over>=under?'OVER ':'UNDER ')+barrier,score,sample:tail.length,detail:high+' of '+tail.length+' observations',prediction:barrier,purchase:over>=under?'DIGITOVER':'DIGITUNDER'});
+    });
+    const counts=Array.from({length:10},(_,d)=>tail.filter(x=>x===d).length);
+    const most=counts.indexOf(Math.max(...counts));
+    const least=counts.indexOf(Math.min(...counts));
+    const match=Math.round(counts[most]/tail.length*100);
+    const diff=Math.round((tail.length-counts[least])/tail.length*100);
     if(match>=18)results.push({symbol,family:'Matches / Differs',contract:'MATCH '+most,score:match,sample:tail.length,detail:counts[most]+' occurrences of digit '+most,prediction:most,purchase:'DIGITMATCH'});
     if(diff>=80)results.push({symbol,family:'Matches / Differs',contract:'DIFFERS '+least,score:diff,sample:tail.length,detail:(tail.length-counts[least])+' of '+tail.length+' observations differed from '+least,prediction:least,purchase:'DIGITDIFF'});
    });
-   results.sort((a,b)=>b.score-a.score||b.sample-a.sample);setSignals(results.slice(0,8));setSelected(current=>current?results.find(x=>x.symbol===current.symbol&&x.contract===current.contract)||results[0]||null:results[0]||null);setTickCount(total);setUpdated(new Date().toLocaleTimeString());
+   results.sort((a,b)=>b.score-a.score||b.sample-a.sample);
+   setSignals(results.slice(0,8));
+   setSelected(current=>current?results.find(x=>x.symbol===current.symbol&&x.contract===current.contract)||results[0]||null:results[0]||null);
+   setTickCount(total);
+   setUpdated(new Date().toLocaleTimeString());
   };
-  const connect=()=>{if(stopped)return;setFeed('CONNECTING');ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=35aYYd55gbv8pGP99lIJL');ws.onopen=()=>{setFeed('LIVE SCANNING');TA_SYMBOLS.forEach(symbol=>ws?.send(JSON.stringify({ticks:symbol,subscribe:1})));};ws.onmessage=e=>{try{const data=JSON.parse(e.data);if(data.error){setFeed('FEED ERROR');return;}if(data.tick){const q=Number(data.tick.quote);const symbol=data.tick.symbol;const priceList=prices[symbol]||(prices[symbol]=[]);priceList.push(q);if(priceList.length>100)priceList.shift();const pip=Number(data.tick.pip_size??2);const digit=Number(q.toFixed(Math.max(0,Math.min(8,pip))).replace('.','').slice(-1));const arr=samples[symbol]||(samples[symbol]=[]);arr.push(digit);if(arr.length>100)arr.shift();total++;scan();}}catch{setFeed('FEED ERROR');}};ws.onerror=()=>setFeed('FEED ERROR');ws.onclose=()=>{if(!stopped){setFeed('RECONNECTING');retry=setTimeout(connect,2500);}};};
-  connect();return()=>{stopped=true;if(retry)clearTimeout(retry);ws?.close();};
+  const startScan=async()=>{
+   if(disposed||active)return;
+   const api:any=api_base.api;
+   if(!api||api.connection?.readyState!==1){setFeed('WAITING FOR DERIV CONNECTION');return;}
+   active=true;
+   connectedApi=api;
+   setFeed('SUBSCRIBING TO MARKETS');
+   messageSubscription=api.onMessage().subscribe((message:any)=>{
+    const data=message?.data||message;
+    if(data?.error){setFeed('STREAM ERROR: '+(data.error.message||data.error.code||'Deriv rejected request'));return;}
+    if(data?.subscription?.id)subscriptionIds.add(data.subscription.id);
+    if(data?.msg_type==='tick'&&data.tick){
+     const q=Number(data.tick.quote);
+     const symbol=data.tick.symbol;
+     if(!Number.isFinite(q)||!TA_SYMBOLS.includes(symbol))return;
+     const priceList=prices[symbol]||(prices[symbol]=[]);
+     priceList.push(q);
+     if(priceList.length>100)priceList.shift();
+     const pip=Number(data.tick.pip_size??2);
+     const digit=Number(q.toFixed(Math.max(0,Math.min(8,pip))).replace('.','').slice(-1));
+     const arr=samples[symbol]||(samples[symbol]=[]);
+     arr.push(digit);
+     if(arr.length>100)arr.shift();
+     total++;
+     setFeed('LIVE SCANNING');
+     scan();
+    }
+   });
+   try{
+    for(const symbol of TA_SYMBOLS){
+     if(disposed||!active)break;
+     const response=await api.send({ticks:symbol,subscribe:1});
+     const subscriptionId=response?.subscription?.id||response?.data?.subscription?.id;
+     if(subscriptionId)subscriptionIds.add(subscriptionId);
+    }
+    if(active&&total===0)setFeed('SUBSCRIBED — WAITING FOR FIRST TICKS');
+   }catch(error:any){
+    setFeed('SUBSCRIPTION ERROR');
+    console.error('[Trade Assassin Signal Center] Subscription failed:',error);
+   }
+  };
+  statusSubscription=connectionStatus$.subscribe((status:string)=>{
+   if(status==='opened')startScan();
+   else if(status==='closed'){
+    stopScan();
+    if(!disposed)setFeed('DERIV CONNECTION CLOSED');
+   }
+  });
+  if(connectionStatus$.getValue()==='opened')startScan();
+  return()=>{
+   disposed=true;
+   statusSubscription?.unsubscribe();
+   stopScan();
+  };
  },[]);
  const load=()=>{
   if(!selected)return;

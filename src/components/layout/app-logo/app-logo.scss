@@ -1,13 +1,35 @@
 .app-header {
     &__logo {
-        padding-inline-start: 3.2rem;
-        padding-inline-end: 2rem;
-        height: 32px;
+        padding-inline-start: 1.2rem;
+        padding-inline-end: 1.2rem;
+        height: 38px;
+        min-width: 0;
         display: flex;
         align-items: center;
 
+        img {
+            display: block;
+            width: clamp(104px, 13vw, 156px);
+            height: 38px;
+            object-fit: contain;
+        }
+
         &-text {
             margin-left: 8px;
+        }
+    }
+}
+
+@media (max-width: 767px) {
+    .app-header {
+        &__logo {
+            padding-inline-start: 0.8rem;
+            padding-inline-end: 0.8rem;
+
+            img {
+                width: 108px;
+                height: 34px;
+            }
         }
     }
 }

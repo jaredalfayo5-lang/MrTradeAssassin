@@ -111,9 +111,6 @@ export class OAuthTokenExchangeService {
      */
     static async exchangeCodeForToken(code: string): Promise<TokenExchangeResponse> {
         try {
-            const baseURL = this.getOAuth2BaseURL();
-            const tokenEndpoint = `${baseURL}token`;
-
             // Retrieve the PKCE code verifier from session storage
             const codeVerifier = getCodeVerifier();
 
@@ -133,38 +130,30 @@ export class OAuthTokenExchangeService {
             // - client_id: your OAuth2 client ID
             // - code_verifier: the PKCE code verifier (proves we initiated the auth flow)
 
-            const clientId = process.env.CLIENT_ID || process.env.APP_ID;
-            if (!clientId) {
-                ErrorLogger.error('OAuth', 'CLIENT_ID environment variable is not set');
+            const redirectUrl = window.location.origin;
+
+            // Exchange the authorization code through the same-origin Vercel
+            // function. Deriv requires this PKCE token exchange to run server-side.
+            const response = await fetch('/api/oauth/token', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    code,
+                    code_verifier: codeVerifier,
+                    redirect_uri: redirectUrl,
+                }),
+            });
+
+            const data: TokenExchangeResponse = await response.json();
+            if (!response.ok && !data.error) {
                 return {
-                    error: 'invalid_client',
-                    error_description: 'CLIENT_ID is not configured. Please set the CLIENT_ID environment variable.',
+                    error: 'token_exchange_failed',
+                    error_description: `Token exchange failed with HTTP ${response.status}`,
                 };
             }
-
-            const protocol = window.location.protocol;
-            const host = window.location.host;
-            const redirectUrl = `${protocol}//${host}`;
-
-            const requestBody = new URLSearchParams({
-                grant_type: 'authorization_code',
-                code: code,
-                client_id: clientId,
-                redirect_uri: redirectUrl,
-                code_verifier: codeVerifier, // PKCE: Include code verifier
-            });
-
-            const response = await fetch(tokenEndpoint, {
-                method: 'POST',
-                credentials: 'include', // Include cookies for session-based auth
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: requestBody.toString(),
-            });
-
-            // Parse response
-            const data: TokenExchangeResponse = await response.json();
 
             // Check for errors in response
             if (data.error) {

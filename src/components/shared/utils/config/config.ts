@@ -249,7 +249,7 @@ export const generateOAuthURL = async (prompt?: string) => {
             response_type: 'code',
             client_id: clientId,
             redirect_uri: redirectUrl,
-            scope: 'trade account_manage payment',
+            scope: 'trade',
             state: csrfToken,
             code_challenge: codeChallenge,
             code_challenge_method: 'S256',

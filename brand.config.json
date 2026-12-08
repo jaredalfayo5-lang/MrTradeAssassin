@@ -7,27 +7,27 @@
   },
   "domain_name": "MrTradeAssassin",
   "colors": {
-    "primary": "#39FF14",
-    "secondary": "#C0C0C0",
-    "tertiary": "#00AEEF",
-    "success": "#39FF14",
-    "danger": "#EF4444",
-    "warning": "#F59E0B",
-    "info": "#00AEEF",
-    "neutral": "#94A3B8",
-    "black": "#05080D",
-    "white": "#FFFFFF",
+    "primary": "#B7F34B",
+    "secondary": "#A7B7CA",
+    "tertiary": "#35D6E8",
+    "success": "#9BE15D",
+    "danger": "#FF647C",
+    "warning": "#F7BD55",
+    "info": "#35D6E8",
+    "neutral": "#8FA1B7",
+    "black": "#080D16",
+    "white": "#F7FAFF",
     "grey": {
-      "50": "#F8FAFC",
-      "100": "#E2E8F0",
-      "200": "#CBD5E1",
-      "300": "#94A3B8",
-      "400": "#64748B",
-      "500": "#475569",
-      "600": "#334155",
-      "700": "#1E293B",
-      "800": "#111827",
-      "900": "#05080D"
+      "50": "#F7FAFF",
+      "100": "#E8EEF5",
+      "200": "#C6D2E1",
+      "300": "#A7B7CA",
+      "400": "#8FA1B7",
+      "500": "#61758D",
+      "600": "#3E536B",
+      "700": "#263B53",
+      "800": "#111D2D",
+      "900": "#080D16"
     }
   },
   "typography": {
@@ -48,9 +48,30 @@
     }
   },
   "color_variants": {
-    "light_variants": [100, 200, 300, 400, 500],
-    "dark_variants": [600, 700, 800, 900],
-    "opacity_variants": [10, 20, 30, 40, 50, 60, 70, 80, 90]
+    "light_variants": [
+      100,
+      200,
+      300,
+      400,
+      500
+    ],
+    "dark_variants": [
+      600,
+      700,
+      800,
+      900
+    ],
+    "opacity_variants": [
+      10,
+      20,
+      30,
+      40,
+      50,
+      60,
+      70,
+      80,
+      90
+    ]
   },
   "theme_config": {
     "enable_dynamic_themes": true,

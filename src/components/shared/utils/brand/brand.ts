@@ -6,9 +6,8 @@ type TPlatform = {
 };
 
 const isDomainAllowed = (domain_name: string) => {
-    // This regex will match any official deriv production and testing domain names.
-    // Allowed deriv domains: localhost, binary.sx, binary.com, deriv.com, deriv.be, deriv.me and their subdomains.
-    return /^(((.*)\.)?(localhost:8444|pages.dev|binary\.(sx|com)|deriv.(com|me|be|dev)))$/.test(domain_name);
+    // Keep the configured brand logo visible on the MrTradeAssassin production domain.
+    return /^(((.*)\.)?(localhost:8444|pages.dev|binary\.(sx|com)|deriv.(com|me|be|dev)))$/.test(domain_name) || domain_name === 'mrtradeassassin.vercel.app';
 };
 
 export const getBrandWebsiteName = () => {

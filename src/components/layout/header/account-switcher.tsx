@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import classNames from 'classnames';
 import { observer } from 'mobx-react-lite';
 import { addComma, getCurrencyDisplayCode, getDecimalPlaces } from '@/components/shared';
@@ -24,6 +25,8 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
     const [isOpen, setIsOpen] = useState(false);
     const [pendingRealAccount, setPendingRealAccount] = useState<TFormattedAccount | null>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const dropdownRef = useRef<HTMLDivElement>(null);
+    const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
     const { accountList, activeLoginid } = useApiBase();
     const { client, run_panel } = useStore() ?? {};
 
@@ -32,7 +35,8 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
-            if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+            const target = e.target as Node;
+            if (wrapperRef.current && !wrapperRef.current.contains(target) && !dropdownRef.current?.contains(target)) {
                 setIsOpen(false);
                 setPendingRealAccount(null);
             }
@@ -50,6 +54,28 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
             document.removeEventListener('keydown', handleKeyDown);
         };
     }, []);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const updateDropdownPosition = () => {
+            const anchor = wrapperRef.current?.getBoundingClientRect();
+            if (!anchor) return;
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const mobile = vw <= 767;
+            const width = mobile ? Math.min(360, vw - 24) : Math.min(380, vw - 32);
+            const left = mobile ? Math.max(12, Math.min(anchor.left, vw - width - 12)) : Math.max(16, Math.min(anchor.right - width, vw - width - 16));
+            const top = Math.min(anchor.bottom + 10, Math.max(12, vh - 300));
+            setDropdownStyle({ position: 'fixed', top, left, width, maxHeight: `calc(100dvh - ${top + 16}px)` });
+        };
+        updateDropdownPosition();
+        window.addEventListener('resize', updateDropdownPosition);
+        window.addEventListener('scroll', updateDropdownPosition, true);
+        return () => {
+            window.removeEventListener('resize', updateDropdownPosition);
+            window.removeEventListener('scroll', updateDropdownPosition, true);
+        };
+    }, [isOpen]);
 
     const toggleDropdown = useCallback(() => {
         if (is_bot_running || isSingleAccount) return;
@@ -159,8 +185,8 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                     )}
                 </button>
             </AccountInfoWrapper>
-            {isOpen && (
-                <div className='acc-dropdown' role='listbox' aria-label='Choose trading account'>
+            {isOpen && createPortal(
+                <div ref={dropdownRef} className='acc-dropdown acc-dropdown--portal' style={dropdownStyle} role='listbox' aria-label='Choose trading account'>
                     <div className='acc-dropdown__heading'>SELECT TRADING ACCOUNT</div>
                     {formattedAccounts.map(account => (
                         <button
@@ -198,7 +224,8 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                             {account.isActive && <span className='acc-dropdown__active-tag'>CURRENT</span>}
                         </button>
                     ))}
-                </div>
+                </div>,
+                document.body
             )}
             {pendingRealAccount && (
                 <div className='acc-live-confirm__backdrop' role='presentation' onMouseDown={event => {

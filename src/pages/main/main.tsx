@@ -43,6 +43,8 @@ import Dashboard from '../dashboard';
 import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
 
+import FreeBots from '../free-bots';
+
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
 
@@ -77,12 +79,56 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
     const [left_tab_shadow, setLeftTabShadow] = useState<boolean>(false);
     const [right_tab_shadow, setRightTabShadow] = useState<boolean>(false);
+    const [pendingFreeBot, setPendingFreeBot] = useState<{ xml: string; name: string } | null>(null);
+
+    // Receive a selected Free Bot and load its XML into the official Blockly workspace.
+    React.useEffect(() => {
+        const handleFreeBotImport = (event: Event) => {
+            const detail = (event as CustomEvent).detail;
+            if (!detail?.source) return;
+            setPendingFreeBot({ xml: detail.source, name: detail.name || 'Free Bot' });
+            setActiveTab(BOT_BUILDER);
+        };
+        window.addEventListener('trade-assassin:inspect-import', handleFreeBotImport);
+        return () => window.removeEventListener('trade-assassin:inspect-import', handleFreeBotImport);
+    }, [setActiveTab, BOT_BUILDER]);
+
+    React.useEffect(() => {
+        if (!pendingFreeBot || active_tab !== BOT_BUILDER || is_loading) return;
+        const BlocklyApi = (window as any).Blockly;
+        let attempts = 0;
+        const timer = window.setInterval(() => {
+            const workspace = BlocklyApi?.derivWorkspace;
+            attempts += 1;
+            if (workspace && BlocklyApi?.utils?.xml?.textToDom && BlocklyApi?.Xml?.clearWorkspaceAndLoadFromXml) {
+                try {
+                    const xmlDom = BlocklyApi.utils.xml.textToDom(pendingFreeBot.xml);
+                    BlocklyApi.Xml.clearWorkspaceAndLoadFromXml(xmlDom, workspace);
+                    workspace.strategy_to_load = pendingFreeBot.xml;
+                    workspace.cleanUp?.();
+                    workspace.clearUndo?.();
+                    setPendingFreeBot(null);
+                } catch (error) {
+                    console.error('Unable to load Free Bot XML:', error);
+                    window.dispatchEvent(new CustomEvent('trade-assassin:free-bot-load-error', { detail: { name: pendingFreeBot.name } }));
+                    setPendingFreeBot(null);
+                }
+                window.clearInterval(timer);
+            } else if (attempts >= 50) {
+                window.clearInterval(timer);
+                console.error('Blockly workspace did not become ready for the selected Free Bot.');
+                window.dispatchEvent(new CustomEvent('trade-assassin:free-bot-load-error', { detail: { name: pendingFreeBot.name } }));
+                setPendingFreeBot(null);
+            }
+        }, 100);
+        return () => window.clearInterval(timer);
+    }, [pendingFreeBot, active_tab, is_loading, BOT_BUILDER]);
 
     // Trade type modal state
     const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
@@ -447,6 +493,17 @@ const AppWrapper = observer(() => {
                                         <Tutorial handleTabChange={handleTabChange} />
                                     </Suspense>
                                 </div>
+                            </div>
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedPuzzlePieceTwoCaptionBoldIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='Free Bots' />
+                                    </>
+                                }
+                                id='id-free-bots'
+                            >
+                                <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} />
                             </div>
                         </Tabs>
                         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}

@@ -282,3 +282,69 @@ body.theme.theme--light .main-body {
     overflow: visible !important;
     background: #080d16 !important;
 }
+
+
+/* MrTradeAssassin Blockly contrast and mobile usability corrections. */
+.blocklySvg { background: #0a1220 !important; }
+.blocklyMainBackground { fill: #0a1220 !important; stroke: #29415a !important; }
+.blocklyText { fill: #f3f7fc !important; }
+.blocklyEditableText > rect,
+.blocklyNonEditableText > rect,
+.blocklyDropdownRect,
+.blocklyFieldRect {
+    fill: #172a40 !important;
+    stroke: #45627f !important;
+}
+.blocklyEditableText:hover > rect,
+.blocklyDropdownRect:hover {
+    fill: #203b57 !important;
+    stroke: #b7f34b !important;
+}
+.blocklyDropDownDiv,
+.blocklyWidgetDiv,
+.blocklyWidgetDiv .goog-menu,
+.blocklyDropDownDiv .goog-menu {
+    background: #101d2d !important;
+    color: #f3f7fc !important;
+    border: 1px solid #45627f !important;
+}
+.blocklyWidgetDiv .goog-menuitem-content,
+.blocklyDropDownDiv .goog-menuitem-content,
+.blocklyWidgetDiv .goog-menuitem,
+.blocklyDropDownDiv .goog-menuitem {
+    color: #f3f7fc !important;
+}
+.blocklyWidgetDiv input,
+.blocklyDropDownDiv input {
+    background: #172a40 !important;
+    color: #f3f7fc !important;
+    border: 1px solid #56718d !important;
+}
+.blocklyTreeLabel { color: #eaf1f8 !important; }
+.blocklyTreeRow { min-height: 34px; }
+.blocklyScrollbarHandle { fill: #6b829b !important; }
+.blocklyZoom > image { opacity: .95; }
+
+@media (max-width: 767px) {
+    .main { overflow: hidden; }
+    .main__container { min-width: 0; overflow: hidden; }
+    .main__tabs { min-width: 0; }
+    .main__tabs .dc-tabs__list,
+    .main__tabs .dc-tabs__list--header {
+        max-width: 100%;
+        overflow-x: auto !important;
+        overflow-y: hidden;
+        white-space: nowrap;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+    }
+    .main__tabs .dc-tabs__item { flex: 0 0 auto; }
+    .bot-builder { width: 100vw; max-width: 100vw; overflow: hidden; }
+    .bot-builder #scratch_div,
+    .bot-builder .injectionDiv { width: 100%; max-width: 100%; }
+    .blocklySvg { touch-action: pan-x pan-y; }
+    .blocklyText { font-size: 12px !important; }
+    .blocklyEditableText > rect,
+    .blocklyDropdownRect,
+    .blocklyFieldRect { stroke-width: 1.5px !important; }
+}

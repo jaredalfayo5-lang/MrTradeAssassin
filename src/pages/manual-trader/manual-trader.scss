@@ -1,0 +1,109 @@
+#id-manual-trader { background: #080b10; }
+.ta-manual-trader {
+    --ta-bg: #090c11;
+    --ta-panel: #141920;
+    --ta-panel-2: #1b222b;
+    --ta-line: rgba(255,255,255,.08);
+    --ta-text: #f5f7fa;
+    --ta-muted: #9ca6b2;
+    --ta-accent: #19c4b5;
+    --ta-red: #e33b50;
+    color: var(--ta-text);
+    background: var(--ta-bg);
+    min-height: 100vh;
+    padding: 20px;
+    box-sizing: border-box;
+    font-family: inherit;
+}
+.ta-manual-trader * { box-sizing: border-box; }
+.ta-manual-trader__header, .ta-manual-trader__section-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.ta-manual-trader__header { margin-bottom:18px; }
+.ta-manual-trader__eyebrow { color:var(--ta-accent); font-size:11px; font-weight:800; letter-spacing:1.4px; }
+.ta-manual-trader h1 { font-size:26px; line-height:1.2; margin:5px 0; color:#fff; }
+.ta-manual-trader h2 { font-size:17px; margin:0; color:#fff; }
+.ta-manual-trader p { color:var(--ta-muted); margin:5px 0 0; font-size:13px; }
+.ta-manual-trader__feed { white-space:nowrap; border:1px solid var(--ta-line); border-radius:30px; padding:8px 12px; font-size:10px; font-weight:800; letter-spacing:.6px; }
+.ta-manual-trader__feed i { display:inline-block; width:7px; height:7px; border-radius:50%; background:#f0b34e; margin-right:6px; }
+.ta-manual-trader__feed--live i { background:#25d7a0; box-shadow:0 0 10px #25d7a0; }
+.ta-manual-trader__market, .ta-manual-trader__digits, .ta-manual-trader__ticket, .ta-manual-trader__positions { background:var(--ta-panel); border:1px solid var(--ta-line); border-radius:13px; padding:18px; margin-bottom:16px; }
+.ta-manual-trader__market { display:flex; align-items:center; gap:14px; }
+.ta-manual-trader__market-icon { width:48px; height:48px; border-radius:12px; display:grid; place-items:center; background:#202a32; color:var(--ta-accent); font-size:28px; }
+.ta-manual-trader__market-select { min-width:0; flex:1; display:flex; flex-direction:column; gap:5px; }
+.ta-manual-trader__market-select label, .ta-manual-trader__settings label { color:var(--ta-muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+.ta-manual-trader select { width:100%; max-width:460px; border:0; color:#fff; background:transparent; font-size:17px; font-weight:800; outline:none; }
+.ta-manual-trader select option { color:#111; }
+.ta-manual-trader__market-select span { color:#fff; font-size:13px; font-weight:700; }
+.ta-manual-trader__market-select small, .ta-manual-trader__account small { color:var(--ta-muted); font-size:9px; margin-left:7px; }
+.ta-manual-trader__account { display:flex; flex-direction:column; align-items:flex-end; gap:4px; text-align:right; }
+.ta-manual-trader__account span { color:var(--ta-muted); font-size:10px; }
+.ta-manual-trader__account strong { color:#fff; font-size:18px; }
+.ta-manual-trader__account small { margin:0; }
+.ta-manual-trader__section-heading { margin-bottom:16px; }
+.ta-manual-trader__section-heading > span { color:var(--ta-muted); font-size:10px; font-weight:800; white-space:nowrap; }
+.ta-manual-trader__section-heading > span b { color:var(--ta-accent); font-size:15px; }
+.ta-manual-trader__digit-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:18px 12px; }
+.ta-manual-trader__digit { display:flex; align-items:center; flex-direction:column; gap:5px; min-width:0; }
+.ta-manual-trader__digit-ring { width:min(100%,92px); aspect-ratio:1; border-radius:50%; display:grid; place-items:center; padding:6px; }
+.ta-manual-trader__digit-ring > div { width:100%; height:100%; border-radius:50%; background:var(--ta-panel); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+.ta-manual-trader__digit-ring b { font-size:22px; line-height:1; color:#fff; }
+.ta-manual-trader__digit-ring span { font-size:12px; color:#c5cbd2; }
+.ta-manual-trader__digit.is-current .ta-manual-trader__digit-ring { box-shadow:0 0 0 3px rgba(25,196,181,.14); }
+.ta-manual-trader__digit.is-current .ta-manual-trader__digit-ring b { color:var(--ta-accent); }
+.ta-manual-trader__digit > small { color:var(--ta-muted); font-size:9px; }
+.ta-manual-trader__quote-state { color:var(--ta-accent)!important; }
+.ta-manual-trader__types { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+.ta-manual-trader__types button, .ta-manual-trader__barriers button { border:1px solid var(--ta-line); border-radius:8px; background:#0e1319; color:#d5dbe2; padding:11px 8px; font-weight:700; cursor:pointer; }
+.ta-manual-trader__types button.is-active, .ta-manual-trader__barriers button.is-active { background:rgba(25,196,181,.17); border-color:var(--ta-accent); color:#fff; }
+.ta-manual-trader__barriers { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:10px; border-radius:10px; background:#0b0f14; margin-bottom:14px; }
+.ta-manual-trader__barriers button { font-size:19px; padding:12px 4px; }
+.ta-manual-trader__settings { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+.ta-manual-trader__settings label > div { display:flex; align-items:center; gap:8px; margin-top:7px; background:#0d1218; border:1px solid var(--ta-line); border-radius:8px; padding:0 12px; }
+.ta-manual-trader__settings input { min-width:0; width:100%; height:44px; border:0; outline:0; background:transparent; color:#fff; font-size:17px; font-weight:800; }
+.ta-manual-trader__settings label span { color:var(--ta-muted); font-size:12px; }
+.ta-manual-trader__actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.ta-manual-trader__buy { min-height:112px; padding:14px; border:0; border-radius:9px; color:#fff; text-align:left; display:flex; flex-direction:column; justify-content:space-between; gap:8px; cursor:pointer; }
+.ta-manual-trader__buy--primary { background:linear-gradient(145deg,#0eaa9c,#087e78); }
+.ta-manual-trader__buy--opposite { background:linear-gradient(145deg,#d9374b,#a91f35); }
+.ta-manual-trader__buy:disabled { opacity:.38; cursor:not-allowed; filter:saturate(.5); }
+.ta-manual-trader__buy strong { font-size:19px; }
+.ta-manual-trader__buy span { display:flex; justify-content:space-between; gap:8px; font-size:12px; opacity:.9; }
+.ta-manual-trader__buy span b { font-size:14px; }
+.ta-manual-trader__buy small { font-size:9px; opacity:.8; }
+.ta-manual-trader__message { min-height:20px; margin-top:12px!important; }
+.ta-manual-trader__notice { color:#f2bd62!important; }
+.ta-manual-trader__position { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; border-top:1px solid var(--ta-line); padding:12px 0; }
+.ta-manual-trader__position > div { display:flex; flex-direction:column; gap:4px; }
+.ta-manual-trader__position strong, .ta-manual-trader__position b { color:#fff; font-size:12px; }
+.ta-manual-trader__position small { color:var(--ta-muted); font-size:10px; }
+.ta-manual-trader__position button { border:1px solid rgba(227,59,80,.5); background:rgba(227,59,80,.12); color:#ff8290; border-radius:7px; padding:7px 10px; font-weight:700; }
+.ta-manual-trader__empty { padding:14px 0; }
+.ta-manual-trader__disclaimer { color:#7f8a96; font-size:10px; line-height:1.5; padding:0 4px 14px; }
+@media(max-width:700px) {
+ .ta-manual-trader { padding:12px; }
+ .ta-manual-trader__header { align-items:flex-start; }
+ .ta-manual-trader h1 { font-size:22px; }
+ .ta-manual-trader__feed { font-size:9px; padding:7px 9px; }
+ .ta-manual-trader__market { padding:13px; gap:9px; flex-wrap:wrap; }
+ .ta-manual-trader__market-icon { width:40px; height:40px; }
+ .ta-manual-trader__market-select { flex-basis:calc(100% - 56px); }
+ .ta-manual-trader__market-select select { font-size:14px; }
+ .ta-manual-trader__account { width:100%; flex-direction:row; justify-content:space-between; align-items:center; text-align:left; padding-top:9px; border-top:1px solid var(--ta-line); }
+ .ta-manual-trader__account small { margin-left:auto; }
+ .ta-manual-trader__digits, .ta-manual-trader__ticket, .ta-manual-trader__positions { padding:13px; }
+ .ta-manual-trader__digit-grid { gap:14px 6px; }
+ .ta-manual-trader__digit-ring { width:min(100%,68px); padding:5px; }
+ .ta-manual-trader__digit-ring b { font-size:18px; }
+ .ta-manual-trader__digit-ring span { font-size:10px; }
+ .ta-manual-trader__digit > small { font-size:8px; }
+ .ta-manual-trader__types { gap:5px; }
+ .ta-manual-trader__types button { font-size:10px; padding:10px 3px; }
+ .ta-manual-trader__settings { gap:8px; }
+ .ta-manual-trader__settings input { font-size:15px; }
+ .ta-manual-trader__actions { gap:7px; }
+ .ta-manual-trader__buy { min-height:105px; padding:10px; }
+ .ta-manual-trader__buy strong { font-size:16px; }
+ .ta-manual-trader__buy span { font-size:10px; }
+ .ta-manual-trader__buy span b { font-size:12px; }
+ .ta-manual-trader__position { grid-template-columns:minmax(0,1fr) auto; }
+ .ta-manual-trader__position button { grid-column:2; }
+}

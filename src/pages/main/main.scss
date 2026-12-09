@@ -39,6 +39,12 @@
         padding: 0;
     }
 
+    @supports (height: 100dvh) {
+        @include mobile-or-tablet-screen {
+            height: calc(100dvh - 6rem);
+        }
+    }
+
     &__container {
         position: relative;
         border: none;

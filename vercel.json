@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/auth/deriv/callback", "destination": "/index.html" },
+    { "source": "/callback", "destination": "/index.html" }
+  ]
+}

@@ -1,0 +1,300 @@
+#id-manual-trader { background:#080b10; height:100%; min-height:0; min-width:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.ta-manual-trader {
+    --ta-bg: #090c11;
+    --ta-panel: #141920;
+    --ta-panel-2: #1b222b;
+    --ta-line: rgba(255,255,255,.08);
+    --ta-text: #f5f7fa;
+    --ta-muted: #9ca6b2;
+    --ta-accent: #19c4b5;
+    --ta-red: #e33b50;
+    color: var(--ta-text);
+    background: var(--ta-bg);
+    height:100%; min-height:100%; min-width:0; overflow-x:hidden;
+    padding:20px;
+    box-sizing: border-box;
+    font-family: inherit;
+}
+.ta-manual-trader * { box-sizing: border-box; }
+.ta-manual-trader__header, .ta-manual-trader__section-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.ta-manual-trader__header { margin-bottom:18px; }
+.ta-manual-trader__eyebrow { color:var(--ta-accent); font-size:11px; font-weight:800; letter-spacing:1.4px; }
+.ta-manual-trader h1 { font-size:26px; line-height:1.2; margin:5px 0; color:#fff; }
+.ta-manual-trader h2 { font-size:17px; margin:0; color:#fff; }
+.ta-manual-trader p { color:var(--ta-muted); margin:5px 0 0; font-size:13px; }
+.ta-manual-trader__feed { white-space:nowrap; border:1px solid var(--ta-line); border-radius:30px; padding:8px 12px; font-size:10px; font-weight:800; letter-spacing:.6px; }
+.ta-manual-trader__feed i { display:inline-block; width:7px; height:7px; border-radius:50%; background:#f0b34e; margin-right:6px; }
+.ta-manual-trader__feed--live i { background:#25d7a0; box-shadow:0 0 10px #25d7a0; }
+.ta-manual-trader__market, .ta-manual-trader__digits, .ta-manual-trader__ticket, .ta-manual-trader__positions { background:var(--ta-panel); border:1px solid var(--ta-line); border-radius:13px; padding:18px; margin-bottom:16px; }
+.ta-manual-trader__market { display:flex; align-items:center; gap:14px; }
+.ta-manual-trader__market-icon { width:48px; height:48px; border-radius:12px; display:grid; place-items:center; background:#202a32; color:var(--ta-accent); font-size:28px; }
+.ta-manual-trader__market-select { min-width:0; flex:1; display:flex; flex-direction:column; gap:5px; }
+.ta-manual-trader__market-select label, .ta-manual-trader__settings label { color:var(--ta-muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+.ta-manual-trader select { width:100%; max-width:460px; border:0; color:#fff; background:transparent; font-size:17px; font-weight:800; outline:none; }
+.ta-manual-trader select option { color:#111; }
+.ta-manual-trader__market-select span { color:#fff; font-size:13px; font-weight:700; }
+.ta-manual-trader__market-select small, .ta-manual-trader__account small { color:var(--ta-muted); font-size:9px; margin-left:7px; }
+.ta-manual-trader__account { display:flex; flex-direction:column; align-items:flex-end; gap:4px; text-align:right; }
+.ta-manual-trader__account span { color:var(--ta-muted); font-size:10px; }
+.ta-manual-trader__account strong { color:#fff; font-size:18px; }
+.ta-manual-trader__account small { margin:0; }
+.ta-manual-trader__section-heading { margin-bottom:16px; }
+.ta-manual-trader__section-heading > span { color:var(--ta-muted); font-size:10px; font-weight:800; white-space:nowrap; }
+.ta-manual-trader__section-heading > span b { color:var(--ta-accent); font-size:15px; }
+.ta-manual-trader__digit-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:18px 12px; }
+.ta-manual-trader__digit { display:flex; align-items:center; flex-direction:column; gap:5px; min-width:0; }
+.ta-manual-trader__digit-ring { width:min(100%,92px); aspect-ratio:1; border-radius:50%; display:grid; place-items:center; padding:6px; }
+.ta-manual-trader__digit-ring > div { width:100%; height:100%; border-radius:50%; background:var(--ta-panel); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+.ta-manual-trader__digit-ring b { font-size:22px; line-height:1; color:#fff; }
+.ta-manual-trader__digit-ring span { font-size:12px; color:#c5cbd2; }
+.ta-manual-trader__digit.is-current .ta-manual-trader__digit-ring { box-shadow:0 0 0 3px rgba(25,196,181,.14); }
+.ta-manual-trader__digit.is-current .ta-manual-trader__digit-ring b { color:var(--ta-accent); }
+.ta-manual-trader__digit > small { color:var(--ta-muted); font-size:9px; }
+.ta-manual-trader__quote-state { color:var(--ta-accent)!important; }
+.ta-manual-trader__types { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+.ta-manual-trader__types button, .ta-manual-trader__barriers button { border:1px solid var(--ta-line); border-radius:8px; background:#0e1319; color:#d5dbe2; padding:11px 8px; font-weight:700; cursor:pointer; }
+.ta-manual-trader__types button.is-active, .ta-manual-trader__barriers button.is-active { background:rgba(25,196,181,.17); border-color:var(--ta-accent); color:#fff; }
+.ta-manual-trader__barriers { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:10px; border-radius:10px; background:#0b0f14; margin-bottom:14px; }
+.ta-manual-trader__barriers button { font-size:19px; padding:12px 4px; }
+.ta-manual-trader__settings { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+.ta-manual-trader__settings label > div { display:flex; align-items:center; gap:8px; margin-top:7px; background:#0d1218; border:1px solid var(--ta-line); border-radius:8px; padding:0 12px; }
+.ta-manual-trader__settings input { min-width:0; width:100%; height:44px; border:0; outline:0; background:transparent; color:#fff; font-size:17px; font-weight:800; }
+.ta-manual-trader__settings label span { color:var(--ta-muted); font-size:12px; }
+.ta-manual-trader__actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.ta-manual-trader__buy { min-height:112px; padding:14px; border:0; border-radius:9px; color:#fff; text-align:left; display:flex; flex-direction:column; justify-content:space-between; gap:8px; cursor:pointer; }
+.ta-manual-trader__buy--primary { background:linear-gradient(145deg,#0eaa9c,#087e78); }
+.ta-manual-trader__buy--opposite { background:linear-gradient(145deg,#d9374b,#a91f35); }
+.ta-manual-trader__buy:disabled { opacity:.38; cursor:not-allowed; filter:saturate(.5); }
+.ta-manual-trader__buy strong { font-size:19px; }
+.ta-manual-trader__buy span { display:flex; justify-content:space-between; gap:8px; font-size:12px; opacity:.9; }
+.ta-manual-trader__buy span b { font-size:14px; }
+.ta-manual-trader__buy small { font-size:9px; opacity:.8; }
+.ta-manual-trader__message { min-height:20px; margin-top:12px!important; }
+.ta-manual-trader__notice { color:#f2bd62!important; }
+.ta-manual-trader__position { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; border-top:1px solid var(--ta-line); padding:12px 0; }
+.ta-manual-trader__position > div { display:flex; flex-direction:column; gap:4px; }
+.ta-manual-trader__position strong, .ta-manual-trader__position b { color:#fff; font-size:12px; }
+.ta-manual-trader__position small { color:var(--ta-muted); font-size:10px; }
+.ta-manual-trader__position button { border:1px solid rgba(227,59,80,.5); background:rgba(227,59,80,.12); color:#ff8290; border-radius:7px; padding:7px 10px; font-weight:700; }
+.ta-manual-trader__empty { padding:14px 0; }
+.ta-manual-trader__disclaimer { color:#7f8a96; font-size:10px; line-height:1.5; padding:0 4px 14px; }
+@media(max-width:700px) {
+ .ta-manual-trader { padding:12px; }
+ .ta-manual-trader__header { align-items:flex-start; }
+ .ta-manual-trader h1 { font-size:22px; }
+ .ta-manual-trader__feed { font-size:9px; padding:7px 9px; }
+ .ta-manual-trader__market { padding:13px; gap:9px; flex-wrap:wrap; }
+ .ta-manual-trader__market-icon { width:40px; height:40px; }
+ .ta-manual-trader__market-select { flex-basis:calc(100% - 56px); }
+ .ta-manual-trader__market-select select { font-size:14px; }
+ .ta-manual-trader__account { width:100%; flex-direction:row; justify-content:space-between; align-items:center; text-align:left; padding-top:9px; border-top:1px solid var(--ta-line); }
+ .ta-manual-trader__account small { margin-left:auto; }
+ .ta-manual-trader__digits, .ta-manual-trader__ticket, .ta-manual-trader__positions { padding:13px; }
+ .ta-manual-trader__digit-grid { gap:14px 6px; }
+ .ta-manual-trader__digit-ring { width:min(100%,68px); padding:5px; }
+ .ta-manual-trader__digit-ring b { font-size:18px; }
+ .ta-manual-trader__digit-ring span { font-size:10px; }
+ .ta-manual-trader__digit > small { font-size:8px; }
+ .ta-manual-trader__types { gap:5px; }
+ .ta-manual-trader__types button { font-size:10px; padding:10px 3px; }
+ .ta-manual-trader__settings { gap:8px; }
+ .ta-manual-trader__settings input { font-size:15px; }
+ .ta-manual-trader__actions { gap:7px; }
+ .ta-manual-trader__buy { min-height:105px; padding:10px; }
+ .ta-manual-trader__buy strong { font-size:16px; }
+ .ta-manual-trader__buy span { font-size:10px; }
+ .ta-manual-trader__buy span b { font-size:12px; }
+ .ta-manual-trader__position { grid-template-columns:minmax(0,1fr) auto; }
+ .ta-manual-trader__position button { grid-column:2; }
+}
+
+
+/* Manual Trader: keep the complete ticket and activity area reachable on small screens. */
+#id-manual-trader {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+.ta-manual-trader {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    height: auto;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.ta-manual-trader__header > div:first-child,
+.ta-manual-trader__market-select,
+.ta-manual-trader__ticket,
+.ta-manual-trader__positions {
+    min-width: 0;
+}
+.ta-manual-trader__market select {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+}
+.ta-manual-trader__actions,
+.ta-manual-trader__settings {
+    min-width: 0;
+}
+@media (max-width: 420px) {
+    .ta-manual-trader__digit-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        column-gap: 3px;
+    }
+    .ta-manual-trader__digit-ring {
+        width: min(100%, 58px);
+    }
+    .ta-manual-trader__buy {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .ta-manual-trader__buy span {
+        flex-wrap: wrap;
+    }
+}
+
+
+/* Classic DTrader-inspired live market chart */
+.ta-manual-trader__chart { background:#111820; border:1px solid rgba(255,255,255,.10); border-radius:12px; padding:16px 18px 12px; margin:0 0 16px; min-width:0; }
+.ta-manual-trader__chart-price { color:#19c4b5!important; font-size:20px!important; font-weight:800; font-variant-numeric:tabular-nums; }
+.ta-manual-trader__chart-canvas { height:230px; min-width:0; overflow:hidden; background:#0a1016; border:1px solid rgba(255,255,255,.06); border-radius:8px; }
+.ta-manual-trader__chart-canvas svg { width:100%; height:100%; display:block; }
+.ta-manual-trader__chart-wait { height:100%; display:grid; place-items:center; color:#98a5b2; font-size:13px; }
+.ta-manual-trader__chart-footer { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-top:10px; color:#8d9aa8; font-size:9px; font-weight:800; letter-spacing:.5px; }
+@media(max-width:700px) { .ta-manual-trader__chart { padding:12px; } .ta-manual-trader__chart-canvas { height:180px; } .ta-manual-trader__chart-price { font-size:16px!important; } }
+
+
+/* Native Deriv SmartCharts workspace and responsive classic trade controls. */
+.ta-manual-trader__classic-chart { min-width:0; height:520px; min-height:380px; overflow:hidden; margin:0 0 16px; padding:14px; background:#111820; border:1px solid rgba(255,255,255,.10); border-radius:12px; }
+.ta-manual-trader__classic-chart > .ta-manual-trader__section-heading { margin-bottom:10px; }
+.ta-manual-trader__classic-chart .dashboard__chart-wrapper { width:100%; height:calc(100% - 44px); min-height:0; background:#0a1016; }
+.ta-manual-trader__classic-chart .smartcharts { height:100%; min-height:0; }
+.ta-manual-trader__mode-switch { display:flex; gap:8px; margin:0 0 14px; padding:5px; width:fit-content; max-width:100%; border:1px solid rgba(255,255,255,.10); border-radius:10px; background:#0b1118; }
+.ta-manual-trader__mode-switch button { min-height:38px; padding:8px 14px; border:1px solid transparent; border-radius:7px; background:transparent; color:#aab5c1; font-weight:800; cursor:pointer; }
+.ta-manual-trader__mode-switch button.is-active { color:#081018; background:#35d6e8; }
+.ta-manual-trader__settings select, .ta-manual-trader__classic-barrier input { width:100%; min-height:42px; margin-top:7px; padding:8px 10px; border:1px solid rgba(255,255,255,.16); border-radius:7px; background:#0b1118; color:#f5f7fa; }
+.ta-manual-trader__classic-barrier { display:block; margin:0 0 14px; color:#d5dde6; font-size:12px; font-weight:700; }
+.ta-manual-trader__classic-barrier input { display:block; max-width:260px; }
+@media(max-width:700px) { .ta-manual-trader__classic-chart { height:460px; padding:10px; } .ta-manual-trader__mode-switch { width:100%; } .ta-manual-trader__mode-switch button { flex:1; padding-inline:8px; } }
+
+.ta-manual-trader__classic-barriers { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 14px; }
+.ta-manual-trader__classic-barriers .ta-manual-trader__classic-barrier { margin:0; }
+
+
+/* Use Deriv's native theme tokens throughout Manual Trader, so it follows
+   the same original light/dark palette as the rest of the application. */
+#id-manual-trader { background: var(--general-main-1) !important; color: var(--text-general); }
+.ta-manual-trader {
+    --ta-bg: var(--general-main-1);
+    --ta-panel: var(--general-section-1);
+    --ta-panel-2: var(--general-section-2);
+    --ta-line: var(--border-normal);
+    --ta-text: var(--text-general);
+    --ta-muted: var(--text-less-prominent);
+    --ta-accent: var(--purchase-main-1);
+    --ta-red: var(--purchase-main-2);
+    color: var(--text-general);
+    background: var(--general-main-1);
+}
+.ta-manual-trader h1, .ta-manual-trader h2,
+.ta-manual-trader__account strong, .ta-manual-trader__position strong,
+.ta-manual-trader__position b { color: var(--text-prominent); }
+.ta-manual-trader__market, .ta-manual-trader__digits,
+.ta-manual-trader__ticket, .ta-manual-trader__positions,
+.ta-manual-trader__history, .ta-manual-trader__chart {
+    background: var(--general-section-1);
+    border-color: var(--border-normal);
+}
+.ta-manual-trader__market-icon,
+.ta-manual-trader__chart-canvas,
+.ta-manual-trader__barriers,
+.ta-manual-trader__types button,
+.ta-manual-trader__settings label > div,
+.ta-manual-trader__settings select,
+.ta-manual-trader__classic-barrier input {
+    background: var(--general-main-2);
+    border-color: var(--border-normal);
+    color: var(--text-prominent);
+}
+.ta-manual-trader select,
+.ta-manual-trader input { color: var(--text-prominent); }
+.ta-manual-trader__types button, .ta-manual-trader__barriers button {
+    background: var(--general-main-2);
+    color: var(--text-general);
+    border-color: var(--border-normal);
+}
+.ta-manual-trader__types button.is-active, .ta-manual-trader__barriers button.is-active {
+    background: var(--transparent-success);
+    color: var(--text-prominent);
+    border-color: var(--purchase-main-1);
+}
+.ta-manual-trader__buy--primary { background: var(--purchase-main-1); color: #fff; }
+.ta-manual-trader__buy--opposite { background: var(--purchase-main-2); color: #fff; }
+.ta-manual-trader__position { border-color: var(--border-normal); }
+.ta-manual-trader__position small, .ta-manual-trader__empty,
+.ta-manual-trader__disclaimer, .ta-manual-trader__market-select label,
+.ta-manual-trader__settings label { color: var(--text-less-prominent); }
+.ta-manual-trader__chart-price { color: var(--purchase-main-1) !important; }
+.ta-manual-trader__chart-wait { color: var(--text-less-prominent); }
+.ta-manual-trader__classic-chart {
+    background: var(--general-main-1);
+    border-color: var(--border-normal);
+}
+.ta-manual-trader__classic-chart .dashboard__chart-wrapper {
+    background: var(--general-main-1);
+}
+.ta-manual-trader__mode-switch { background: var(--general-section-1); border-color: var(--border-normal); }
+.ta-manual-trader__mode-switch button { color: var(--text-general); }
+.ta-manual-trader__mode-switch button.is-active { color: #fff; background: var(--purchase-main-1); }
+.ta-manual-trader__chart { border-color: var(--border-normal); }
+.ta-manual-trader__chart-canvas { background: var(--general-main-1); border-color: var(--border-normal); }
+
+
+/* Keep the Manual Trader tab content mounted at full height inside the main tabs.
+   The previous parent sizing allowed this tab to collapse/clamp on narrow screens. */
+.main__container .dc-tabs {
+    height: 100%;
+    min-height: 0;
+}
+.main__container .dc-tabs__content {
+    height: 100%;
+    min-height: 0;
+}
+#id-manual-trader {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    height: auto;
+    overflow: visible;
+}
+#id-manual-trader > .ta-manual-trader {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    height: auto;
+}
+@media (max-width: 600px) {
+    .main__container .dc-tabs__content {
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+/* Do not let the native mobile Run/Stop bar sit behind tab content or drawers. */
+.controls__section {
+    z-index: 30;
+    visibility: visible;
+}

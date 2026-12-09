@@ -123,6 +123,7 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                     type='button'
                     data-testid='dt_acc_info'
                     id='dt_core_account-info_acc-info'
+                    role='button'
                     aria-expanded={showChevron ? isOpen : undefined}
                     aria-haspopup={showChevron ? 'listbox' : undefined}
                     aria-label={showChevron ? 'Current account. Switch account' : 'Current account'}
@@ -139,9 +140,9 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                         <div className='acc-info__account-type-header'>
                             <Text as='p' size='xs' className='acc-info__account-type'>
                                 {isVirtual ? (
-                                    <Localize i18n_default_text='DEMO ACCOUNT' />
+                                    <Localize i18n_default_text='Demo account' />
                                 ) : (
-                                    <Localize i18n_default_text='REAL ACCOUNT' />
+                                    <Localize i18n_default_text='Real account' />
                                 )}
                             </Text>
                         </div>

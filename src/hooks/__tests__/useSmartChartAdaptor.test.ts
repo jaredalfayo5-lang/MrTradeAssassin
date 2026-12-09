@@ -498,9 +498,8 @@ describe('useSmartChartAdaptor', () => {
             // Note: The wrapped functions from the first two subscriptions were already called manually,
             // so they removed themselves from the cleanup array. Only the last two subscriptions
             // should be cleaned up automatically.
-            // Since we already used mockReturnValueOnce twice, subsequent calls will return undefined
-            // Let's just verify the global cleanup methods were called
-            expect(chart_api.api?.forgetAll).toHaveBeenCalledWith('ticks');
+            // Cleanup is scoped to this adapter; it must not clear subscriptions
+            // owned by DBot or other charts on the shared authenticated socket.
             expect(mockAdapter.transport.unsubscribeAll).toHaveBeenCalledWith('ticks');
         });
 

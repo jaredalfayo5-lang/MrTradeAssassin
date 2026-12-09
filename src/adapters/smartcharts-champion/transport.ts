@@ -137,17 +137,18 @@ export function createTransport(): TTransport {
          * Unsubscribe from all streaming data of a specific type
          * @param msgType - Message type to unsubscribe from (optional)
          */
-        unsubscribeAll(_msgType?: string): void {
-            // This transport belongs to one SmartChart instance. Forget only the
-            // subscriptions registered in this instance; never clear every tick
-            // subscription on the shared authenticated WebSocket.
-            subscriptions.forEach(subscription => {
-                subscription.messageSubscription?.unsubscribe();
+        unsubscribeAll(msgType = 'ticks'): void {
+            // Scope cleanup to this transport and message type. The authenticated
+            // WebSocket is shared by DBot, Manual Trader and chart modules, so a
+            // global forgetAll() would silently stop other modules' live feeds.
+            subscriptions.forEach((subscription, tempId) => {
+                if (!Object.prototype.hasOwnProperty.call(subscription.request ?? {}, msgType)) return;
+                subscription.messageSubscription?.unsubscribe?.();
                 if (chart_api.api && subscription.realSubscriptionId) {
                     chart_api.api.forget(subscription.realSubscriptionId);
                 }
+                subscriptions.delete(tempId);
             });
-            subscriptions.clear();
         },
     };
 }

@@ -245,7 +245,7 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
 
             // Create wrapper BEFORE storing/returning to avoid race condition
             const wrappedUnsubscribe = () => {
-                unsubscribe();
+                if (typeof unsubscribe === 'function') unsubscribe();
                 const index = cleanupFunctionsRef.current.indexOf(wrappedUnsubscribe);
                 if (index > -1) {
                     cleanupFunctionsRef.current.splice(index, 1);

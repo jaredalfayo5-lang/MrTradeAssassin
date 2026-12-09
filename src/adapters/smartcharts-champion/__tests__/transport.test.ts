@@ -244,20 +244,37 @@ describe('Transport Layer', () => {
     });
 
     describe('unsubscribeAll', () => {
-        it('should unsubscribe from all ticks by default', () => {
+        it('should unsubscribe only this transport\'s tick subscriptions by default', () => {
+            const messageSubscription = { unsubscribe: jest.fn() };
+            mockApi.onMessage.mockReturnValue({ subscribe: jest.fn().mockReturnValue(messageSubscription) });
+            mockApi.send.mockResolvedValue({ subscription: { id: 'tick-sub' } });
             const transport = createTransport();
 
+            transport.subscribe({ ticks: 'R_50', subscribe: 1 }, jest.fn());
             transport.unsubscribeAll();
 
-            expect(mockApi.forgetAll).toHaveBeenCalledWith('ticks');
+            expect(messageSubscription.unsubscribe).toHaveBeenCalledTimes(1);
+            expect(mockApi.forgetAll).not.toHaveBeenCalled();
         });
 
-        it('should unsubscribe from specific message type', () => {
+        it('should unsubscribe only the requested message type', () => {
+            const tickListener = { unsubscribe: jest.fn() };
+            const candleListener = { unsubscribe: jest.fn() };
+            mockApi.onMessage
+                .mockReturnValueOnce({ subscribe: jest.fn().mockReturnValue(tickListener) })
+                .mockReturnValueOnce({ subscribe: jest.fn().mockReturnValue(candleListener) });
+            mockApi.send
+                .mockResolvedValueOnce({ subscription: { id: 'tick-sub' } })
+                .mockResolvedValueOnce({ subscription: { id: 'candle-sub' } });
             const transport = createTransport();
 
+            transport.subscribe({ ticks: 'R_50', subscribe: 1 }, jest.fn());
+            transport.subscribe({ candles: 'R_50', subscribe: 1 }, jest.fn());
             transport.unsubscribeAll('candles');
 
-            expect(mockApi.forgetAll).toHaveBeenCalledWith('candles');
+            expect(candleListener.unsubscribe).toHaveBeenCalledTimes(1);
+            expect(tickListener.unsubscribe).not.toHaveBeenCalled();
+            expect(mockApi.forgetAll).not.toHaveBeenCalled();
         });
 
         it('should handle unsubscribeAll when API not available', () => {

@@ -258,3 +258,43 @@
 .ta-manual-trader__mode-switch button.is-active { color: #fff; background: var(--purchase-main-1); }
 .ta-manual-trader__chart { border-color: var(--border-normal); }
 .ta-manual-trader__chart-canvas { background: var(--general-main-1); border-color: var(--border-normal); }
+
+
+/* Keep the Manual Trader tab content mounted at full height inside the main tabs.
+   The previous parent sizing allowed this tab to collapse/clamp on narrow screens. */
+.main__container .dc-tabs {
+    height: 100%;
+    min-height: 0;
+}
+.main__container .dc-tabs__content {
+    height: 100%;
+    min-height: 0;
+}
+#id-manual-trader {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    height: auto;
+    overflow: visible;
+}
+#id-manual-trader > .ta-manual-trader {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    height: auto;
+}
+@media (max-width: 600px) {
+    .main__container .dc-tabs__content {
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+/* Do not let the native mobile Run/Stop bar sit behind tab content or drawers. */
+.controls__section {
+    z-index: 30;
+    visibility: visible;
+}

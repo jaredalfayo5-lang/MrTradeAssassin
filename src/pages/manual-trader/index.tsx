@@ -1,14 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { observer } from 'mobx-react-lite';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
+import { useStore } from '@/hooks/useStore';
 import {
     CONNECTION_STATUS,
     authData$,
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import Chart from '../chart/chart';
 import './manual-trader.scss';
 
 type TradeKind = 'OVER_UNDER' | 'MATCH_DIFF' | 'EVEN_ODD';
+type TradeMode = 'CLASSIC' | 'DIGITS';
+type ClassicKind = 'RISE_FALL' | 'HIGHER_LOWER' | 'TOUCH_NO_TOUCH' | 'STAYS_IN_GOES_OUT' | 'ENDS_IN_OUT';
 type Quote = { id: string; ask_price: number; payout: number; profit?: number };
 type Position = {
     id: string;
@@ -17,7 +22,17 @@ type Position = {
     stake: number;
     payout: number;
     status: string;
+    canSell?: boolean;
     profit?: number;
+    buyTime: string;
+};
+type HistoryTrade = {
+    id: string;
+    symbol: string;
+    contract: string;
+    stake: number;
+    payout: number;
+    profit: number;
     buyTime: string;
 };
 type Tick = { quote: number; epoch: number };
@@ -57,7 +72,13 @@ const formatMoney = (value?: number, currency = 'USD') =>
         : '—';
 
 const ManualTrader = () => {
-    const [symbol, setSymbol] = useState('1HZ100V');
+    const { chart_store } = useStore();
+    const [symbol, setSymbol] = useState(chart_store.symbol || '1HZ100V');
+    const [tradeMode, setTradeMode] = useState<TradeMode>('CLASSIC');
+    const [classicKind, setClassicKind] = useState<ClassicKind>('RISE_FALL');
+    const [classicBarrier, setClassicBarrier] = useState('+0.1');
+    const [classicBarrier2, setClassicBarrier2] = useState('-0.1');
+    const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm'>('t');
     const [ticks, setTicks] = useState<Tick[]>([]);
     const [kind, setKind] = useState<TradeKind>('OVER_UNDER');
     const [barrier, setBarrier] = useState(5);
@@ -67,6 +88,8 @@ const ManualTrader = () => {
     const [quoteLoading, setQuoteLoading] = useState(false);
     const [tradeLoading, setTradeLoading] = useState(false);
     const [positions, setPositions] = useState<Position[]>([]);
+    const [history, setHistory] = useState<HistoryTrade[]>([]);
+    const historyRefreshIds = useRef<Set<string>>(new Set());
     const [message, setMessage] = useState('Connect your Deriv account to begin.');
     const [feedStatus, setFeedStatus] = useState('CONNECTING');
     const [connectionRevision, setConnectionRevision] = useState(0);
@@ -74,6 +97,10 @@ const ManualTrader = () => {
     const tickSubscriptionId = useRef<string | null>(null);
     const latestTicks = useRef<Tick[]>([]);
     const apiRef = useRef<any>(null);
+
+    useEffect(() => {
+        if (chart_store.symbol && chart_store.symbol !== symbol) setSymbol(chart_store.symbol);
+    }, [chart_store.symbol]);
 
     const stake = Number(stakeInput);
     const currency = account?.currency || 'USD';
@@ -92,6 +119,18 @@ const ManualTrader = () => {
         [digitCounts, ticks.length]
     );
     const lastDigit = latestTick ? getLastDigit(latestTick.quote, precision) : null;
+    const chartPoints = useMemo(() => {
+        if (ticks.length < 2) return '';
+        const values = ticks.slice(-80).map(tick => tick.quote);
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const range = max - min || 1;
+        return values.map((value, index) => {
+            const x = (index / Math.max(values.length - 1, 1)) * 1000;
+            const y = 180 - ((value - min) / range) * 150 - 15;
+            return `${x},${y}`;
+        }).join(' ');
+    }, [ticks]);
 
     useEffect(() => {
         const authSub = authData$.subscribe(value => setAccount(value));
@@ -176,11 +215,13 @@ const ManualTrader = () => {
         }
         setQuoteLoading(true);
         const timer = setTimeout(async () => {
-            const contracts = kind === 'OVER_UNDER'
-                ? ['DIGITOVER', 'DIGITUNDER']
-                : kind === 'MATCH_DIFF'
-                    ? ['DIGITMATCH', 'DIGITDIFF']
-                    : ['DIGITEVEN', 'DIGITODD'];
+            const contracts = tradeMode === 'CLASSIC'
+                ? classicKind === 'RISE_FALL' ? ['CALL', 'PUT'] : classicKind === 'HIGHER_LOWER' ? ['HIGHER', 'LOWER'] : classicKind === 'TOUCH_NO_TOUCH' ? ['ONETOUCH', 'NOTOUCH'] : classicKind === 'STAYS_IN_GOES_OUT' ? ['RANGE', 'UPORDOWN'] : ['EXPIRYRANGE', 'EXPIRYMISS']
+                : kind === 'OVER_UNDER'
+                    ? ['DIGITOVER', 'DIGITUNDER']
+                    : kind === 'MATCH_DIFF'
+                        ? ['DIGITMATCH', 'DIGITDIFF']
+                        : ['DIGITEVEN', 'DIGITODD'];
             const makeRequest = (contract_type: string) => ({
                 proposal: 1,
                 amount: stake,
@@ -188,9 +229,11 @@ const ManualTrader = () => {
                 contract_type,
                 currency,
                 duration,
-                duration_unit: 't',
+                duration_unit: tradeMode === 'CLASSIC' ? durationUnit : 't',
                 underlying_symbol: symbol,
-                ...(kind !== 'EVEN_ODD' ? { barrier } : {}),
+                ...(tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' ? { barrier: String(barrier) } : {}),
+                ...(tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' ? { barrier: classicBarrier } : {}),
+                ...(tradeMode === 'CLASSIC' && (classicKind === 'STAYS_IN_GOES_OUT' || classicKind === 'ENDS_IN_OUT') ? { barrier2: classicBarrier2 } : {}),
             });
             try {
                 const [first, second] = await Promise.all(contracts.map(contract => doUntilDone(() => api.send(makeRequest(contract)), [], api_base)));
@@ -216,7 +259,38 @@ const ManualTrader = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [symbol, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
+    }, [symbol, tradeMode, classicKind, classicBarrier, classicBarrier2, durationUnit, kind, barrier, duration, stake, currency, isAuthorized, connectionRevision, feedStatus]);
+
+    const loadHistory = useCallback(async () => {
+        const api: any = api_base.api;
+        if (!isAuthorized || !api || api.connection?.readyState !== 1) return;
+        try {
+            const response = await doUntilDone(() => api.send({
+                profit_table: 1,
+                limit: 25,
+                sort: 'DESC',
+                description: 1,
+            }), [], api_base);
+            if (response?.error) throw new Error(response.error.message || 'Unable to load trade history.');
+            const transactions = response?.profit_table?.transactions || [];
+            setHistory(transactions.map((transaction: any, index: number) => {
+                const buyPrice = Number(transaction.buy_price || 0);
+                const sellPrice = Number(transaction.sell_price || transaction.payout || 0);
+                const purchaseTime = Number(transaction.purchase_time || 0);
+                return {
+                    id: String(transaction.transaction_id || transaction.contract_id || `history-${purchaseTime}-${index}`),
+                    symbol: String(transaction.underlying_symbol || transaction.symbol || transaction.shortcode || '—'),
+                    contract: String(transaction.contract_type || transaction.shortcode || 'Closed contract'),
+                    stake: buyPrice,
+                    payout: Number(transaction.payout || sellPrice),
+                    profit: Number(transaction.profit ?? (sellPrice - buyPrice)),
+                    buyTime: purchaseTime ? new Date(purchaseTime * 1000).toLocaleString() : '—',
+                };
+            }));
+        } catch (error: any) {
+            setMessage(error?.message || 'Unable to load recent trade history.');
+        }
+    }, [isAuthorized, connectionRevision]);
 
     useEffect(() => {
         const api: any = api_base.api;
@@ -228,12 +302,73 @@ const ManualTrader = () => {
             if (!id) return;
             setPositions(previous => previous.map(position => position.id === id ? {
                 ...position,
-                status: contract.is_sold ? 'CLOSED' : 'OPEN',
+                status: contract.is_sold || contract.is_expired ? 'CLOSED' : 'OPEN',
+                canSell: Boolean(contract.is_valid_to_sell) && !contract.is_sold && !contract.is_expired,
                 profit: Number(contract.profit ?? position.profit ?? 0),
             } : position));
+            if ((contract.is_sold || contract.is_expired) && !historyRefreshIds.current.has(id)) {
+                historyRefreshIds.current.add(id);
+                void loadHistory();
+            }
         });
         return () => subscription?.unsubscribe?.();
-    }, [feedStatus]);
+    }, [feedStatus, loadHistory]);
+
+    useEffect(() => {
+        if (!isAuthorized) {
+            setHistory([]);
+            historyRefreshIds.current.clear();
+            return;
+        }
+        void loadHistory();
+    }, [isAuthorized, connectionRevision, account?.loginid, loadHistory]);
+
+    // Restore the account's open contracts when Manual Trader is opened or the account reconnects.
+    useEffect(() => {
+        let cancelled = false;
+        const api: any = api_base.api;
+        if (!isAuthorized) {
+            setPositions([]);
+            return;
+        }
+        if (!api || api.connection?.readyState !== 1) return;
+        const restorePortfolio = async () => {
+            try {
+                const response = await doUntilDone(() => api.send({ portfolio: 1 }), [], api_base);
+                if (response?.error) throw new Error(response.error.message || 'Unable to load account portfolio.');
+                const contracts = response?.portfolio?.contracts || [];
+                if (cancelled) return;
+                const restored = contracts.map((contract: any) => ({
+                    id: String(contract.contract_id),
+                    symbol: String(contract.underlying_symbol || '—'),
+                    contract: String(contract.contract_type || 'Contract'),
+                    stake: Number(contract.buy_price || 0),
+                    payout: Number(contract.payout || 0),
+                    status: 'OPEN',
+                    profit: Number(contract.profit || 0),
+                    buyTime: contract.purchase_time
+                        ? new Date(Number(contract.purchase_time) * 1000).toLocaleTimeString()
+                        : '—',
+                }));
+                setPositions(previous => {
+                    const restoredIds = new Set(restored.map((position: Position) => position.id));
+                    const recentLocal = previous.filter(position => !restoredIds.has(position.id));
+                    return [...recentLocal, ...restored].slice(0, 20);
+                });
+                await Promise.all(contracts.slice(0, 20).map((contract: any) =>
+                    doUntilDone(() => api.send({
+                        proposal_open_contract: 1,
+                        contract_id: Number(contract.contract_id),
+                        subscribe: 1,
+                    }), [], api_base).catch(() => undefined)
+                ));
+            } catch (error: any) {
+                if (!cancelled) setMessage(error?.message || 'Unable to restore open account contracts.');
+            }
+        };
+        restorePortfolio();
+        return () => { cancelled = true; };
+    }, [isAuthorized, connectionRevision, account?.loginid]);
 
     const buy = useCallback(async (side: 'primary' | 'opposite') => {
         const quote = quotes[side];
@@ -259,11 +394,13 @@ const ManualTrader = () => {
                 throw new Error(response?.error?.message || 'Deriv did not confirm the purchase.');
             }
             const contractId = String(response.buy.contract_id);
-            const contract = kind === 'OVER_UNDER'
-                ? (side === 'primary' ? 'Over' : 'Under')
-                : kind === 'MATCH_DIFF'
-                    ? (side === 'primary' ? 'Matches' : 'Differs')
-                    : (side === 'primary' ? 'Even' : 'Odd');
+            const contract = tradeMode === 'CLASSIC'
+                ? (classicKind === 'RISE_FALL' ? (side === 'primary' ? 'Rise' : 'Fall') : classicKind === 'HIGHER_LOWER' ? (side === 'primary' ? 'Higher' : 'Lower') : classicKind === 'TOUCH_NO_TOUCH' ? (side === 'primary' ? 'Touch' : 'No Touch') : classicKind === 'STAYS_IN_GOES_OUT' ? (side === 'primary' ? 'Stays In' : 'Goes Out') : (side === 'primary' ? 'Ends In' : 'Ends Out'))
+                : kind === 'OVER_UNDER'
+                    ? (side === 'primary' ? 'Over' : 'Under')
+                    : kind === 'MATCH_DIFF'
+                        ? (side === 'primary' ? 'Matches' : 'Differs')
+                        : (side === 'primary' ? 'Even' : 'Odd');
             setPositions(previous => [{
                 id: contractId,
                 symbol,
@@ -281,10 +418,19 @@ const ManualTrader = () => {
         } finally {
             setTradeLoading(false);
         }
-    }, [quotes, isAuthorized, isDemo, tradeLoading, kind, symbol, stake]);
+    }, [quotes, isAuthorized, isDemo, tradeLoading, tradeMode, classicKind, kind, symbol, stake]);
 
     const sell = async (contractId: string) => {
         const api: any = api_base.api;
+        if (!isDemo) {
+            setMessage('Real-account selling is locked in this integration stage.');
+            return;
+        }
+        const position = positions.find(item => item.id === contractId);
+        if (!position?.canSell) {
+            setMessage('This contract is not currently valid to sell.');
+            return;
+        }
         if (!api || api.connection?.readyState !== 1) return;
         try {
             const result = await doUntilDone(() => api.send({ sell: Number(contractId), price: 0 }), [], api_base);
@@ -295,10 +441,11 @@ const ManualTrader = () => {
         }
     };
 
-    const primaryName = kind === 'OVER_UNDER' ? 'Over' : kind === 'MATCH_DIFF' ? 'Matches' : 'Even';
-    const oppositeName = kind === 'OVER_UNDER' ? 'Under' : kind === 'MATCH_DIFF' ? 'Differs' : 'Odd';
-    const primaryContract = kind === 'OVER_UNDER' ? 'DIGITOVER' : kind === 'MATCH_DIFF' ? 'DIGITMATCH' : 'DIGITEVEN';
-    const oppositeContract = kind === 'OVER_UNDER' ? 'DIGITUNDER' : kind === 'MATCH_DIFF' ? 'DIGITDIFF' : 'DIGITODD';
+    const primaryName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Rise' : classicKind === 'HIGHER_LOWER' ? 'Higher' : classicKind === 'TOUCH_NO_TOUCH' ? 'Touch' : classicKind === 'STAYS_IN_GOES_OUT' ? 'Stays In' : 'Ends In') : kind === 'OVER_UNDER' ? 'Over' : kind === 'MATCH_DIFF' ? 'Matches' : 'Even';
+    const oppositeName = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'Fall' : classicKind === 'HIGHER_LOWER' ? 'Lower' : classicKind === 'TOUCH_NO_TOUCH' ? 'No Touch' : classicKind === 'STAYS_IN_GOES_OUT' ? 'Goes Out' : 'Ends Out') : kind === 'OVER_UNDER' ? 'Under' : kind === 'MATCH_DIFF' ? 'Differs' : 'Odd';
+    const primaryContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'CALL' : classicKind === 'HIGHER_LOWER' ? 'HIGHER' : classicKind === 'TOUCH_NO_TOUCH' ? 'ONETOUCH' : classicKind === 'STAYS_IN_GOES_OUT' ? 'RANGE' : 'EXPIRYRANGE') : kind === 'OVER_UNDER' ? 'DIGITOVER' : kind === 'MATCH_DIFF' ? 'DIGITMATCH' : 'DIGITEVEN';
+    const oppositeContract = tradeMode === 'CLASSIC' ? (classicKind === 'RISE_FALL' ? 'PUT' : classicKind === 'HIGHER_LOWER' ? 'LOWER' : classicKind === 'TOUCH_NO_TOUCH' ? 'NOTOUCH' : classicKind === 'STAYS_IN_GOES_OUT' ? 'UPORDOWN' : 'EXPIRYMISS') : kind === 'OVER_UNDER' ? 'DIGITUNDER' : kind === 'MATCH_DIFF' ? 'DIGITDIFF' : 'DIGITODD';
+    const requiresTwoBarriers = tradeMode === 'CLASSIC' && (classicKind === 'STAYS_IN_GOES_OUT' || classicKind === 'ENDS_IN_OUT');
 
     return (
         <main className='ta-manual-trader'>
@@ -306,7 +453,7 @@ const ManualTrader = () => {
                 <div>
                     <span className='ta-manual-trader__eyebrow'>TRADE ASSASSIN · MANUAL EXECUTION</span>
                     <h1>Manual Trader</h1>
-                    <p>Live digit analysis and direct Deriv contract execution.</p>
+                    <p>Classic Deriv manual trading with a separate digit-trading workspace.</p>
                 </div>
                 <div className={`ta-manual-trader__feed ta-manual-trader__feed--${feedStatus === 'LIVE' ? 'live' : 'idle'}`}>
                     <i /> {feedStatus}
@@ -317,7 +464,7 @@ const ManualTrader = () => {
                 <div className='ta-manual-trader__market-icon'>▥</div>
                 <div className='ta-manual-trader__market-select'>
                     <label htmlFor='ta-market-select'>Market</label>
-                    <select id='ta-market-select' value={symbol} onChange={event => setSymbol(event.target.value)}>
+                    <select id='ta-market-select' value={symbol} onChange={event => { const nextSymbol = event.target.value; setSymbol(nextSymbol); chart_store.onSymbolChange(nextSymbol); }}>
                         {MARKETS.map(market => <option key={market.value} value={market.value}>{market.label}</option>)}
                     </select>
                     <span>{price} <small>{latestTick ? 'LIVE PRICE' : 'WAITING FOR PRICE'}</small></span>
@@ -327,6 +474,32 @@ const ManualTrader = () => {
                     <strong>{isAuthorized ? formatMoney(Number(account.balance), currency) : '—'}</strong>
                     <small>{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT · BUY LOCKED') : 'SIGN IN TO TRADE'}</small>
                 </div>
+            </section>
+
+            <section className='ta-manual-trader__classic-chart' aria-label='Classic Deriv trading chart'>
+                <div className='ta-manual-trader__section-heading'>
+                    <div><h2>Classic DTrader chart</h2><p>Deriv SmartCharts · market selector · timeframes · chart types · drawing tools</p></div>
+                    <span className='ta-manual-trader__quote-state'>LIVE CHART</span>
+                </div>
+                <Chart show_digits_stats={false} />
+            </section>
+
+            <section className='ta-manual-trader__chart'>
+                <div className='ta-manual-trader__section-heading'>
+                    <div><h2>Market chart</h2><p>Live price movement · {ticks.length} recent ticks</p></div>
+                    <span className='ta-manual-trader__chart-price'>{price}</span>
+                </div>
+                <div className='ta-manual-trader__chart-canvas'>
+                    {chartPoints ? (
+                        <svg viewBox='0 0 1000 210' role='img' aria-label='Live market price chart' preserveAspectRatio='none'>
+                            <defs><linearGradient id='ta-chart-fill' x1='0' x2='0' y1='0' y2='1'><stop offset='0%' stopColor='#19c4b5' stopOpacity='.28' /><stop offset='100%' stopColor='#19c4b5' stopOpacity='0' /></linearGradient></defs>
+                            {[45, 90, 135, 180].map(y => <line key={y} x1='0' x2='1000' y1={y} y2={y} stroke='rgba(255,255,255,.09)' strokeDasharray='5 7' />)}
+                            <polyline points={`0,210 ${chartPoints} 1000,210`} fill='url(#ta-chart-fill)' stroke='none' />
+                            <polyline points={chartPoints} fill='none' stroke='#19c4b5' strokeWidth='3' strokeLinejoin='round' strokeLinecap='round' vectorEffect='non-scaling-stroke' />
+                        </svg>
+                    ) : <div className='ta-manual-trader__chart-wait'>Waiting for live market ticks…</div>}
+                </div>
+                <div className='ta-manual-trader__chart-footer'><span>LIVE FEED: {feedStatus}</span><span>SYMBOL: {symbol}</span><span>LAST DIGIT: {lastDigit ?? '—'}</span></div>
             </section>
 
             <section className='ta-manual-trader__digits'>
@@ -355,7 +528,24 @@ const ManualTrader = () => {
                     <div><h2>Trade ticket</h2><p>Choose a contract, prediction and stake.</p></div>
                     <span className='ta-manual-trader__quote-state'>{quoteLoading ? 'UPDATING QUOTES…' : 'LIVE DERIV QUOTES'}</span>
                 </div>
-                <div className='ta-manual-trader__types'>
+                <div className='ta-manual-trader__mode-switch' role='tablist' aria-label='Manual trading mode'>
+                    <button type='button' role='tab' aria-selected={tradeMode === 'CLASSIC'} className={tradeMode === 'CLASSIC' ? 'is-active' : ''} onClick={() => setTradeMode('CLASSIC')}>Classic DTrader</button>
+                    <button type='button' role='tab' aria-selected={tradeMode === 'DIGITS'} className={tradeMode === 'DIGITS' ? 'is-active' : ''} onClick={() => setTradeMode('DIGITS')}>Digit Trader</button>
+                </div>
+                {tradeMode === 'CLASSIC' && <div className='ta-manual-trader__types'>
+                    {([['RISE_FALL', 'Rise / Fall'], ['HIGHER_LOWER', 'Higher / Lower'], ['TOUCH_NO_TOUCH', 'Touch / No Touch'], ['STAYS_IN_GOES_OUT', 'Stays In / Goes Out'], ['ENDS_IN_OUT', 'Ends In / Ends Out']] as [ClassicKind, string][]).map(([value, label]) => (
+                        <button type='button' key={value} className={classicKind === value ? 'is-active' : ''} onClick={() => setClassicKind(value)}>{label}</button>
+                    ))}
+                </div>}
+                {tradeMode === 'CLASSIC' && classicKind !== 'RISE_FALL' && <div className='ta-manual-trader__classic-barriers'>
+                    <label className='ta-manual-trader__classic-barrier'>{requiresTwoBarriers ? 'Upper barrier' : 'Barrier'} (relative to entry price)
+                        <input type='text' inputMode='decimal' value={classicBarrier} onChange={event => setClassicBarrier(event.target.value)} placeholder='+0.1' />
+                    </label>
+                    {requiresTwoBarriers && <label className='ta-manual-trader__classic-barrier'>Lower barrier (relative to entry price)
+                        <input type='text' inputMode='decimal' value={classicBarrier2} onChange={event => setClassicBarrier2(event.target.value)} placeholder='-0.1' />
+                    </label>}
+                </div>}
+                {tradeMode === 'DIGITS' && <div className='ta-manual-trader__types'>
                     {([
                         ['OVER_UNDER', 'Over / Under'],
                         ['MATCH_DIFF', 'Matches / Differs'],
@@ -363,8 +553,8 @@ const ManualTrader = () => {
                     ] as [TradeKind, string][]).map(([value, label]) => (
                         <button key={value} className={kind === value ? 'is-active' : ''} onClick={() => setKind(value)}>{label}</button>
                     ))}
-                </div>
-                {kind !== 'EVEN_ODD' && (
+                </div>}
+                {tradeMode === 'DIGITS' && kind !== 'EVEN_ODD' && (
                     <div className='ta-manual-trader__barriers' aria-label='Digit prediction'>
                         {Array.from({ length: 10 }, (_, digit) => (
                             <button key={digit} className={barrier === digit ? 'is-active' : ''} onClick={() => setBarrier(digit)}>{digit}</button>
@@ -373,8 +563,13 @@ const ManualTrader = () => {
                 )}
                 <div className='ta-manual-trader__settings'>
                     <label>Duration
-                        <div><input type='number' min='1' max='10' value={duration} onChange={event => setDuration(Math.max(1, Math.min(10, Number(event.target.value) || 1)))} /><span>ticks</span></div>
+                        <div><input type='number' min='1' max={tradeMode === 'CLASSIC' ? (durationUnit === 'm' ? 1440 : durationUnit === 's' ? 86400 : 10) : 10} value={duration} onChange={event => setDuration(Math.max(1, Math.min(tradeMode === 'CLASSIC' ? (durationUnit === 'm' ? 1440 : durationUnit === 's' ? 86400 : 10) : 10, Number(event.target.value) || 1)))} /><span>{tradeMode === 'CLASSIC' ? (durationUnit === 't' ? 'ticks' : durationUnit === 's' ? 'seconds' : 'minutes') : 'ticks'}</span></div>
                     </label>
+                    {tradeMode === 'CLASSIC' && <label>Duration unit
+                        <select value={durationUnit} onChange={event => setDurationUnit(event.target.value as 't' | 's' | 'm')}>
+                            <option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option>
+                        </select>
+                    </label>}
                     <label>Stake ({currency})
                         <div><input type='number' min='0.35' step='0.01' value={stakeInput} onChange={event => setStakeInput(event.target.value)} /><span>stake</span></div>
                     </label>
@@ -396,18 +591,28 @@ const ManualTrader = () => {
             </section>
 
             <section className='ta-manual-trader__positions'>
-                <div className='ta-manual-trader__section-heading'><div><h2>Trade activity</h2><p>Contracts purchased in this session.</p></div><span>{positions.filter(position => position.status === 'OPEN').length} OPEN</span></div>
+                <div className='ta-manual-trader__section-heading'><div><h2>Portfolio</h2><p>Open contracts restored from your Deriv portfolio and this session.</p></div><span>{positions.filter(position => position.status === 'OPEN').length} OPEN</span></div>
                 {positions.length ? positions.map(position => (
                     <article className='ta-manual-trader__position' key={position.id}>
                         <div><strong>{position.contract} · {position.symbol}</strong><small>#{position.id} · {position.buyTime}</small></div>
                         <div><b>{formatMoney(position.stake, currency)}</b><small>{position.status} · P/L {formatMoney(position.profit, currency)}</small></div>
-                        {position.status === 'OPEN' && <button onClick={() => sell(position.id)}>Sell</button>}
+                        {position.status === 'OPEN' && <button disabled={!isDemo || !position.canSell} title={!isDemo ? 'Real-account selling is locked' : !position.canSell ? 'Waiting for Deriv sell eligibility' : 'Sell contract'} onClick={() => sell(position.id)}>Sell</button>}
                     </article>
                 )) : <p className='ta-manual-trader__empty'>No contracts placed in this session.</p>}
+            </section>
+            <section className='ta-manual-trader__history'>
+                <div className='ta-manual-trader__section-heading'><div><h2>Trade history</h2><p>Recent settled contracts from your Deriv account.</p></div><span>{history.length} CLOSED</span></div>
+                {history.length ? history.map(trade => (
+                    <article className='ta-manual-trader__position' key={trade.id}>
+                        <div><strong>{trade.contract} · {trade.symbol}</strong><small>#{trade.id} · {trade.buyTime}</small></div>
+                        <div><b>{formatMoney(trade.stake, currency)}</b><small>Closed · P/L {formatMoney(trade.profit, currency)}</small></div>
+                        <div><b>{formatMoney(trade.payout, currency)}</b><small>payout</small></div>
+                    </article>
+                )) : <p className='ta-manual-trader__empty'>No settled trades are available in the recent account history.</p>}
             </section>
             <footer className='ta-manual-trader__disclaimer'>Trading involves risk. Digit frequencies describe historical observations and do not predict the next outcome. Demo trading only in this integration stage.</footer>
         </main>
     );
 };
 
-export default ManualTrader;
+export default observer(ManualTrader);

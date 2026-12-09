@@ -440,6 +440,10 @@ export default class RunPanelStore {
     registerBotListeners = () => {
         const { summary_card, transactions } = this.root_store;
 
+        // A previous run can terminate through several asynchronous paths. Clear any
+        // stale listeners first so each bot event is handled exactly once per run.
+        this.unregisterBotListeners();
+
         observer.register('bot.running', this.onBotRunningEvent);
         observer.register('bot.sell', this.onBotSellEvent);
         observer.register('bot.stop', this.onBotStopEvent);
@@ -740,6 +744,8 @@ export default class RunPanelStore {
 
     unregisterBotListeners = () => {
         observer.unregisterAll('bot.running');
+        observer.unregisterAll('bot.sell');
+        observer.unregisterAll('bot.bot_ready');
         observer.unregisterAll('bot.stop');
         observer.unregisterAll('bot.click_stop');
         observer.unregisterAll('bot.stop_button_click');

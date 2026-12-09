@@ -121,7 +121,6 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
             <AccountInfoWrapper>
                 <button
                     type='button'
-                    role='button'
                     data-testid='dt_acc_info'
                     id='dt_core_account-info_acc-info'
                     aria-expanded={showChevron ? isOpen : undefined}
@@ -140,9 +139,9 @@ const AccountSwitcher = observer(({ activeAccount }: TAccountSwitcher) => {
                         <div className='acc-info__account-type-header'>
                             <Text as='p' size='xs' className='acc-info__account-type'>
                                 {isVirtual ? (
-                                    <Localize i18n_default_text='Demo account' />
+                                    <Localize i18n_default_text='DEMO ACCOUNT' />
                                 ) : (
-                                    <Localize i18n_default_text='Real account' />
+                                    <Localize i18n_default_text='REAL ACCOUNT' />
                                 )}
                             </Text>
                         </div>

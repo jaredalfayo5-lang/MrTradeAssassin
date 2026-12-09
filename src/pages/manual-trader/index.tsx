@@ -114,18 +114,6 @@ const ManualTrader = () => {
         [digitCounts, ticks.length]
     );
     const lastDigit = latestTick ? getLastDigit(latestTick.quote, precision) : null;
-    const chartPoints = useMemo(() => {
-        if (ticks.length < 2) return '';
-        const values = ticks.slice(-80).map(tick => tick.quote);
-        const min = Math.min(...values);
-        const max = Math.max(...values);
-        const range = max - min || 1;
-        return values.map((value, index) => {
-            const x = (index / Math.max(values.length - 1, 1)) * 1000;
-            const y = 180 - ((value - min) / range) * 150 - 15;
-            return `${x},${y}`;
-        }).join(' ');
-    }, [ticks]);
 
     useEffect(() => {
         const authSub = authData$.subscribe(value => setAccount(value));

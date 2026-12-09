@@ -89,8 +89,8 @@
       "text": "MrTradeAssassin"
     },
     "footer": {
-      "enable_language_settings": false,
-      "enable_theme_toggle": false
+      "enable_language_settings": true,
+      "enable_theme_toggle": true
     },
     "hostname": {
       "production": {

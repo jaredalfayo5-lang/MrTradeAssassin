@@ -2,13 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
-import { useStore } from '@/hooks/useStore';
 import {
     CONNECTION_STATUS,
     authData$,
     connectionStatus$,
 } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
-import Chart from '../chart/chart';
 import './manual-trader.scss';
 
 type TradeKind = 'OVER_UNDER' | 'MATCH_DIFF' | 'EVEN_ODD';
@@ -72,8 +70,8 @@ const formatMoney = (value?: number, currency = 'USD') =>
         : '—';
 
 const ManualTrader = () => {
-    const { chart_store } = useStore();
-    const [symbol, setSymbol] = useState(chart_store.symbol || '1HZ100V');
+    // Manual Trader owns its market selection and does not mutate DBot chart state.
+    const [symbol, setSymbol] = useState('1HZ100V');
     const [tradeMode, setTradeMode] = useState<TradeMode>('CLASSIC');
     const [classicKind, setClassicKind] = useState<ClassicKind>('RISE_FALL');
     const [classicBarrier, setClassicBarrier] = useState('+0.1');
@@ -97,10 +95,6 @@ const ManualTrader = () => {
     const tickSubscriptionId = useRef<string | null>(null);
     const latestTicks = useRef<Tick[]>([]);
     const apiRef = useRef<any>(null);
-
-    useEffect(() => {
-        if (chart_store.symbol && chart_store.symbol !== symbol) setSymbol(chart_store.symbol);
-    }, [chart_store.symbol]);
 
     const stake = Number(stakeInput);
     const currency = account?.currency || 'USD';
@@ -464,7 +458,7 @@ const ManualTrader = () => {
                 <div className='ta-manual-trader__market-icon'>▥</div>
                 <div className='ta-manual-trader__market-select'>
                     <label htmlFor='ta-market-select'>Market</label>
-                    <select id='ta-market-select' value={symbol} onChange={event => { const nextSymbol = event.target.value; setSymbol(nextSymbol); chart_store.onSymbolChange(nextSymbol); }}>
+                    <select id='ta-market-select' value={symbol} onChange={event => { const nextSymbol = event.target.value; setSymbol(nextSymbol); }}>
                         {MARKETS.map(market => <option key={market.value} value={market.value}>{market.label}</option>)}
                     </select>
                     <span>{price} <small>{latestTick ? 'LIVE PRICE' : 'WAITING FOR PRICE'}</small></span>
@@ -474,14 +468,6 @@ const ManualTrader = () => {
                     <strong>{isAuthorized ? formatMoney(Number(account.balance), currency) : '—'}</strong>
                     <small>{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT · BUY LOCKED') : 'SIGN IN TO TRADE'}</small>
                 </div>
-            </section>
-
-            <section className='ta-manual-trader__classic-chart' aria-label='Classic Deriv trading chart'>
-                <div className='ta-manual-trader__section-heading'>
-                    <div><h2>Classic DTrader chart</h2><p>Deriv SmartCharts · market selector · timeframes · chart types · drawing tools</p></div>
-                    <span className='ta-manual-trader__quote-state'>LIVE CHART</span>
-                </div>
-                <Chart show_digits_stats={false} />
             </section>
 
             <section className='ta-manual-trader__chart'>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ManualTraderChart from './manual-trader-chart';
 import { observer } from 'mobx-react-lite';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
@@ -470,23 +471,7 @@ const ManualTrader = () => {
                 </div>
             </section>
 
-            <section className='ta-manual-trader__chart'>
-                <div className='ta-manual-trader__section-heading'>
-                    <div><h2>Market chart</h2><p>Live price movement · {ticks.length} recent ticks</p></div>
-                    <span className='ta-manual-trader__chart-price'>{price}</span>
-                </div>
-                <div className='ta-manual-trader__chart-canvas'>
-                    {chartPoints ? (
-                        <svg viewBox='0 0 1000 210' role='img' aria-label='Live market price chart' preserveAspectRatio='none'>
-                            <defs><linearGradient id='ta-chart-fill' x1='0' x2='0' y1='0' y2='1'><stop offset='0%' stopColor='#19c4b5' stopOpacity='.28' /><stop offset='100%' stopColor='#19c4b5' stopOpacity='0' /></linearGradient></defs>
-                            {[45, 90, 135, 180].map(y => <line key={y} x1='0' x2='1000' y1={y} y2={y} stroke='rgba(255,255,255,.09)' strokeDasharray='5 7' />)}
-                            <polyline points={`0,210 ${chartPoints} 1000,210`} fill='url(#ta-chart-fill)' stroke='none' />
-                            <polyline points={chartPoints} fill='none' stroke='#19c4b5' strokeWidth='3' strokeLinejoin='round' strokeLinecap='round' vectorEffect='non-scaling-stroke' />
-                        </svg>
-                    ) : <div className='ta-manual-trader__chart-wait'>Waiting for live market ticks…</div>}
-                </div>
-                <div className='ta-manual-trader__chart-footer'><span>LIVE FEED: {feedStatus}</span><span>SYMBOL: {symbol}</span><span>LAST DIGIT: {lastDigit ?? '—'}</span></div>
-            </section>
+            <ManualTraderChart symbol={symbol} onSymbolChange={setSymbol} />
 
             <section className='ta-manual-trader__digits'>
                 <div className='ta-manual-trader__section-heading'>

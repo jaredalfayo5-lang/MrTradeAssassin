@@ -189,3 +189,73 @@
 
 .ta-manual-trader__classic-barriers { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 14px; }
 .ta-manual-trader__classic-barriers .ta-manual-trader__classic-barrier { margin:0; }
+
+
+/* Use Deriv's native theme tokens throughout Manual Trader, so it follows
+   the same original light/dark palette as the rest of the application. */
+#id-manual-trader { background: var(--general-main-1) !important; color: var(--text-general); }
+.ta-manual-trader {
+    --ta-bg: var(--general-main-1);
+    --ta-panel: var(--general-section-1);
+    --ta-panel-2: var(--general-section-2);
+    --ta-line: var(--border-normal);
+    --ta-text: var(--text-general);
+    --ta-muted: var(--text-less-prominent);
+    --ta-accent: var(--purchase-main-1);
+    --ta-red: var(--purchase-main-2);
+    color: var(--text-general);
+    background: var(--general-main-1);
+}
+.ta-manual-trader h1, .ta-manual-trader h2,
+.ta-manual-trader__account strong, .ta-manual-trader__position strong,
+.ta-manual-trader__position b { color: var(--text-prominent); }
+.ta-manual-trader__market, .ta-manual-trader__digits,
+.ta-manual-trader__ticket, .ta-manual-trader__positions,
+.ta-manual-trader__history, .ta-manual-trader__chart {
+    background: var(--general-section-1);
+    border-color: var(--border-normal);
+}
+.ta-manual-trader__market-icon,
+.ta-manual-trader__chart-canvas,
+.ta-manual-trader__barriers,
+.ta-manual-trader__types button,
+.ta-manual-trader__settings label > div,
+.ta-manual-trader__settings select,
+.ta-manual-trader__classic-barrier input {
+    background: var(--general-main-2);
+    border-color: var(--border-normal);
+    color: var(--text-prominent);
+}
+.ta-manual-trader select,
+.ta-manual-trader input { color: var(--text-prominent); }
+.ta-manual-trader__types button, .ta-manual-trader__barriers button {
+    background: var(--general-main-2);
+    color: var(--text-general);
+    border-color: var(--border-normal);
+}
+.ta-manual-trader__types button.is-active, .ta-manual-trader__barriers button.is-active {
+    background: var(--transparent-success);
+    color: var(--text-prominent);
+    border-color: var(--purchase-main-1);
+}
+.ta-manual-trader__buy--primary { background: var(--purchase-main-1); color: #fff; }
+.ta-manual-trader__buy--opposite { background: var(--purchase-main-2); color: #fff; }
+.ta-manual-trader__position { border-color: var(--border-normal); }
+.ta-manual-trader__position small, .ta-manual-trader__empty,
+.ta-manual-trader__disclaimer, .ta-manual-trader__market-select label,
+.ta-manual-trader__settings label { color: var(--text-less-prominent); }
+.ta-manual-trader__chart-price { color: var(--purchase-main-1) !important; }
+.ta-manual-trader__chart-wait { color: var(--text-less-prominent); }
+.ta-manual-trader__classic-chart {
+    background: var(--general-main-1);
+    border-color: var(--border-normal);
+}
+.ta-manual-trader__classic-chart .dashboard__chart-wrapper {
+    background: var(--general-main-1);
+}
+.ta-manual-trader__classic-chart .smartcharts { color-scheme: light; }
+.ta-manual-trader__mode-switch { background: var(--general-section-1); border-color: var(--border-normal); }
+.ta-manual-trader__mode-switch button { color: var(--text-general); }
+.ta-manual-trader__mode-switch button.is-active { color: #fff; background: var(--purchase-main-1); }
+.ta-manual-trader__chart { border-color: var(--border-normal); }
+.ta-manual-trader__chart-canvas { background: var(--general-main-1); border-color: var(--border-normal); }

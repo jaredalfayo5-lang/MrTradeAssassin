@@ -292,19 +292,13 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
             });
             cleanupFunctionsRef.current = [];
 
-            // Unsubscribe from all ticks
-            try {
-                chart_api.api?.forgetAll('ticks');
-            } catch (err) {
-                logger.error('Error forgetting ticks:', err);
-            }
-
-            // Clean up adapter subscriptions
+            // Unsubscribe only this chart instance's subscriptions. Other chart modules
+            // may share the authenticated chart transport and must remain connected.
             if (adapter?.transport) {
                 try {
                     adapter.transport.unsubscribeAll('ticks');
                 } catch (err) {
-                    logger.error('Error unsubscribing from adapter:', err);
+                    logger.error('Error unsubscribing this chart instance:', err);
                 }
             }
 

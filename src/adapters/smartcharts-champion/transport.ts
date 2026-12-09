@@ -137,17 +137,16 @@ export function createTransport(): TTransport {
          * Unsubscribe from all streaming data of a specific type
          * @param msgType - Message type to unsubscribe from (optional)
          */
-        unsubscribeAll(msgType?: string): void {
-            if (chart_api.api) {
-                if (msgType) {
-                    chart_api.api.forgetAll(msgType);
-                } else {
-                    // Forget all ticks by default
-                    chart_api.api.forgetAll('ticks');
+        unsubscribeAll(_msgType?: string): void {
+            // This transport belongs to one SmartChart instance. Forget only the
+            // subscriptions registered in this instance; never clear every tick
+            // subscription on the shared authenticated WebSocket.
+            subscriptions.forEach(subscription => {
+                subscription.messageSubscription?.unsubscribe();
+                if (chart_api.api && subscription.realSubscriptionId) {
+                    chart_api.api.forget(subscription.realSubscriptionId);
                 }
-            }
-
-            // Clean up local subscriptions
+            });
             subscriptions.clear();
         },
     };

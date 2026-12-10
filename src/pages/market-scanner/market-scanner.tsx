@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton';
+import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { analyzeMarketWindow, MarketSetup, MarketTick, rankMarketSetups } from '@/services/market-scanner.service';
 import './market-scanner.scss';
 
@@ -81,7 +82,7 @@ const MarketScanner = () => {
         setStatus('Loading available synthetic markets…');
 
         try {
-            const symbolsResponse = await api.send({ active_symbols: 'brief', product_type: 'basic' });
+            const symbolsResponse = await doUntilDone(() => api.send({ active_symbols: 'brief', product_type: 'basic' }), [], api_base);
             if (currentSession !== session.current) return;
             if (symbolsResponse?.error) {
                 throw new Error(symbolsResponse.error.message || 'Unable to load active markets.');
@@ -133,13 +134,13 @@ const MarketScanner = () => {
                 if (currentSession !== session.current) break;
                 const symbol = String(item.symbol);
                 try {
-                    const response = await api.send({
+                    const response = await doUntilDone(() => api.send({
                         ticks_history: symbol,
                         count: HISTORY_COUNT,
                         end: 'latest',
                         style: 'ticks',
                         subscribe: 1,
-                    });
+                    }), [], api_base);
                     if (currentSession !== session.current) {
                         const lateId = response?.subscription?.id;
                         if (lateId) void api.forget(lateId);
@@ -188,7 +189,8 @@ const MarketScanner = () => {
             if (currentSession !== session.current) return;
             running.current = false;
             setIsScanning(false);
-            setError(scanError instanceof Error ? scanError.message : 'Market scanner failed to start.');
+            const apiError = scanError as { message?: string; error?: { message?: string }; name?: string };
+            setError(apiError?.error?.message || apiError?.message || 'Market scanner failed to start. Check the Deriv connection and retry.');
             setStatus('Scanner could not start. Correct the connection issue and retry.');
             releaseScannerSubscriptions();
         } finally {

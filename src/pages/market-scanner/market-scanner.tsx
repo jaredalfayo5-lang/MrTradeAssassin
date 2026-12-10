@@ -88,6 +88,7 @@ const MarketScanner = () => {
         releaseScannerSubscriptions();
         if (recommendationTimer.current) clearInterval(recommendationTimer.current);
         recommendationTimer.current = null;
+        setRecommendations([]);
         setStatus('Scanner paused. Existing DBot and chart subscriptions are left untouched.');
     }, [releaseScannerSubscriptions]);
 
@@ -345,6 +346,10 @@ const MarketScanner = () => {
         spokenRecommendation.current = signature;
         const voices = window.speechSynthesis.getVoices();
         const femaleVoice = voices.find(voice => /female|samantha|victoria|zira|karen|moira|tessa|susan|aria|jenny/i.test(voice.name));
+        if (!femaleVoice) {
+            setVoiceStatus('No identifiable female English voice is available on this device. Voice announcement is waiting for a supported female voice.');
+            return;
+        }
         const utterance = new SpeechSynthesisUtterance(
             'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
             '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
@@ -358,7 +363,7 @@ const MarketScanner = () => {
         if (femaleVoice) utterance.voice = femaleVoice;
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(utterance);
-        setVoiceStatus(femaleVoice ? 'Female English voice active.' : 'English voice active; voice gender depends on this device.');
+        setVoiceStatus('Female English voice active.');
     }, [recommendations, voiceEnabled]);
 
     const toggleVoice = () => {
@@ -372,10 +377,7 @@ const MarketScanner = () => {
             setVoiceStatus('Voice announcements are off.');
         } else {
             setVoiceEnabled(true);
-            setVoiceStatus('Voice announcements enabled. Waiting for a qualified recommendation.');
-            const unlock = new SpeechSynthesisUtterance('MrTradeAssassin recommendations are enabled.');
-            unlock.lang = 'en-GB';
-            window.speechSynthesis.speak(unlock);
+            setVoiceStatus('Female English announcements enabled. Waiting for a qualified market and contract recommendation.');
         }
     };
 

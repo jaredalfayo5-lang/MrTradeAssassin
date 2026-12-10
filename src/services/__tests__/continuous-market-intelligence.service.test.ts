@@ -6,7 +6,7 @@ describe('continuous market intelligence', () => {
         return Array.from({ length: 900 }, (_, index) => {
             const previous = price;
             const drift = direction === 'up' ? 0.08 : -0.08;
-            price += drift + Math.sin(index / 3) * 0.2;
+            price += drift + Math.sin(index / 3) * 0.35;
             return { epoch: 1_700_000_000 + index * 60, open: previous, high: Math.max(previous, price) + 0.03, low: Math.min(previous, price) - 0.03, close: price };
         });
     };
@@ -30,11 +30,10 @@ describe('continuous market intelligence', () => {
 
     it('returns only a contract-validated directional recommendation', () => {
         const result = analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), contracts('CALL'), 1_700_000_000_000);
-        if (result) {
-            expect(result.direction).toBe('RISE');
-            expect(result.contractType).toBe('CALL');
-            expect(result.duration).toBe(5);
-            expect(result.confirmations).toContain('Deriv contract availability verified');
-        }
+        expect(result).not.toBeNull();
+        expect(result?.direction).toBe('RISE');
+        expect(result?.contractType).toBe('CALL');
+        expect(result?.duration).toBe(5);
+        expect(result?.confirmations).toContain('Deriv contract availability verified');
     });
 });

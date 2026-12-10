@@ -56,6 +56,8 @@ const MarketScanner = () => {
     const spokenRecommendation = useRef<string>('');
     const recommendationRefreshRunning = useRef(false);
     const contractAvailabilityCache = useRef<Map<string, { available: ContractAvailability[]; expiresAt: number }>>(new Map());
+    const marketCandleCache = useRef<Map<string, { minute: MarketCandle[]; fifteen: MarketCandle[]; contracts: ContractAvailability[] }>>(new Map());
+    const lastRecommendationAnalysis = useRef(0);
     const subscriptionIds = useRef<string[]>([]);
     const messageSubscription = useRef<{ unsubscribe?: () => void } | null>(null);
     const tickWindows = useRef<Map<string, MarketTick[]>>(new Map());
@@ -137,6 +139,43 @@ const MarketScanner = () => {
                 setLastUpdated(Date.now());
             };
 
+
+            const updateCachedCandlesFromTick = (symbol: string, quote: number, epoch: number) => {
+                const cached = marketCandleCache.current.get(symbol);
+                if (!cached) return;
+                const update = (candles: MarketCandle[], seconds: number, limit: number) => {
+                    const bucket = Math.floor(epoch / seconds) * seconds;
+                    const last = candles[candles.length - 1];
+                    if (last?.epoch === bucket) {
+                        last.high = Math.max(last.high, quote);
+                        last.low = Math.min(last.low, quote);
+                        last.close = quote;
+                    } else if (!last || bucket > last.epoch) {
+                        candles.push({ epoch: bucket, open: quote, high: quote, low: quote, close: quote });
+                    }
+                    if (candles.length > limit) candles.splice(0, candles.length - limit);
+                };
+                update(cached.minute, 60, 1000);
+                update(cached.fifteen, 900, 120);
+            };
+
+            const evaluateCachedRecommendations = () => {
+                const now = Date.now();
+                if (now - lastRecommendationAnalysis.current < 1000) return;
+                lastRecommendationAnalysis.current = now;
+                const current: TradeRecommendation[] = [];
+                marketCandleCache.current.forEach((cached, symbol) => {
+                    const setup = symbols.find(item => String(item.symbol) === symbol);
+                    if (!setup) return;
+                    const recommendation = analyzeTradeOpportunity(
+                        symbol, setup.display_name || symbol, cached.minute, cached.contracts, now,
+                        cached.fifteen, (tickWindows.current.get(symbol) || []).map(tick => tick.quote)
+                    );
+                    if (recommendation) current.push(recommendation);
+                });
+                setRecommendations(rankTradeOpportunities(current));
+            };
+
             const messageStream = api.onMessage?.();
             if (!messageStream?.subscribe) {
                 throw new Error('The Deriv live tick stream is unavailable. Reconnect your account and retry.');
@@ -154,7 +193,9 @@ const MarketScanner = () => {
 
                 const next = [...current, { epoch, quote }].slice(-HISTORY_COUNT);
                 tickWindows.current.set(symbol, next);
+                updateCachedCandlesFromTick(symbol, quote, epoch);
                 updateRankings();
+                evaluateCachedRecommendations();
             });
 
             setStatus(`Connecting to ${symbols.length} synthetic markets…`);
@@ -240,6 +281,11 @@ const MarketScanner = () => {
                             low: Number(candle.low), close: Number(candle.close),
                         }));
                         const available = contractData;
+                        marketCandleCache.current.set(symbol, {
+                            minute: toCandles(oneMinuteResponse?.candles),
+                            fifteen: toCandles(fifteenMinuteResponse?.candles),
+                            contracts: available,
+                        });
                         const recommendation = analyzeTradeOpportunity(
                             symbol, item.display_name || symbol, toCandles(oneMinuteResponse?.candles), available,
                             Date.now(), toCandles(fifteenMinuteResponse?.candles),
@@ -256,7 +302,7 @@ const MarketScanner = () => {
             void refreshRecommendations();
             if (currentSession !== session.current) return;
             if (recommendationTimer.current) clearInterval(recommendationTimer.current);
-            recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 30_000);
+            recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 60_000);
 
             setStatus(`Scanning ${successfulSubscriptions} of ${symbols.length} synthetic markets in read-only mode.`);
             if (setups.length === 0) {
@@ -364,7 +410,7 @@ const MarketScanner = () => {
 
             <section className='market-scanner__recommendations' aria-live='polite'>
                 <div className='market-scanner__recommendations-heading'>
-                    <div><h3>Continuous AI recommendations</h3><p>Multi-timeframe indicators and live Deriv contract availability are checked every 30 seconds.</p></div>
+                    <div><h3>Continuous AI recommendations</h3><p>Multi-timeframe indicators are recalculated from live ticks; candle history is refreshed every 60 seconds.</p></div>
                     <button type='button' className='market-scanner__voice-button' onClick={toggleVoice}>{voiceEnabled ? 'Disable voice' : 'Enable English voice'}</button>
                 </div>
                 <p className='market-scanner__voice-status'>{voiceStatus}</p>

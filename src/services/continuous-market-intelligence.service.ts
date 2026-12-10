@@ -47,6 +47,15 @@ export interface TradeRecommendation {
 }
 
 const finite = (values: number[]) => values.every(Number.isFinite);
+
+const durationInMinutes = (value: unknown): number => {
+    if (typeof value === 'number') return value;
+    const match = String(value ?? '').trim().match(/^(\\d+(?:\\.\\d+)?)([smhd])$/i);
+    if (!match) return Number.NaN;
+    const amount = Number(match[1]);
+    const unit = match[2].toLowerCase();
+    return amount * (unit === 's' ? 1 / 60 : unit === 'm' ? 1 : unit === 'h' ? 60 : 1440);
+};
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 const ema = (values: number[], period: number): number => {
@@ -206,8 +215,8 @@ export const analyzeTradeOpportunity = (
     const contractType = up ? 'CALL' : 'PUT';
     const matching = availableContracts.find(contract =>
         contract.contract_type === contractType &&
-        Number(contract.min_contract_duration ?? 1) <= 5 &&
-        Number(contract.max_contract_duration ?? 0) >= 5 &&
+        durationInMinutes(contract.min_contract_duration ?? '1m') <= 5 &&
+        durationInMinutes(contract.max_contract_duration) >= 5 &&
         (!contract.expiry_type || ['intraday', 'daily', 'tradable'].includes(String(contract.expiry_type)))
     );
     if (!matching) return null;

@@ -1,4 +1,4 @@
-import { bollingerBands, exponentialMovingAverage, macdArray, relativeStrengthIndex } from '@/external/indicators';
+import { bollingerBands, exponentialMovingAverage, relativeStrengthIndex } from '@/external/indicators';
 
 export interface MarketCandle {
     epoch: number;
@@ -118,9 +118,17 @@ const snapshot = (candles: MarketCandle[]): IndicatorSnapshot | null => {
     if (candles.length < 55) return null;
     const closes = candles.map(candle => candle.close);
     const precision = { field: 'close', pipSize: 10 };
-    const macdValues = macdArray(candles, { ...precision, fastEmaPeriod: 12, slowEmaPeriod: 26, signalEmaPeriod: 9 });
-    const latestMacd = macdValues[macdValues.length - 1];
-    const [macdHistogram, macd, macdSignal] = latestMacd || [];
+    const macdValues: number[] = [];
+    for (let index = 26; index <= candles.length; index += 1) {
+        const window = candles.slice(0, index);
+        macdValues.push(
+            exponentialMovingAverage(window, { ...precision, periods: 12 }) -
+            exponentialMovingAverage(window, { ...precision, periods: 26 })
+        );
+    }
+    const macd = macdValues[macdValues.length - 1];
+    const macdSignal = exponentialMovingAverage(macdValues, { periods: 9, pipSize: 10 });
+    const macdHistogram = macd - macdSignal;
     const [bollingerMiddle, bollingerUpper, bollingerLower] = bollingerBands(candles, {
         ...precision, periods: 20, stdDevUp: 2, stdDevDown: 2,
     });

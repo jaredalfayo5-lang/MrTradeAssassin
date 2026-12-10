@@ -420,7 +420,7 @@ const MarketScanner = () => {
                     <article className='market-scanner__recommendation' key={item.symbol}>
                         <div className='market-scanner__recommendation-main'><strong>{item.displayName}</strong><span>{item.symbol}</span></div>
                         <div className='market-scanner__recommendation-tags'><b>{item.contractType} · {item.direction}</b><b>{item.duration} min</b><b>{item.score}/100 · {item.quality}</b></div>
-                        <p>Entry reference: {item.entryPrice} · RSI {item.indicators.rsi14.toFixed(1)} · ADX {item.indicators.adx14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)}</p>
+                        <p>Entry reference: {item.entryPrice} · EMA 9/21/50: {item.indicators.ema9.toFixed(3)} / {item.indicators.ema21.toFixed(3)} / {item.indicators.ema50.toFixed(3)} · RSI {item.indicators.rsi14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)} · Bollinger middle {item.indicators.bollingerMiddle.toFixed(3)} · ATR {item.indicators.atr14.toPrecision(4)} · ADX {item.indicators.adx14.toFixed(1)} · Stochastic {item.indicators.stochasticK.toFixed(1)}</p>
                         <small>{item.confirmations.join(' · ')}</small><small>Invalidation: {item.invalidation}</small>
                     </article>
                 )) : <div className='market-scanner__recommendation-empty'>No qualified contract recommendation right now. The engine will keep checking and will not announce unconfirmed setups.</div>}

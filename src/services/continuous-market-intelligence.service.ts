@@ -1,3 +1,5 @@
+import { bollingerBands, exponentialMovingAverage, macdArray, relativeStrengthIndex, simpleMovingAverage } from '@/external/indicators';
+
 export interface MarketCandle {
     epoch: number;
     open: number;
@@ -58,34 +60,6 @@ const durationInMinutes = (value: unknown): number => {
 };
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-const ema = (values: number[], period: number): number => {
-    if (values.length < period) return Number.NaN;
-    const multiplier = 2 / (period + 1);
-    let value = mean(values.slice(0, period));
-    for (const next of values.slice(period)) value = next * multiplier + value * (1 - multiplier);
-    return value;
-};
-
-const rsi = (values: number[], period = 14): number => {
-    if (values.length <= period) return Number.NaN;
-    let gains = 0;
-    let losses = 0;
-    for (let index = 1; index <= period; index += 1) {
-        const change = values[index] - values[index - 1];
-        gains += Math.max(change, 0);
-        losses += Math.max(-change, 0);
-    }
-    let averageGain = gains / period;
-    let averageLoss = losses / period;
-    for (let index = period + 1; index < values.length; index += 1) {
-        const change = values[index] - values[index - 1];
-        averageGain = (averageGain * (period - 1) + Math.max(change, 0)) / period;
-        averageLoss = (averageLoss * (period - 1) + Math.max(-change, 0)) / period;
-    }
-    if (averageLoss === 0) return averageGain === 0 ? 50 : 100;
-    return 100 - 100 / (1 + averageGain / averageLoss);
-};
-
 const atr = (candles: MarketCandle[], period = 14): number => {
     if (candles.length <= period) return Number.NaN;
     const ranges = candles.slice(1).map((candle, index) => Math.max(
@@ -133,33 +107,28 @@ const aggregateCandles = (candles: MarketCandle[], minutes: number): MarketCandl
 const snapshot = (candles: MarketCandle[]): IndicatorSnapshot | null => {
     if (candles.length < 55) return null;
     const closes = candles.map(candle => candle.close);
-    const fast = ema(closes, 12);
-    const slow = ema(closes, 26);
-    const macdValues: number[] = [];
-    for (let index = 26; index <= closes.length; index += 1) {
-        macdValues.push(ema(closes.slice(0, index), 12) - ema(closes.slice(0, index), 26));
-    }
-    const macdSignal = ema(macdValues, 9);
-    const macd = macdValues[macdValues.length - 1];
-    const last20 = closes.slice(-20);
-    const middle = mean(last20);
-    const deviation = Math.sqrt(mean(last20.map(value => (value - middle) ** 2)));
-    const highs = candles.slice(-14).map(candle => candle.high);
-    const lows = candles.slice(-14).map(candle => candle.low);
-    const highest = Math.max(...highs);
-    const lowest = Math.min(...lows);
-    const stochasticK = highest === lowest ? 50 : ((closes[closes.length - 1] - lowest) / (highest - lowest)) * 100;
+    const precision = { field: 'close', pipSize: 10 };
+    const macdValues = macdArray(candles, { ...precision, fastEmaPeriod: 12, slowEmaPeriod: 26, signalEmaPeriod: 9 });
+    const latestMacd = macdValues[macdValues.length - 1];
+    const [macdHistogram, macd, macdSignal] = latestMacd || [];
+    const [bollingerMiddle, bollingerUpper, bollingerLower] = bollingerBands(candles, {
+        ...precision, periods: 20, stdDevUp: 2, stdDevDown: 2,
+    });
+    const highest = Math.max(...candles.slice(-14).map(candle => candle.high));
+    const lowest = Math.min(...candles.slice(-14).map(candle => candle.low));
+    const lastClose = closes[closes.length - 1];
+    const stochasticK = highest === lowest ? 50 : ((lastClose - lowest) / (highest - lowest)) * 100;
     const result = {
-        ema9: ema(closes, 9),
-        ema21: ema(closes, 21),
-        ema50: ema(closes, 50),
-        rsi14: rsi(closes),
+        ema9: exponentialMovingAverage(candles, { ...precision, periods: 9 }),
+        ema21: exponentialMovingAverage(candles, { ...precision, periods: 21 }),
+        ema50: exponentialMovingAverage(candles, { ...precision, periods: 50 }),
+        rsi14: relativeStrengthIndex(candles, { ...precision, periods: 14 }),
         macd,
         macdSignal,
-        macdHistogram: macd - macdSignal,
-        bollingerUpper: middle + deviation * 2,
-        bollingerMiddle: middle,
-        bollingerLower: middle - deviation * 2,
+        macdHistogram,
+        bollingerUpper,
+        bollingerMiddle,
+        bollingerLower,
         atr14: atr(candles),
         adx14: adx(candles),
         stochasticK,

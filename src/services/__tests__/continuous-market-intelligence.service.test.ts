@@ -9,7 +9,7 @@ describe('continuous market intelligence', () => {
             return { epoch: 1_700_000_000 + index * 60, open: price - drift, high: price + 0.025, low: price - 0.025, close: price };
         });
     };
-    const contracts = (contract_type: string) => [{ contract_type, min_contract_duration: 1, max_contract_duration: 10, expiry_type: 'intraday' }];
+    const contracts = (contract_type: string) => [{ contract_type, min_contract_duration: '1m', max_contract_duration: '10m', expiry_type: 'intraday' }];
 
     it('does not recommend when candle history is insufficient', () => {
         expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up').slice(0, 30), contracts('CALL'), 1_700_000_000_000)).toBeNull();
@@ -24,7 +24,7 @@ describe('continuous market intelligence', () => {
     });
 
     it('never recommends a contract if its duration is not available', () => {
-        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), [{ contract_type: 'CALL', min_contract_duration: 10, max_contract_duration: 20 }], 1_700_000_000_000)).toBeNull();
+        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), [{ contract_type: 'CALL', min_contract_duration: '10m', max_contract_duration: '20m' }], 1_700_000_000_000)).toBeNull();
     });
 
     it('returns only a contract-validated directional recommendation', () => {

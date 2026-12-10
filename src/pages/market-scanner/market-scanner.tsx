@@ -216,7 +216,7 @@ const MarketScanner = () => {
                 recommendationRefreshRunning.current = true;
                 const nextRecommendations: TradeRecommendation[] = [];
                 for (const item of symbols) {
-                    if (currentSession !== session.current) return;
+                    if (currentSession !== session.current) break;
                     try {
                         const symbol = String(item.symbol);
                         const responses = await Promise.all([

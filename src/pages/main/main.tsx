@@ -44,6 +44,7 @@ import RunStrategy from '../dashboard/run-strategy';
 import './main.scss';
 
 import FreeBots from '../free-bots';
+import MarketScanner from '../market-scanner';
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -79,7 +80,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -565,6 +566,17 @@ const AppWrapper = observer(() => {
                                 </section>
                             </div>
 
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='AI Market Scanner' />
+                                    </>
+                                }
+                                id='id-market-scanner'
+                            >
+                                <MarketScanner />
+                            </div>
 
                         </Tabs>
                         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}

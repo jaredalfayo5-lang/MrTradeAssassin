@@ -6,7 +6,7 @@ describe('continuous market intelligence', () => {
         return Array.from({ length: 900 }, (_, index) => {
             const previous = price;
             const drift = direction === 'up' ? 0.08 : -0.08;
-            price += drift + Math.sin(index / 3) * 0.35;
+            price += drift + Math.sin(index / 3) * 0.38;
             return { epoch: 1_700_000_000 + index * 60, open: previous, high: Math.max(previous, price) + 0.03, low: Math.min(previous, price) - 0.03, close: price };
         });
     };

@@ -71,8 +71,8 @@ const atr = (candles: MarketCandle[], period = 14): number => {
 };
 
 const adx = (candles: MarketCandle[], period = 14): number => {
-    if (candles.length <= period + 1) return Number.NaN;
-    const directional = candles.slice(1).map((candle, index) => {
+    if (candles.length < period * 2 + 1) return Number.NaN;
+    const movements = candles.slice(1).map((candle, index) => {
         const previous = candles[index];
         const up = candle.high - previous.high;
         const down = previous.low - candle.low;
@@ -81,12 +81,22 @@ const adx = (candles: MarketCandle[], period = 14): number => {
             minus: down > up && down > 0 ? down : 0,
             range: Math.max(candle.high - candle.low, Math.abs(candle.high - previous.close), Math.abs(candle.low - previous.close)),
         };
-    }).slice(-period);
-    const tr = directional.reduce((sum, item) => sum + item.range, 0);
-    if (!tr) return 0;
-    const plus = directional.reduce((sum, item) => sum + item.plus, 0) / tr * 100;
-    const minus = directional.reduce((sum, item) => sum + item.minus, 0) / tr * 100;
-    return plus + minus === 0 ? 0 : Math.abs(plus - minus) / (plus + minus) * 100;
+    });
+    let smoothRange = movements.slice(0, period).reduce((sum, item) => sum + item.range, 0);
+    let smoothPlus = movements.slice(0, period).reduce((sum, item) => sum + item.plus, 0);
+    let smoothMinus = movements.slice(0, period).reduce((sum, item) => sum + item.minus, 0);
+    const dxValues: number[] = [];
+    for (let index = period; index < movements.length; index += 1) {
+        const current = movements[index];
+        smoothRange = smoothRange - smoothRange / period + current.range;
+        smoothPlus = smoothPlus - smoothPlus / period + current.plus;
+        smoothMinus = smoothMinus - smoothMinus / period + current.minus;
+        if (smoothRange <= 0) continue;
+        const plusDi = smoothPlus / smoothRange * 100;
+        const minusDi = smoothMinus / smoothRange * 100;
+        dxValues.push(plusDi + minusDi === 0 ? 0 : Math.abs(plusDi - minusDi) / (plusDi + minusDi) * 100);
+    }
+    return dxValues.length < period ? Number.NaN : mean(dxValues.slice(-period));
 };
 
 const aggregateCandles = (candles: MarketCandle[], minutes: number): MarketCandle[] => {

@@ -1,4 +1,4 @@
-import { bollingerBands, exponentialMovingAverage, macdArray, relativeStrengthIndex, simpleMovingAverage } from '@/external/indicators';
+import { bollingerBands, exponentialMovingAverage, macdArray, relativeStrengthIndex } from '@/external/indicators';
 
 export interface MarketCandle {
     epoch: number;

@@ -1,0 +1,35 @@
+name: Market Scanner Validation
+
+on:
+  pull_request:
+    paths:
+      - 'src/pages/market-scanner/**'
+      - 'src/services/market-scanner.service.ts'
+      - 'src/services/__tests__/market-scanner.service.test.ts'
+      - 'src/pages/main/main.tsx'
+      - 'src/constants/bot-contents.ts'
+      - '.github/workflows/market-scanner-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test scanner integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build production bundle
+        run: npm run build
+      - name: Run test suite
+        run: npm test -- --ci --runInBand

@@ -20,8 +20,7 @@
         "prepare": "husky install",
         "build:analyze": "BUNDLE_ANALYZE=true rsbuild build",
         "generate:brand-css": "node scripts/generate-brand-css.js",
-        "type-check": "tsc --noEmit",
-        "prebuild": "jest --ci --runInBand"
+        "type-check": "tsc --noEmit"
     },
     "dependencies": {
         "@deriv-com/quill-ui": "1.18.1",

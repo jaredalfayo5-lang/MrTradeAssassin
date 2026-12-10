@@ -8,8 +8,8 @@ export interface MarketCandle {
 
 export interface ContractAvailability {
     contract_type?: string;
-    min_contract_duration?: number;
-    max_contract_duration?: number;
+    min_contract_duration?: number | string;
+    max_contract_duration?: number | string;
     expiry_type?: string;
     [key: string]: unknown;
 }

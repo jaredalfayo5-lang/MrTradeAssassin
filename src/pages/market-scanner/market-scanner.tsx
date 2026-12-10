@@ -55,6 +55,7 @@ const MarketScanner = () => {
     const recommendationTimer = useRef<ReturnType<typeof setInterval> | null>(null);
     const spokenRecommendation = useRef<string>('');
     const recommendationRefreshRunning = useRef(false);
+    const contractAvailabilityCache = useRef<Map<string, { available: ContractAvailability[]; expiresAt: number }>>(new Map());
     const subscriptionIds = useRef<string[]>([]);
     const messageSubscription = useRef<{ unsubscribe?: () => void } | null>(null);
     const tickWindows = useRef<Map<string, MarketTick[]>>(new Map());
@@ -219,18 +220,26 @@ const MarketScanner = () => {
                     if (currentSession !== session.current) break;
                     try {
                         const symbol = String(item.symbol);
+                        const cachedContracts = contractAvailabilityCache.current.get(symbol);
+                        const contractsPromise = cachedContracts && cachedContracts.expiresAt > Date.now()
+                            ? Promise.resolve({ contracts_for: { available: cachedContracts.available } })
+                            : doUntilDone(() => api.send({ contracts_for: symbol }), [], api_base);
                         const responses = await Promise.all([
                             doUntilDone(() => api.send({ ticks_history: symbol, count: 500, end: 'latest', style: 'candles', granularity: 60 }), [], api_base),
                             doUntilDone(() => api.send({ ticks_history: symbol, count: 120, end: 'latest', style: 'candles', granularity: 900 }), [], api_base),
-                            doUntilDone(() => api.send({ contracts_for: symbol }), [], api_base),
+                            contractsPromise,
                         ]);
                         const [oneMinuteResponse, fifteenMinuteResponse, contractsResponse] = responses;
                         if (oneMinuteResponse?.error || fifteenMinuteResponse?.error || contractsResponse?.error) continue;
+                        const contractData = (contractsResponse?.contracts_for?.available || contractsResponse?.available || []) as ContractAvailability[];
+                        if (!cachedContracts || cachedContracts.expiresAt <= Date.now()) {
+                            contractAvailabilityCache.current.set(symbol, { available: contractData, expiresAt: Date.now() + 10 * 60_000 });
+                        }
                         const toCandles = (items: any[]): MarketCandle[] => (Array.isArray(items) ? items : []).map(candle => ({
                             epoch: Number(candle.epoch), open: Number(candle.open), high: Number(candle.high),
                             low: Number(candle.low), close: Number(candle.close),
                         }));
-                        const available = (contractsResponse?.contracts_for?.available || contractsResponse?.available || []) as ContractAvailability[];
+                        const available = contractData;
                         const recommendation = analyzeTradeOpportunity(
                             symbol, item.display_name || symbol, toCandles(oneMinuteResponse?.candles), available,
                             Date.now(), toCandles(fifteenMinuteResponse?.candles),

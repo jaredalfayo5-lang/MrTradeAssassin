@@ -240,7 +240,7 @@ const MarketScanner = () => {
                 }
                 if (currentSession === session.current) setRecommendations(rankTradeOpportunities(nextRecommendations));
             };
-            await refreshRecommendations();
+            void refreshRecommendations();
             if (currentSession !== session.current) return;
             if (recommendationTimer.current) clearInterval(recommendationTimer.current);
             recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 30_000);

@@ -333,8 +333,12 @@ const MarketScanner = () => {
 
 
     useEffect(() => {
-        if (recommendations.length === 0) spokenRecommendation.current = '';
-        if (!voiceEnabled || recommendations.length === 0 || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        if (recommendations.length === 0) {
+            spokenRecommendation.current = '';
+            if (voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+            return;
+        }
+        if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
         const best = recommendations[0];
         const signature = [best.symbol, best.contractType, best.direction].join(':');
         if (spokenRecommendation.current === signature) return;

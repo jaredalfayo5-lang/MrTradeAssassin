@@ -168,3 +168,38 @@
         }
     }
 }
+
+
+// Keep the original tab controls accessible on narrow screens without
+// allowing the tab strip to widen the application viewport.
+@media (max-width: 768px) {
+    .dc-tabs {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .dc-tabs__list,
+    .dc-tabs__list--overflow-hidden,
+    .dc-tabs__list--header-fit-content {
+        display: flex;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .dc-tabs__list::-webkit-scrollbar {
+        display: none;
+    }
+
+    .dc-tabs__item {
+        flex: 0 0 auto;
+        max-width: none;
+    }
+}

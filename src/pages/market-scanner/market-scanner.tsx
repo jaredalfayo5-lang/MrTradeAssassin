@@ -24,6 +24,7 @@ const getScannerSymbols = (symbols: ActiveSymbol[]) =>
 
 const MarketScanner = () => {
     const [isScanning, setIsScanning] = useState(false);
+    const [isStarting, setIsStarting] = useState(false);
     const [setups, setSetups] = useState<MarketSetup[]>([]);
     const [status, setStatus] = useState('Ready to scan Deriv synthetic markets.');
     const [error, setError] = useState('');
@@ -34,10 +35,7 @@ const MarketScanner = () => {
     const session = useRef(0);
     const running = useRef(false);
 
-    const stopScan = useCallback(() => {
-        session.current += 1;
-        running.current = false;
-        setIsScanning(false);
+    const releaseScannerSubscriptions = useCallback(() => {
         messageSubscription.current?.unsubscribe?.();
         messageSubscription.current = null;
         const ids = [...subscriptionIds.current];
@@ -51,63 +49,91 @@ const MarketScanner = () => {
                 }
             });
         }
-        setStatus('Scanner paused. Existing DBot and chart subscriptions are left untouched.');
     }, []);
+
+    const stopScan = useCallback(() => {
+        session.current += 1;
+        running.current = false;
+        setIsStarting(false);
+        setIsScanning(false);
+        releaseScannerSubscriptions();
+        setStatus('Scanner paused. Existing DBot and chart subscriptions are left untouched.');
+    }, [releaseScannerSubscriptions]);
 
     const startScan = useCallback(async () => {
         if (running.current) return;
-        if (!api_base.api) {
-            setError('Deriv market connection is not ready. Reopen the dashboard and try again.');
+
+        const api = api_base.api;
+        if (!api) {
+            setError('The Deriv connection is not ready yet. Wait for the account connection, then tap Start scanning again.');
             setStatus('Waiting for Deriv connection.');
             return;
         }
 
         const currentSession = ++session.current;
         running.current = true;
+        setIsStarting(true);
+        setIsScanning(true);
         tickWindows.current.clear();
-        subscriptionIds.current = [];
+        releaseScannerSubscriptions();
         setSetups([]);
         setError('');
-        setIsScanning(true);
         setStatus('Loading available synthetic markets…');
 
         try {
-            const symbolsResponse = await api_base.api.send({ active_symbols: 'brief' });
+            const symbolsResponse = await api.send({ active_symbols: 'brief', product_type: 'basic' });
             if (currentSession !== session.current) return;
-            if (symbolsResponse?.error) throw new Error(symbolsResponse.error.message || 'Unable to load active markets.');
+            if (symbolsResponse?.error) {
+                throw new Error(symbolsResponse.error.message || 'Unable to load active markets.');
+            }
 
             const symbols = getScannerSymbols((symbolsResponse?.active_symbols || []) as ActiveSymbol[]);
             if (symbols.length === 0) {
-                throw new Error('No eligible synthetic markets were returned by Deriv.');
+                throw new Error('Deriv returned no eligible synthetic markets. Check the connection and try again.');
             }
 
-            messageSubscription.current = api_base.api.onMessage().subscribe(({ data }: { data: any }) => {
+            // Create each window before subscribing so the first streamed ticks are not discarded.
+            symbols.forEach(item => tickWindows.current.set(String(item.symbol), []));
+            const updateRankings = () => {
+                const currentSetups = symbols
+                    .map(item => analyzeMarketWindow(
+                        String(item.symbol),
+                        item.display_name || String(item.symbol),
+                        tickWindows.current.get(String(item.symbol)) || []
+                    ))
+                    .filter((item): item is MarketSetup => item !== null);
+                setSetups(rankMarketSetups(currentSetups));
+                setLastUpdated(Date.now());
+            };
+
+            const messageStream = api.onMessage?.();
+            if (!messageStream?.subscribe) {
+                throw new Error('The Deriv live tick stream is unavailable. Reconnect your account and retry.');
+            }
+
+            messageSubscription.current = messageStream.subscribe(({ data }: { data: any }) => {
                 if (currentSession !== session.current || data?.msg_type !== 'tick' || !data.tick?.symbol) return;
                 const symbol = String(data.tick.symbol);
                 const current = tickWindows.current.get(symbol);
                 if (!current) return;
-                const next = [...current, { epoch: Number(data.tick.epoch), quote: Number(data.tick.quote) }].slice(-HISTORY_COUNT);
+
+                const quote = Number(data.tick.quote);
+                const epoch = Number(data.tick.epoch);
+                if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
+
+                const next = [...current, { epoch, quote }].slice(-HISTORY_COUNT);
                 tickWindows.current.set(symbol, next);
-                const meta = symbols.find(item => item.symbol === symbol);
-                const nextSetup = analyzeMarketWindow(symbol, meta?.display_name || symbol, next);
-                if (nextSetup) {
-                    const currentSetups = [...tickWindows.current.entries()]
-                        .map(([key, ticks]) => {
-                            const symbolMeta = symbols.find(item => item.symbol === key);
-                            return analyzeMarketWindow(key, symbolMeta?.display_name || key, ticks);
-                        })
-                        .filter((item): item is MarketSetup => item !== null);
-                    setSetups(rankMarketSetups(currentSetups));
-                    setLastUpdated(Date.now());
-                }
+                updateRankings();
             });
 
             setStatus(`Connecting to ${symbols.length} synthetic markets…`);
+            let successfulSubscriptions = 0;
+
             for (const item of symbols) {
                 if (currentSession !== session.current) break;
                 const symbol = String(item.symbol);
                 try {
-                    const response = await api_base.api.send({
+                    const response = await api.send({
                         ticks_history: symbol,
                         count: HISTORY_COUNT,
                         end: 'latest',
@@ -116,67 +142,65 @@ const MarketScanner = () => {
                     });
                     if (currentSession !== session.current) {
                         const lateId = response?.subscription?.id;
-                        if (lateId) void api_base.api.forget(lateId);
+                        if (lateId) void api.forget(lateId);
                         break;
                     }
-                    if (response?.error) continue;
+                    if (response?.error) {
+                        console.warn(`Market scanner could not load ${symbol}:`, response.error.message);
+                        continue;
+                    }
+
                     const history = response?.history;
                     const prices = Array.isArray(history?.prices) ? history.prices : [];
                     const times = Array.isArray(history?.times) ? history.times : [];
-                    const ticks = prices.map((quote: number, index: number) => ({
+                    const historicalTicks = prices.map((quote: number, index: number) => ({
                         quote: Number(quote),
                         epoch: Number(times[index]),
                     })).filter((tick: MarketTick) => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
-                    tickWindows.current.set(symbol, ticks.slice(-HISTORY_COUNT));
+
+                    // Preserve any live ticks received while the history request was in flight.
+                    const liveTicks = tickWindows.current.get(symbol) || [];
+                    const merged = new Map<number, MarketTick>();
+                    [...historicalTicks, ...liveTicks].forEach(tick => merged.set(tick.epoch, tick));
+                    tickWindows.current.set(symbol, [...merged.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_COUNT));
+
                     const subscriptionId = response?.subscription?.id;
-                    if (subscriptionId) subscriptionIds.current.push(String(subscriptionId));
+                    if (subscriptionId) {
+                        subscriptionIds.current.push(String(subscriptionId));
+                        successfulSubscriptions += 1;
+                    }
                 } catch (marketError) {
                     console.warn(`Market scanner could not subscribe to ${symbol}:`, marketError);
                 }
             }
 
             if (currentSession !== session.current) return;
-            const initialSetups = symbols
-                .map(item => analyzeMarketWindow(String(item.symbol), item.display_name || String(item.symbol), tickWindows.current.get(String(item.symbol)) || []))
-                .filter((item): item is MarketSetup => item !== null);
-            setSetups(rankMarketSetups(initialSetups));
-            setLastUpdated(Date.now());
-            setStatus(`Scanning ${symbols.length} synthetic markets in read-only mode.`);
-            if (initialSetups.length === 0) {
-                setStatus('Connected. Waiting for enough tick samples to calculate market conditions.');
+            updateRankings();
+            if (successfulSubscriptions === 0) {
+                throw new Error('No market tick subscriptions were accepted. Check your Deriv connection and try again.');
+            }
+
+            setStatus(`Scanning ${successfulSubscriptions} of ${symbols.length} synthetic markets in read-only mode.`);
+            if (setups.length === 0) {
+                setStatus(`Connected to ${successfulSubscriptions} markets. Waiting for live ticks to calculate conditions.`);
             }
         } catch (scanError) {
             if (currentSession !== session.current) return;
             running.current = false;
             setIsScanning(false);
             setError(scanError instanceof Error ? scanError.message : 'Market scanner failed to start.');
-            setStatus('Scanner could not start.');
-            messageSubscription.current?.unsubscribe?.();
-            messageSubscription.current = null;
-            const partialIds = [...subscriptionIds.current];
-            subscriptionIds.current = [];
-            if (api_base.api) {
-                partialIds.forEach(id => {
-                    try {
-                        void api_base.api.forget(id);
-                    } catch (forgetError) {
-                        console.warn('Market scanner partial subscription cleanup failed:', forgetError);
-                    }
-                });
-            }
+            setStatus('Scanner could not start. Correct the connection issue and retry.');
+            releaseScannerSubscriptions();
+        } finally {
+            if (currentSession === session.current) setIsStarting(false);
         }
-    }, []);
+    }, [releaseScannerSubscriptions, setups.length]);
 
     useEffect(() => () => {
         session.current += 1;
         running.current = false;
-        messageSubscription.current?.unsubscribe?.();
-        const ids = [...subscriptionIds.current];
-        subscriptionIds.current = [];
-        if (api_base.api) ids.forEach(id => {
-            try { void api_base.api.forget(id); } catch { /* Best-effort cleanup for this module's own subscriptions. */ }
-        });
-    }, []);
+        releaseScannerSubscriptions();
+    }, [releaseScannerSubscriptions]);
 
     const rankedSetups = rankMarketSetups(setups);
     const updatedLabel = lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : '—';
@@ -184,16 +208,20 @@ const MarketScanner = () => {
     return (
         <section className='market-scanner'>
             <header className='market-scanner__header'>
-                <div>
+                <div className='market-scanner__intro'>
                     <p className='market-scanner__eyebrow'>TRADE ASSASSIN INTELLIGENCE</p>
                     <h2>AI Market Scanner 1.0</h2>
                     <p className='market-scanner__subtitle'>Live synthetic-market monitoring, statistical context and ranked market conditions.</p>
                 </div>
                 <div className='market-scanner__actions'>
                     {!isScanning ? (
-                        <button className='market-scanner__button market-scanner__button--primary' onClick={startScan} type='button'>Start scanning</button>
+                        <button className='market-scanner__button market-scanner__button--primary' onClick={startScan} type='button' disabled={isStarting}>
+                            {isStarting ? 'Starting scanner…' : 'Start scanning'}
+                        </button>
                     ) : (
-                        <button className='market-scanner__button market-scanner__button--stop' onClick={stopScan} type='button'>Pause scanner</button>
+                        <button className='market-scanner__button market-scanner__button--stop' onClick={stopScan} type='button'>
+                            {isStarting ? 'Cancel startup' : 'Pause scanner'}
+                        </button>
                     )}
                 </div>
             </header>
@@ -206,7 +234,7 @@ const MarketScanner = () => {
             <div className='market-scanner__metrics'>
                 <div><span>Markets monitored</span><strong>{rankedSetups.length}</strong></div>
                 <div><span>Top setup score</span><strong>{rankedSetups[0]?.score ?? '—'}{rankedSetups.length ? '/100' : ''}</strong></div>
-                <div><span>Scanner status</span><strong className={isScanning ? 'is-live' : ''}>{isScanning ? 'LIVE' : 'PAUSED'}</strong></div>
+                <div><span>Scanner status</span><strong className={isScanning ? 'is-live' : ''}>{isStarting ? 'STARTING' : isScanning ? 'LIVE' : 'PAUSED'}</strong></div>
                 <div><span>Last update</span><strong>{updatedLabel}</strong></div>
             </div>
 
@@ -239,7 +267,7 @@ const MarketScanner = () => {
                     <div className='market-scanner__empty'>
                         <div className='market-scanner__pulse' />
                         <strong>{isScanning ? 'Collecting live market samples' : 'Scanner is ready'}</strong>
-                        <p>{isScanning ? 'A market needs at least 20 valid ticks before its statistics appear.' : 'Start scanning to load available Deriv synthetic markets and calculate their live statistics.'}</p>
+                        <p>{isScanning ? 'A market needs at least 20 valid ticks before its statistics appear.' : 'Tap Start scanning to load available Deriv synthetic markets and calculate their live statistics.'}</p>
                     </div>
                 )}
                 <div className='market-scanner__status' role='status'>{status}</div>

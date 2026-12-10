@@ -3,7 +3,7 @@ import { analyzeTradeOpportunity, MarketCandle } from '../continuous-market-inte
 describe('continuous market intelligence', () => {
     const candles = (direction: 'up' | 'down'): MarketCandle[] => {
         let price = 100;
-        return Array.from({ length: 600 }, (_, index) => {
+        return Array.from({ length: 900 }, (_, index) => {
             const drift = direction === 'up' ? 0.08 : -0.08;
             price += drift + Math.sin(index / 3) * 0.012;
             return { epoch: 1_700_000_000 + index * 60, open: price - drift, high: price + 0.025, low: price - 0.025, close: price };
@@ -12,7 +12,7 @@ describe('continuous market intelligence', () => {
     const contracts = (contract_type: string) => [{ contract_type, min_contract_duration: 1, max_contract_duration: 10, expiry_type: 'intraday' }];
 
     it('does not recommend when candle history is insufficient', () => {
-        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up').slice(0, 30), contracts('CALL'))).toBeNull();
+        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up').slice(0, 30), contracts('CALL'), 1_700_000_000_000)).toBeNull();
     });
 
     it('rejects stale candles', () => {
@@ -20,15 +20,15 @@ describe('continuous market intelligence', () => {
     });
 
     it('requires an actually available matching Deriv contract', () => {
-        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), contracts('PUT'))).toBeNull();
+        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), contracts('PUT'), 1_700_000_000_000)).toBeNull();
     });
 
     it('never recommends a contract if its duration is not available', () => {
-        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), [{ contract_type: 'CALL', min_contract_duration: 10, max_contract_duration: 20 }])).toBeNull();
+        expect(analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), [{ contract_type: 'CALL', min_contract_duration: 10, max_contract_duration: 20 }], 1_700_000_000_000)).toBeNull();
     });
 
     it('returns only a contract-validated directional recommendation', () => {
-        const result = analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), contracts('CALL'));
+        const result = analyzeTradeOpportunity('R_10', 'Volatility 10', candles('up'), contracts('CALL'), 1_700_000_000_000);
         if (result) {
             expect(result.direction).toBe('RISE');
             expect(result.contractType).toBe('CALL');

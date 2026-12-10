@@ -31,5 +31,7 @@ jobs:
         run: npm ci
       - name: Build production bundle
         run: npm run build
+      - name: Type-check the application
+        run: npm run type-check
       - name: Run test suite
         run: npm test -- --ci --runInBand

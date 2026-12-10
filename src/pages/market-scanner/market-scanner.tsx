@@ -5,20 +5,38 @@ import { analyzeMarketWindow, MarketSetup, MarketTick, rankMarketSetups } from '
 import './market-scanner.scss';
 
 type ActiveSymbol = {
+    // Current public API response fields.
+    underlying_symbol?: string;
+    underlying_symbol_name?: string;
+    underlying_symbol_type?: string;
+    // Legacy fields are retained only as a compatibility fallback.
     symbol?: string;
     display_name?: string;
     market?: string;
     submarket?: string;
 };
 
+type ScannerSymbol = ActiveSymbol & { symbol: string; display_name: string };
+
 const MAX_MARKETS = 10;
 const HISTORY_COUNT = 120;
 
-const getScannerSymbols = (symbols: ActiveSymbol[]) =>
+const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
     symbols
+        .map(item => ({
+            ...item,
+            symbol: String(item.underlying_symbol || item.symbol || ''),
+            display_name: String(item.underlying_symbol_name || item.display_name || item.underlying_symbol || item.symbol || ''),
+        }))
         .filter(item => {
-            const descriptor = [item.market, item.submarket, item.symbol, item.display_name].join(' ').toLowerCase();
-            return Boolean(item.symbol) && /synthetic|derived|volatility|random_index|crash|boom|step index|jump index/.test(descriptor);
+            const descriptor = [
+                item.market,
+                item.submarket,
+                item.underlying_symbol_type,
+                item.symbol,
+                item.display_name,
+            ].join(' ').toLowerCase();
+            return Boolean(item.symbol) && /synthetic|derived|volatility|random.?index|crash|boom|step.?index|jump.?index/.test(descriptor);
         })
         .filter((item, index, all) => all.findIndex(candidate => candidate.symbol === item.symbol) === index)
         .slice(0, MAX_MARKETS);
@@ -82,7 +100,7 @@ const MarketScanner = () => {
         setStatus('Loading available synthetic markets…');
 
         try {
-            const symbolsResponse = await doUntilDone(() => api.send({ active_symbols: 'brief', product_type: 'basic' }), [], api_base);
+            const symbolsResponse = await doUntilDone(() => api.send({ active_symbols: 'brief' }), [], api_base);
             if (currentSession !== session.current) return;
             if (symbolsResponse?.error) {
                 throw new Error(symbolsResponse.error.message || 'Unable to load active markets.');

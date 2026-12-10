@@ -233,7 +233,8 @@ const MarketScanner = () => {
                         const available = (contractsResponse?.contracts_for?.available || contractsResponse?.available || []) as ContractAvailability[];
                         const recommendation = analyzeTradeOpportunity(
                             symbol, item.display_name || symbol, toCandles(oneMinuteResponse?.candles), available,
-                            Date.now(), toCandles(fifteenMinuteResponse?.candles)
+                            Date.now(), toCandles(fifteenMinuteResponse?.candles),
+                            (tickWindows.current.get(symbol) || []).map(tick => tick.quote)
                         );
                         if (recommendation) nextRecommendations.push(recommendation);
                     } catch (analysisError) {

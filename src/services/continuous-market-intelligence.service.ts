@@ -147,7 +147,8 @@ export const analyzeTradeOpportunity = (
     rawCandles: MarketCandle[],
     availableContracts: ContractAvailability[],
     now = Date.now(),
-    fifteenMinuteCandles?: MarketCandle[]
+    fifteenMinuteCandles?: MarketCandle[],
+    liveTickPrices?: number[]
 ): TradeRecommendation | null => {
     const candles = rawCandles
         .filter(candle => finite([candle.epoch, candle.open, candle.high, candle.low, candle.close]) &&
@@ -179,6 +180,16 @@ export const analyzeTradeOpportunity = (
         one.adx14 >= 18 && last.close < one.bollingerMiddle &&
         one.stochasticK <= 50 && one.stochasticK >= 15;
     if (!up && !down) return null;
+
+    if (liveTickPrices) {
+        const recentTicks = liveTickPrices.filter(value => Number.isFinite(value) && value > 0).slice(-40);
+        if (recentTicks.length < 20) return null;
+        const tickChange = recentTicks[recentTicks.length - 1] - recentTicks[0];
+        const alignedMoves = recentTicks.slice(1).filter((value, index) =>
+            up ? value >= recentTicks[index] : value <= recentTicks[index]
+        ).length;
+        if ((up && tickChange <= 0) || (down && tickChange >= 0) || alignedMoves / (recentTicks.length - 1) < 0.52) return null;
+    }
 
     const direction = up ? 'RISE' : 'FALL';
     const contractType = up ? 'CALL' : 'PUT';

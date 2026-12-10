@@ -106,6 +106,8 @@ const MarketScanner = () => {
         setIsStarting(true);
         setIsScanning(true);
         tickWindows.current.clear();
+        marketCandleCache.current.clear();
+        lastRecommendationAnalysis.current = 0;
         releaseScannerSubscriptions();
         setSetups([]);
         setRecommendations([]);

@@ -343,8 +343,10 @@ const MarketScanner = () => {
         const femaleVoice = voices.find(voice => /female|samantha|victoria|zira|karen|moira|tessa|susan|aria|jenny/i.test(voice.name));
         const utterance = new SpeechSynthesisUtterance(
             'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
-            '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Analysis score ' +
-            best.score + ' out of 100. This is a market signal, not a guarantee. Review entry conditions and risk before trading.'
+            '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
+            '. RSI ' + best.indicators.rsi14.toFixed(1) + '. ADX ' + best.indicators.adx14.toFixed(1) +
+            '. MACD momentum ' + best.indicators.macdHistogram.toPrecision(4) + '. ' + best.invalidation +
+            ' Analysis score ' + best.score + ' out of 100. This is not a guarantee. Review risk before trading.'
         );
         utterance.lang = 'en-GB';
         utterance.rate = 0.94;

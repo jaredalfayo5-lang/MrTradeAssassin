@@ -50,7 +50,7 @@ const finite = (values: number[]) => values.every(Number.isFinite);
 
 const durationInMinutes = (value: unknown): number => {
     if (typeof value === 'number') return value;
-    const match = String(value ?? '').trim().match(/^(\\d+(?:\\.\\d+)?)([smhd])$/i);
+    const match = String(value ?? '').trim().match(/^(\d+(?:\.\d+)?)([smhd])$/i);
     if (!match) return Number.NaN;
     const amount = Number(match[1]);
     const unit = match[2].toLowerCase();

@@ -54,6 +54,7 @@ const MarketScanner = () => {
     const [voiceStatus, setVoiceStatus] = useState('Voice announcements are off.');
     const recommendationTimer = useRef<ReturnType<typeof setInterval> | null>(null);
     const spokenRecommendation = useRef<string>('');
+    const recommendationRefreshRunning = useRef(false);
     const subscriptionIds = useRef<string[]>([]);
     const messageSubscription = useRef<{ unsubscribe?: () => void } | null>(null);
     const tickWindows = useRef<Map<string, MarketTick[]>>(new Map());
@@ -211,7 +212,8 @@ const MarketScanner = () => {
 
 
             const refreshRecommendations = async () => {
-                if (currentSession !== session.current) return;
+                if (currentSession !== session.current || recommendationRefreshRunning.current) return;
+                recommendationRefreshRunning.current = true;
                 const nextRecommendations: TradeRecommendation[] = [];
                 for (const item of symbols) {
                     if (currentSession !== session.current) return;
@@ -239,6 +241,7 @@ const MarketScanner = () => {
                     }
                 }
                 if (currentSession === session.current) setRecommendations(rankTradeOpportunities(nextRecommendations));
+                recommendationRefreshRunning.current = false;
             };
             void refreshRecommendations();
             if (currentSession !== session.current) return;

@@ -174,7 +174,7 @@ export const analyzeTradeOpportunity = (
             candle.high >= Math.max(candle.open, candle.close) && candle.low <= Math.min(candle.open, candle.close))
         .sort((a, b) => a.epoch - b.epoch)
         .filter((candle, index, all) => index === 0 || candle.epoch > all[index - 1].epoch)
-        .slice(-600);
+        .slice(-1000);
 
     if (candles.length < 60) return null;
     const last = candles[candles.length - 1];

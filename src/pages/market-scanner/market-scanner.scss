@@ -71,6 +71,22 @@
     &__metrics strong { overflow-wrap: anywhere; font-size: 1.8rem; }
     &__metrics .is-live { color: var(--status-success); }
 
+
+    &__recommendations { margin: 0 0 1.4rem; padding: 1.4rem; border: 1px solid var(--border-normal); border-radius: 0.8rem; background: var(--general-section-1); min-width: 0; }
+    &__recommendations-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    &__recommendations-heading h3 { margin: 0 0 0.4rem; font-size: 1.7rem; }
+    &__recommendations-heading p, &__voice-status { margin: 0; color: var(--text-less-prominent); font-size: 1.2rem; line-height: 1.5; }
+    &__voice-button { min-height: 4.2rem; padding: 0.8rem 1.3rem; border: 1px solid var(--border-normal); border-radius: 0.6rem; color: var(--text-prominent); background: var(--general-main-1); font-weight: 700; cursor: pointer; }
+    &__voice-status { padding: 0.8rem 0; }
+    &__recommendation { display: grid; gap: 0.65rem; padding: 1.1rem 0; border-top: 1px solid var(--border-normal); overflow-wrap: anywhere; }
+    &__recommendation-main { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: baseline; }
+    &__recommendation-main strong { font-size: 1.5rem; }
+    &__recommendation-main span, &__recommendation small { color: var(--text-less-prominent); font-size: 1.1rem; }
+    &__recommendation-tags { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+    &__recommendation-tags b { padding: 0.45rem 0.7rem; border-radius: 0.5rem; background: var(--general-hover); font-size: 1.1rem; }
+    &__recommendation p { margin: 0; font-size: 1.2rem; line-height: 1.5; overflow-wrap: anywhere; }
+    &__recommendation-empty { padding: 1.5rem 0; color: var(--text-less-prominent); font-size: 1.2rem; line-height: 1.5; }
+
     &__panel { min-width: 0; overflow: hidden; border: 1px solid var(--border-normal); border-radius: 0.8rem; background: var(--general-section-1); }
     &__panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.5rem; border-bottom: 1px solid var(--border-normal); }
     &__panel-heading h3 { margin: 0 0 0.4rem; font-size: 1.6rem; }

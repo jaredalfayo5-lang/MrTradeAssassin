@@ -4,9 +4,10 @@ describe('continuous market intelligence', () => {
     const candles = (direction: 'up' | 'down'): MarketCandle[] => {
         let price = 100;
         return Array.from({ length: 900 }, (_, index) => {
+            const previous = price;
             const drift = direction === 'up' ? 0.08 : -0.08;
-            price += drift + Math.sin(index / 3) * 0.012;
-            return { epoch: 1_700_000_000 + index * 60, open: price - drift, high: price + 0.025, low: price - 0.025, close: price };
+            price += drift + Math.sin(index / 3) * 0.2;
+            return { epoch: 1_700_000_000 + index * 60, open: previous, high: Math.max(previous, price) + 0.03, low: Math.min(previous, price) - 0.03, close: price };
         });
     };
     const contracts = (contract_type: string) => [{ contract_type, min_contract_duration: '1m', max_contract_duration: '10m', expiry_type: 'intraday' }];

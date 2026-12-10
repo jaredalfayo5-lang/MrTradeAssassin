@@ -168,7 +168,8 @@ export const analyzeTradeOpportunity = (
     displayName: string,
     rawCandles: MarketCandle[],
     availableContracts: ContractAvailability[],
-    now = Date.now()
+    now = Date.now(),
+    fifteenMinuteCandles?: MarketCandle[]
 ): TradeRecommendation | null => {
     const candles = rawCandles
         .filter(candle => finite([candle.epoch, candle.open, candle.high, candle.low, candle.close]) &&
@@ -184,7 +185,7 @@ export const analyzeTradeOpportunity = (
 
     const one = snapshot(candles);
     const five = snapshot(aggregateCandles(candles, 5));
-    const fifteen = snapshot(aggregateCandles(candles, 15));
+    const fifteen = snapshot(fifteenMinuteCandles?.length ? fifteenMinuteCandles : aggregateCandles(candles, 15));
     if (!one || !five || !fifteen) return null;
 
     const up = one.ema9 > one.ema21 && one.ema21 > one.ema50 &&

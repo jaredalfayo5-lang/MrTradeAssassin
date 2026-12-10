@@ -153,6 +153,17 @@ const MarketScanner = () => {
             setStatus('Scanner could not start.');
             messageSubscription.current?.unsubscribe?.();
             messageSubscription.current = null;
+            const partialIds = [...subscriptionIds.current];
+            subscriptionIds.current = [];
+            if (api_base.api) {
+                partialIds.forEach(id => {
+                    try {
+                        void api_base.api.forget(id);
+                    } catch (forgetError) {
+                        console.warn('Market scanner partial subscription cleanup failed:', forgetError);
+                    }
+                });
+            }
         }
     }, []);
 

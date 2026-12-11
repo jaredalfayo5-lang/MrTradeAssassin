@@ -10,6 +10,7 @@ type ActiveSymbol = {
     underlying_symbol?: string;
     underlying_symbol_name?: string;
     underlying_symbol_type?: string;
+    symbol_type?: string;
     // Legacy fields are retained only as a compatibility fallback.
     symbol?: string;
     display_name?: string;
@@ -18,8 +19,18 @@ type ActiveSymbol = {
 };
 
 type ScannerSymbol = ActiveSymbol & { symbol: string; display_name: string };
+type ScanDiagnostics = {
+    discoveredMarkets: number; subscribedMarkets: number; liveTicks: number;
+    candleHistories: number; contractsChecked: number; qualifiedSetups: number;
+    lastAnalysisAt: number | null; blocker: string;
+};
+const EMPTY_DIAGNOSTICS: ScanDiagnostics = {
+    discoveredMarkets: 0, subscribedMarkets: 0, liveTicks: 0, candleHistories: 0,
+    contractsChecked: 0, qualifiedSetups: 0, lastAnalysisAt: null,
+    blocker: 'Start scanning to inspect live Deriv markets.',
+};
 
-const MAX_MARKETS = 10;
+const MAX_MARKETS = 20;
 const HISTORY_COUNT = 120;
 
 const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
@@ -34,6 +45,7 @@ const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
                 item.market,
                 item.submarket,
                 item.underlying_symbol_type,
+                item.symbol_type,
                 item.symbol,
                 item.display_name,
             ].join(' ').toLowerCase();
@@ -50,6 +62,7 @@ const MarketScanner = () => {
     const [error, setError] = useState('');
     const [lastUpdated, setLastUpdated] = useState<number | null>(null);
     const [recommendations, setRecommendations] = useState<TradeRecommendation[]>([]);
+    const [diagnostics, setDiagnostics] = useState<ScanDiagnostics>(EMPTY_DIAGNOSTICS);
     const [voiceEnabled, setVoiceEnabled] = useState(false);
     const [voiceStatus, setVoiceStatus] = useState('Voice announcements are off.');
     const recommendationTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -63,6 +76,8 @@ const MarketScanner = () => {
     const tickWindows = useRef<Map<string, MarketTick[]>>(new Map());
     const session = useRef(0);
     const running = useRef(false);
+    const liveTickCount = useRef(0);
+    const lastLiveDiagnosticsUpdate = useRef(0);
 
     const releaseScannerSubscriptions = useCallback(() => {
         messageSubscription.current?.unsubscribe?.();
@@ -89,6 +104,7 @@ const MarketScanner = () => {
         if (recommendationTimer.current) clearInterval(recommendationTimer.current);
         recommendationTimer.current = null;
         setRecommendations([]);
+        setDiagnostics(current => ({ ...current, blocker: 'Scanner paused. Start it again to resume live analysis.' }));
         setStatus('Scanner paused. Existing DBot and chart subscriptions are left untouched.');
     }, [releaseScannerSubscriptions]);
 
@@ -112,6 +128,9 @@ const MarketScanner = () => {
         releaseScannerSubscriptions();
         setSetups([]);
         setRecommendations([]);
+        setDiagnostics({ ...EMPTY_DIAGNOSTICS, blocker: 'Loading available Deriv synthetic markets…' });
+        liveTickCount.current = 0;
+        lastLiveDiagnosticsUpdate.current = 0;
         spokenRecommendation.current = '';
         setError('');
         setStatus('Loading available synthetic markets…');
@@ -124,6 +143,7 @@ const MarketScanner = () => {
             }
 
             const symbols = getScannerSymbols((symbolsResponse?.active_symbols || []) as ActiveSymbol[]);
+            setDiagnostics(current => ({ ...current, discoveredMarkets: symbols.length, blocker: `Found ${symbols.length} eligible markets. Opening live tick streams…` }));
             if (symbols.length === 0) {
                 throw new Error('Deriv returned no eligible synthetic markets. Check the connection and try again.');
             }
@@ -196,6 +216,12 @@ const MarketScanner = () => {
 
                 const next = [...current, { epoch, quote }].slice(-HISTORY_COUNT);
                 tickWindows.current.set(symbol, next);
+                liveTickCount.current += 1;
+                const diagnosticsNow = Date.now();
+                if (diagnosticsNow - lastLiveDiagnosticsUpdate.current >= 1000) {
+                    lastLiveDiagnosticsUpdate.current = diagnosticsNow;
+                    setDiagnostics(current => ({ ...current, liveTicks: liveTickCount.current }));
+                }
                 updateCachedCandlesFromTick(symbol, quote, epoch);
                 updateRankings();
                 evaluateCachedRecommendations();
@@ -243,6 +269,7 @@ const MarketScanner = () => {
                     if (subscriptionId) {
                         subscriptionIds.current.push(String(subscriptionId));
                         successfulSubscriptions += 1;
+                        setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions, blocker: `Live stream active on ${successfulSubscriptions} markets. Loading indicator history and checking contracts…` }));
                     }
                 } catch (marketError) {
                     console.warn(`Market scanner could not subscribe to ${symbol}:`, marketError);
@@ -284,11 +311,14 @@ const MarketScanner = () => {
                             low: Number(candle.low), close: Number(candle.close),
                         }));
                         const available = contractData;
-                        marketCandleCache.current.set(symbol, {
-                            minute: toCandles(oneMinuteResponse?.candles),
-                            fifteen: toCandles(fifteenMinuteResponse?.candles),
-                            contracts: available,
-                        });
+                        const minuteCandles = toCandles(oneMinuteResponse?.candles);
+                        const fifteenCandles = toCandles(fifteenMinuteResponse?.candles);
+                        marketCandleCache.current.set(symbol, { minute: minuteCandles, fifteen: fifteenCandles, contracts: available });
+                        setDiagnostics(current => ({ ...current,
+                            candleHistories: current.candleHistories + (minuteCandles.length >= 60 && fifteenCandles.length >= 55 ? 1 : 0),
+                            contractsChecked: current.contractsChecked + 1,
+                            blocker: 'Comparing 1-minute, 5-minute and 15-minute evidence with available Deriv contracts…',
+                        }));
                         const recommendation = analyzeTradeOpportunity(
                             symbol, item.display_name || symbol, toCandles(oneMinuteResponse?.candles), available,
                             Date.now(), toCandles(fifteenMinuteResponse?.candles),
@@ -299,7 +329,24 @@ const MarketScanner = () => {
                         console.warn('AI market analysis unavailable for ' + item.symbol + ':', analysisError);
                     }
                 }
-                if (currentSession === session.current) setRecommendations(rankTradeOpportunities(nextRecommendations));
+                if (currentSession === session.current) {
+                    const ranked = rankTradeOpportunities(nextRecommendations);
+                    const historyReady = [...marketCandleCache.current.values()].filter(cache => cache.minute.length >= 60 && cache.fifteen.length >= 55).length;
+                    const contractsReady = [...marketCandleCache.current.values()].filter(cache => cache.contracts.some(contract => ['CALL', 'PUT'].includes(String(contract.contract_type)))).length;
+                    const liveReady = [...tickWindows.current.values()].filter(ticks => ticks.length >= 20).length;
+                    const blocker = ranked.length
+                        ? `${ranked.length} qualified recommendation(s) found. Live ticks will continue to confirm or invalidate them.`
+                        : historyReady < symbols.length
+                            ? `Waiting for complete candle history: ${historyReady}/${symbols.length} markets have enough 1m and 15m candles.`
+                            : contractsReady === 0
+                                ? 'Deriv has not confirmed a matching CALL/PUT contract for the monitored markets.'
+                                : liveReady < symbols.length
+                                    ? `Collecting live confirmation: ${liveReady}/${symbols.length} markets have at least 20 recent ticks.`
+                                    : 'No setup currently passes the combined trend, momentum, strength and contract checks. Monitoring continues.';
+                    setRecommendations(ranked);
+                    setDiagnostics(current => ({ ...current, liveTicks: liveTickCount.current, candleHistories: historyReady,
+                        qualifiedSetups: ranked.length, lastAnalysisAt: Date.now(), blocker }));
+                }
                 if (recommendationRefreshRunning.current === currentSession) recommendationRefreshRunning.current = null;
             };
             void refreshRecommendations();
@@ -307,10 +354,7 @@ const MarketScanner = () => {
             if (recommendationTimer.current) clearInterval(recommendationTimer.current);
             recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 60_000);
 
-            setStatus(`Scanning ${successfulSubscriptions} of ${symbols.length} synthetic markets in read-only mode.`);
-            if (setups.length === 0) {
-                setStatus(`Connected to ${successfulSubscriptions} markets. Waiting for live ticks to calculate conditions.`);
-            }
+            setStatus(`Live analysis active across ${successfulSubscriptions} of ${symbols.length} synthetic markets. Recommendations require multi-timeframe and live-tick confirmation.`);
         } catch (scanError) {
             if (currentSession !== session.current) return;
             running.current = false;
@@ -322,7 +366,7 @@ const MarketScanner = () => {
         } finally {
             if (currentSession === session.current) setIsStarting(false);
         }
-    }, [releaseScannerSubscriptions, setups.length]);
+    }, [releaseScannerSubscriptions]);
 
     useEffect(() => () => {
         session.current += 1;
@@ -343,27 +387,41 @@ const MarketScanner = () => {
         const best = recommendations[0];
         const signature = [best.symbol, best.contractType, best.direction].join(':');
         if (spokenRecommendation.current === signature) return;
-        spokenRecommendation.current = signature;
-        const voices = window.speechSynthesis.getVoices();
-        const femaleVoice = voices.find(voice => /female|samantha|victoria|zira|karen|moira|tessa|susan|aria|jenny/i.test(voice.name));
-        if (!femaleVoice) {
-            setVoiceStatus('No identifiable female English voice is available on this device. Voice announcement is waiting for a supported female voice.');
-            return;
-        }
-        const utterance = new SpeechSynthesisUtterance(
-            'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
-            '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
-            '. RSI ' + best.indicators.rsi14.toFixed(1) + '. ADX ' + best.indicators.adx14.toFixed(1) +
-            '. MACD momentum ' + best.indicators.macdHistogram.toPrecision(4) + '. ' + best.invalidation +
-            ' Analysis score ' + best.score + ' out of 100. This is not a guarantee. Review risk before trading.'
-        );
-        utterance.lang = 'en-GB';
-        utterance.rate = 0.94;
-        utterance.pitch = 1.08;
-        if (femaleVoice) utterance.voice = femaleVoice;
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
-        setVoiceStatus('Female English voice active.');
+
+        let disposed = false;
+        const announceWhenVoiceIsReady = () => {
+            if (disposed || spokenRecommendation.current === signature) return;
+            const voices = window.speechSynthesis.getVoices();
+            const femaleVoice = voices.find(voice =>
+                /^en([_-]|$)/i.test(voice.lang) && /female|samantha|victoria|zira|karen|moira|tessa|susan|aria|jenny|ava|serena/i.test(voice.name)
+            );
+            if (!femaleVoice) {
+                setVoiceStatus('Waiting for an identifiable female English voice on this device. The recommendation remains visible; no other voice will be substituted.');
+                return;
+            }
+            const utterance = new SpeechSynthesisUtterance(
+                'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
+                '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
+                '. RSI ' + best.indicators.rsi14.toFixed(1) + '. ADX ' + best.indicators.adx14.toFixed(1) +
+                '. MACD momentum ' + best.indicators.macdHistogram.toPrecision(4) + '. ' + best.invalidation +
+                ' Analysis score ' + best.score + ' out of 100. This is not a guarantee. Review risk before trading.'
+            );
+            utterance.lang = 'en-GB';
+            utterance.rate = 0.94;
+            utterance.pitch = 1.08;
+            utterance.voice = femaleVoice;
+            spokenRecommendation.current = signature;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+            setVoiceStatus('Female English voice active.');
+        };
+
+        announceWhenVoiceIsReady();
+        window.speechSynthesis.addEventListener('voiceschanged', announceWhenVoiceIsReady);
+        return () => {
+            disposed = true;
+            window.speechSynthesis.removeEventListener('voiceschanged', announceWhenVoiceIsReady);
+        };
     }, [recommendations, voiceEnabled]);
 
     const toggleVoice = () => {
@@ -418,6 +476,14 @@ const MarketScanner = () => {
             </div>
 
 
+            <section className='market-scanner__diagnostics' aria-label='Live scanner diagnostics'>
+                <div><span>Markets found</span><strong>{diagnostics.discoveredMarkets || '—'}</strong></div>
+                <div><span>Live streams</span><strong>{diagnostics.subscribedMarkets}/{diagnostics.discoveredMarkets || 0}</strong></div>
+                <div><span>Live ticks received</span><strong>{diagnostics.liveTicks.toLocaleString()}</strong></div>
+                <div><span>History ready</span><strong>{diagnostics.candleHistories}/{diagnostics.discoveredMarkets || 0}</strong></div>
+                <div><span>Contracts checked</span><strong>{diagnostics.contractsChecked}</strong></div>
+            </section>
+
             <section className='market-scanner__recommendations' aria-live='polite'>
                 <div className='market-scanner__recommendations-heading'>
                     <div><h3>Continuous AI recommendations</h3><p>Multi-timeframe indicators are recalculated from live ticks; candle history is refreshed every 60 seconds.</p></div>
@@ -431,7 +497,7 @@ const MarketScanner = () => {
                         <p>Entry reference: {item.entryPrice} · EMA 9/21/50: {item.indicators.ema9.toFixed(3)} / {item.indicators.ema21.toFixed(3)} / {item.indicators.ema50.toFixed(3)} · RSI {item.indicators.rsi14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)} · Bollinger middle {item.indicators.bollingerMiddle.toFixed(3)} · ATR {item.indicators.atr14.toPrecision(4)} · ADX {item.indicators.adx14.toFixed(1)} · Stochastic {item.indicators.stochasticK.toFixed(1)}</p>
                         <small>{item.confirmations.join(' · ')}</small><small>Invalidation: {item.invalidation}</small>
                     </article>
-                )) : <div className='market-scanner__recommendation-empty'>No qualified contract recommendation right now. The engine will keep checking and will not announce unconfirmed setups.</div>}
+                )) : <div className='market-scanner__recommendation-empty'><strong>{isScanning ? 'Analysis is running — no unconfirmed signal will be promoted.' : 'No live analysis is running.'}</strong><p>{diagnostics.blocker}</p>{diagnostics.lastAnalysisAt && <small>Last full analysis: {new Date(diagnostics.lastAnalysisAt).toLocaleTimeString()} · {diagnostics.qualifiedSetups} qualified setups.</small>}</div>}
             </section>
 
             <div className='market-scanner__panel'>

@@ -387,27 +387,41 @@ const MarketScanner = () => {
         const best = recommendations[0];
         const signature = [best.symbol, best.contractType, best.direction].join(':');
         if (spokenRecommendation.current === signature) return;
-        spokenRecommendation.current = signature;
-        const voices = window.speechSynthesis.getVoices();
-        const femaleVoice = voices.find(voice => /female|samantha|victoria|zira|karen|moira|tessa|susan|aria|jenny/i.test(voice.name));
-        if (!femaleVoice) {
-            setVoiceStatus('No identifiable female English voice is available on this device. Voice announcement is waiting for a supported female voice.');
-            return;
-        }
-        const utterance = new SpeechSynthesisUtterance(
-            'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
-            '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
-            '. RSI ' + best.indicators.rsi14.toFixed(1) + '. ADX ' + best.indicators.adx14.toFixed(1) +
-            '. MACD momentum ' + best.indicators.macdHistogram.toPrecision(4) + '. ' + best.invalidation +
-            ' Analysis score ' + best.score + ' out of 100. This is not a guarantee. Review risk before trading.'
-        );
-        utterance.lang = 'en-GB';
-        utterance.rate = 0.94;
-        utterance.pitch = 1.08;
-        if (femaleVoice) utterance.voice = femaleVoice;
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
-        setVoiceStatus('Female English voice active.');
+
+        let disposed = false;
+        const announceWhenVoiceIsReady = () => {
+            if (disposed || spokenRecommendation.current === signature) return;
+            const voices = window.speechSynthesis.getVoices();
+            const femaleVoice = voices.find(voice =>
+                /^en([_-]|$)/i.test(voice.lang) && /female|samantha|victoria|zira|karen|moira|tessa|susan|aria|jenny|ava|serena/i.test(voice.name)
+            );
+            if (!femaleVoice) {
+                setVoiceStatus('Waiting for an identifiable female English voice on this device. The recommendation remains visible; no other voice will be substituted.');
+                return;
+            }
+            const utterance = new SpeechSynthesisUtterance(
+                'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
+                '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
+                '. RSI ' + best.indicators.rsi14.toFixed(1) + '. ADX ' + best.indicators.adx14.toFixed(1) +
+                '. MACD momentum ' + best.indicators.macdHistogram.toPrecision(4) + '. ' + best.invalidation +
+                ' Analysis score ' + best.score + ' out of 100. This is not a guarantee. Review risk before trading.'
+            );
+            utterance.lang = 'en-GB';
+            utterance.rate = 0.94;
+            utterance.pitch = 1.08;
+            utterance.voice = femaleVoice;
+            spokenRecommendation.current = signature;
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(utterance);
+            setVoiceStatus('Female English voice active.');
+        };
+
+        announceWhenVoiceIsReady();
+        window.speechSynthesis.addEventListener('voiceschanged', announceWhenVoiceIsReady);
+        return () => {
+            disposed = true;
+            window.speechSynthesis.removeEventListener('voiceschanged', announceWhenVoiceIsReady);
+        };
     }, [recommendations, voiceEnabled]);
 
     const toggleVoice = () => {

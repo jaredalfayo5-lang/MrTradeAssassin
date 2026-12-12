@@ -55,6 +55,7 @@ export interface TradeRecommendation {
 export interface DigitTick {
     quote: number;
     pipSize: number;
+    epoch?: number;
 }
 
 const lastDigit = ({ quote, pipSize }: DigitTick): number | null => {

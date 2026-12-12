@@ -575,10 +575,11 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-market-scanner'
                             >
-                                <MarketScanner />
+                                <div className='market-scanner-tab-hint'>Automatic market intelligence is already running in the floating AI assistant. Open the AI circle to view live recommendations and entry explanations.</div>
                             </div>
 
                         </Tabs>
+                        <MarketScanner isPageActive={active_tab === hash.indexOf('market_scanner')} onOpenScanner={() => handleTabChange(hash.indexOf('market_scanner'))} onCloseScanner={() => handleTabChange(0)} />
                         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}
                     </div>
                 </div>

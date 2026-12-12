@@ -1,4 +1,4 @@
-import { analyzeTradeOpportunity, MarketCandle } from '../continuous-market-intelligence.service';
+import { analyzeDigitOverOpportunity, analyzeTradeOpportunity, DigitTick, MarketCandle } from '../continuous-market-intelligence.service';
 
 describe('continuous market intelligence', () => {
     const candles = (direction: 'up' | 'down'): MarketCandle[] => {
@@ -36,4 +36,39 @@ describe('continuous market intelligence', () => {
         expect(result?.duration).toBe(5);
         expect(result?.confirmations).toContain('Deriv contract availability verified');
     });
+    describe('DIGITOVER barrier 3 recommendations', () => {
+        const contracts = [{ contract_type: 'DIGITOVER' }];
+        const highOverSample: DigitTick[] = Array.from({ length: 1000 }, (_, index) => ({
+            quote: 100 + ([4, 5, 6, 7, 8, 9][index % 6] / 100),
+            pipSize: 2,
+        }));
+
+        it('requires an available Deriv DIGITOVER contract and a live proposal', () => {
+            expect(analyzeDigitOverOpportunity('1HZ100V', 'Volatility 100 (1s)', highOverSample, [], { ask_price: 1, payout: 1.5 })).toBeNull();
+            expect(analyzeDigitOverOpportunity('1HZ100V', 'Volatility 100 (1s)', highOverSample, contracts, null)).toBeNull();
+        });
+
+        it('rejects samples that are too small', () => {
+            expect(analyzeDigitOverOpportunity('1HZ100V', 'Volatility 100 (1s)', highOverSample.slice(0, 100), contracts, { ask_price: 1, payout: 1.5 })).toBeNull();
+        });
+
+        it('recommends Over 3 only when conservative historical frequency clears proposal break-even', () => {
+            const result = analyzeDigitOverOpportunity('1HZ100V', 'Volatility 100 (1s)', highOverSample, contracts, { ask_price: 1, payout: 1.5 }, Date.now(), 3);
+            expect(result).not.toBeNull();
+            expect(result?.strategy).toBe('DIGIT_OVER');
+            expect(result?.contractType).toBe('DIGITOVER');
+            expect(result?.barrier).toBe('3');
+            expect(result?.duration).toBe(1);
+            expect(result?.durationUnit).toBe('t');
+            expect(result?.entryExplanation).toContain('95% lower confidence bound');
+        });
+
+        it('keeps a high break-even candidate visible as WATCH ONLY, not qualified', () => {
+            const result = analyzeDigitOverOpportunity('1HZ100V', 'Volatility 100 (1s)', highOverSample, contracts, { ask_price: 1, payout: 1.01 }, Date.now(), 3);
+            expect(result).not.toBeNull();
+            expect(result?.qualified).toBe(false);
+            expect(result?.entryExplanation).toContain('WATCH ONLY');
+        });
+    });
+
 });

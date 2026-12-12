@@ -35,18 +35,111 @@ export interface IndicatorSnapshot {
 export interface TradeRecommendation {
     symbol: string;
     displayName: string;
-    direction: 'RISE' | 'FALL';
+    direction: 'RISE' | 'FALL' | 'OVER';
+    strategy?: 'TREND' | 'DIGIT_OVER';
+    qualified?: boolean;
+    barrier?: string;
+    entryExplanation?: string;
+    digitStats?: { sampleSize: number; overCount: number; observedRate: number; confidenceLower: number; breakEvenRate: number };
     contractType: string;
     duration: number;
-    durationUnit: 'm';
+    durationUnit: 'm' | 't';
     score: number;
     quality: 'HIGH' | 'MODERATE';
     entryPrice: number;
     generatedAt: number;
-    indicators: IndicatorSnapshot;
+    indicators?: IndicatorSnapshot;
     confirmations: string[];
     invalidation: string;
 }
+
+export interface DigitTick {
+    quote: number;
+    pipSize: number;
+    epoch?: number;
+}
+
+const lastDigit = ({ quote, pipSize }: DigitTick): number | null => {
+    if (!Number.isFinite(quote) || quote <= 0 || !Number.isFinite(pipSize)) return null;
+    const decimals = Math.max(0, Math.min(10, Math.trunc(pipSize)));
+    const formatted = quote.toFixed(decimals);
+    const digits = formatted.replace('.', '');
+    const digit = Number(digits.slice(-1));
+    return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+};
+
+const wilsonLowerBound = (successes: number, sampleSize: number): number => {
+    if (sampleSize <= 0) return 0;
+    const z = 1.96;
+    const p = successes / sampleSize;
+    const z2 = z * z;
+    const denominator = 1 + z2 / sampleSize;
+    const centre = p + z2 / (2 * sampleSize);
+    const margin = z * Math.sqrt((p * (1 - p) / sampleSize) + z2 / (4 * sampleSize * sampleSize));
+    return (centre - margin) / denominator;
+};
+
+/**
+ * Validates a DIGITOVER barrier-3 setup against actual Deriv contract availability,
+ * the current proposal break-even rate and a 95% Wilson lower bound of recent ticks.
+ * Historical digit frequency is descriptive evidence, not a promise of future odds.
+ */
+export const analyzeDigitOverOpportunity = (
+    symbol: string,
+    displayName: string,
+    rawTicks: DigitTick[],
+    availableContracts: ContractAvailability[],
+    proposal: { ask_price?: number; payout?: number } | null,
+    now = Date.now(),
+    barrier = 3
+): TradeRecommendation | null => {
+    const contractAvailable = availableContracts.some(contract => contract.contract_type === 'DIGITOVER');
+    if (!contractAvailable || !proposal) return null;
+    const askPrice = Number(proposal.ask_price);
+    const payout = Number(proposal.payout);
+    if (!Number.isFinite(askPrice) || !Number.isFinite(payout) || askPrice <= 0 || payout <= askPrice) return null;
+
+    const digits = rawTicks.map(lastDigit).filter((digit): digit is number => digit !== null).slice(-1000);
+    if (digits.length < 800) return null;
+    const overCount = digits.filter(digit => digit > barrier).length;
+    const observedRate = overCount / digits.length;
+    const confidenceLower = wilsonLowerBound(overCount, digits.length);
+    const breakEvenRate = askPrice / payout;
+    // Only promote the candidate to a recommendation when the conservative
+    // lower bound clears the current proposal break-even by one percentage point.
+    // Otherwise retain it as a visible WATCH candidate, never as a spoken signal.
+    const qualified = confidenceLower > breakEvenRate + 0.01;
+    const score = qualified
+        ? Math.min(95, Math.max(60, Math.round(60 + (confidenceLower - breakEvenRate) * 500)))
+        : Math.min(59, Math.max(30, Math.round(45 + (confidenceLower - breakEvenRate) * 200)));
+    const observedPercent = (observedRate * 100).toFixed(1);
+    const lowerPercent = (confidenceLower * 100).toFixed(1);
+    const breakEvenPercent = (breakEvenRate * 100).toFixed(1);
+    return {
+        symbol,
+        displayName,
+        direction: 'OVER',
+        strategy: 'DIGIT_OVER',
+        qualified,
+        contractType: 'DIGITOVER',
+        barrier: String(barrier),
+        duration: 1,
+        durationUnit: 't',
+        score,
+        quality: qualified && score >= 75 ? 'HIGH' : 'MODERATE',
+        entryPrice: 0,
+        generatedAt: now,
+        confirmations: [
+            'Deriv confirms DIGITOVER is available',
+            'At least 800 recent tick digits reviewed',
+            qualified ? '95% Wilson lower bound clears current proposal break-even by the required margin' : '95% Wilson lower bound does not clear current proposal break-even by the required margin',
+            'Current proposal quote checked for a 1-tick contract',
+        ],
+        invalidation: 'Do not enter if the live proposal changes so its break-even rate reaches or exceeds the 95% lower confidence bound, or if the digit sample no longer qualifies.',
+        digitStats: { sampleSize: digits.length, overCount, observedRate, confidenceLower, breakEvenRate },
+        entryExplanation: `${qualified ? 'QUALIFIED CANDIDATE. ' : 'WATCH ONLY — the current sample does not clear the proposal break-even threshold with the required statistical margin. Do not treat this as an entry signal. ' }Manual setup: choose ${displayName} (${symbol}), select Digits → Over, set the barrier to ${barrier}, and set duration to 1 tick. In the last ${digits.length.toLocaleString()} valid ticks, ${observedPercent}% of final digits were above ${barrier}. The conservative 95% lower confidence bound is ${lowerPercent}%, compared with the current proposal break-even rate of ${breakEvenPercent}%. This is historical evidence only, not a prediction; recheck the live quote before any manual entry.`,
+    };
+};
 
 const finite = (values: number[]) => values.every(Number.isFinite);
 
@@ -236,11 +329,14 @@ export const analyzeTradeOpportunity = (
     return {
         symbol, displayName, direction, contractType, duration: 5, durationUnit: 'm',
         score, quality: score >= 70 ? 'HIGH' : 'MODERATE',
-        entryPrice: last.close, generatedAt: now, indicators: one, confirmations,
+        entryPrice: last.close, generatedAt: now, indicators: one, confirmations, strategy: 'TREND', qualified: true,
+        entryExplanation: up
+            ? 'Consider a manual entry only after the live price holds above the 1m EMA 21 and the next tick sequence remains aligned with the 5m and 15m trend.'
+            : 'Consider a manual entry only after the live price holds below the 1m EMA 21 and the next tick sequence remains aligned with the 5m and 15m trend.',
         invalidation: up ? 'Invalidate if price closes below the 1m EMA 21 or momentum alignment breaks.' :
             'Invalidate if price closes above the 1m EMA 21 or momentum alignment breaks.',
     };
 };
 
 export const rankTradeOpportunities = (items: TradeRecommendation[]): TradeRecommendation[] =>
-    [...items].sort((a, b) => b.score - a.score || b.generatedAt - a.generatedAt);
+    [...items].sort((a, b) => Number(b.qualified !== false) - Number(a.qualified !== false) || b.score - a.score || b.generatedAt - a.generatedAt);

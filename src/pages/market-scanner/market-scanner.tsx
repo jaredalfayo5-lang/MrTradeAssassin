@@ -58,11 +58,15 @@ const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
             return Boolean(item.symbol) && /synthetic|derived|volatility|random.?index|crash|boom|step.?index|jump.?index/.test(descriptor);
         })
         .filter((item, index, all) => all.findIndex(candidate => candidate.symbol === item.symbol) === index)
+        .sort((a, b) => {
+            const priority = (item: ScannerSymbol) => item.symbol === '1HZ100V' ? 0 : item.symbol.startsWith('1HZ') ? 1 : item.symbol === 'R_100' ? 2 : 3;
+            return priority(a) - priority(b);
+        })
         .slice(0, MAX_MARKETS);
 
-type MarketScannerProps = { isPageActive?: boolean; onOpenScanner?: () => void };
+type MarketScannerProps = { isPageActive?: boolean; onOpenScanner?: () => void; onCloseScanner?: () => void };
 
-const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerProps) => {
+const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: MarketScannerProps) => {
     const { connectionStatus } = useApiBase();
     const store = useStore();
     const proposalCurrency = store.client?.currency || 'USD';
@@ -138,6 +142,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
         setIsScanning(true);
         tickWindows.current.clear();
         digitTickWindows.current.clear();
+        digitProposalCache.current.clear();
         marketCandleCache.current.clear();
         lastRecommendationAnalysis.current = 0;
         releaseScannerSubscriptions();
@@ -535,6 +540,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
                 <div className='market-scanner__actions'>
                     {isScanning ? (
                         <button className='market-scanner__button market-scanner__button--stop' onClick={stopScan} type='button'>Pause automatic scan</button>
+                    <button className='market-scanner__voice-button' onClick={onCloseScanner} type='button'>Back to dashboard</button>
                     ) : (
                         <button className='market-scanner__button market-scanner__button--primary' onClick={startScan} type='button' disabled={isStarting}>
                             {isStarting ? 'Connecting…' : 'Resume automatic scan'}
@@ -609,8 +615,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
                 ) : (
                     <div className='market-scanner__empty'>
                         <div className='market-scanner__pulse' />
-                        <strong>{isScanning ? 'Collecting live market samples' : 'Scanner is ready'}</strong>
-                        <p>{isScanning ? 'A market needs at least 20 valid ticks before its statistics appear.' : 'Tap Start scanning to load available Deriv synthetic markets and calculate their live statistics.'}</p>
+                        <strong>{isScanning ? 'Collecting live market samples' : 'Automatic scanner is waiting'}</strong>
+                        <p>{isScanning ? 'The scanner is collecting live ticks and validating the available contracts.' : 'The scanner will resume automatically when the Deriv feed reconnects.'}</p>
                     </div>
                 )}
                 <div className='market-scanner__status' role='status'>{status}</div>

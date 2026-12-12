@@ -170,7 +170,7 @@ class APIBase {
 
                 if (isRealAccount) {
                     const authInfo = OAuthTokenExchangeService.getAuthInfo();
-                    const grantedScopes = (authInfo?.scope || '').split(/\\s+/).filter(Boolean);
+                    const grantedScopes = (authInfo?.scope || '').split(/\s+/).filter(Boolean);
                     const expectedLoginId = this.account_id;
                     const accountMatches =
                         !!selectedLoginId &&

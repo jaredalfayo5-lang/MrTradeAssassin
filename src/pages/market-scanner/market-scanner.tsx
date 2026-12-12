@@ -435,8 +435,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
     useEffect(() => {
         if (connectionStatus === CONNECTION_STATUS.OPENED && api_base.api && !running.current) {
             void startScan();
+        } else if (connectionStatus !== CONNECTION_STATUS.OPENED && running.current) {
+            stopScan();
+            setStatus('Deriv feed disconnected. Automatic scanning will resume when the shared connection reopens.');
+            setDiagnostics(current => ({ ...current, blocker: 'Deriv feed disconnected. Waiting for automatic reconnection.' }));
         }
-    }, [connectionStatus, startScan]);
+    }, [connectionStatus, startScan, stopScan]);
 
     useEffect(() => () => {
         session.current += 1;

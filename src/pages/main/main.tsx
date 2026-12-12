@@ -579,7 +579,7 @@ const AppWrapper = observer(() => {
                             </div>
 
                         </Tabs>
-                        <MarketScanner isPageActive={active_tab === hash.indexOf('market_scanner')} onOpenScanner={() => handleTabChange(hash.indexOf('market_scanner'))} />
+                        <MarketScanner isPageActive={active_tab === hash.indexOf('market_scanner')} onOpenScanner={() => handleTabChange(hash.indexOf('market_scanner'))} onCloseScanner={() => handleTabChange(0)} />
                         {!isDesktop && right_tab_shadow && <span className='tabs-shadow tabs-shadow--right' />}{' '}
                     </div>
                 </div>

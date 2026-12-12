@@ -236,7 +236,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
                 const symbolInfo = symbols.find(item => String(item.symbol) === symbol);
                 const pipSize = Number(data.tick.pip_size ?? symbolInfo?.pip_size ?? 2);
                 digitTicks.push({ quote, pipSize });
-                if (digitTicks.length > HISTORY_COUNT) digitTicks.splice(0, digitTickTicks.length - HISTORY_COUNT);
+                if (digitTicks.length > HISTORY_COUNT) digitTicks.splice(0, digitTicks.length - HISTORY_COUNT);
                 digitTickWindows.current.set(symbol, digitTicks);
                 liveTickCount.current += 1;
                 const diagnosticsNow = Date.now();

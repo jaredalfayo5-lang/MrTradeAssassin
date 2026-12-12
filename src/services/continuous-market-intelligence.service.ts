@@ -35,7 +35,11 @@ export interface IndicatorSnapshot {
 export interface TradeRecommendation {
     symbol: string;
     displayName: string;
-    direction: 'RISE' | 'FALL';
+    direction: 'RISE' | 'FALL' | 'OVER';
+    strategy?: 'TREND' | 'DIGIT_OVER';
+    barrier?: string;
+    entryExplanation?: string;
+    digitStats?: { sampleSize: number; overCount: number; observedRate: number; confidenceLower: number; breakEvenRate: number };
     contractType: string;
     duration: number;
     durationUnit: 'm';
@@ -43,10 +47,94 @@ export interface TradeRecommendation {
     quality: 'HIGH' | 'MODERATE';
     entryPrice: number;
     generatedAt: number;
-    indicators: IndicatorSnapshot;
+    indicators?: IndicatorSnapshot;
     confirmations: string[];
     invalidation: string;
 }
+
+export interface DigitTick {
+    quote: number;
+    pipSize: number;
+}
+
+const lastDigit = ({ quote, pipSize }: DigitTick): number | null => {
+    if (!Number.isFinite(quote) || quote <= 0 || !Number.isFinite(pipSize)) return null;
+    const decimals = Math.max(0, Math.min(10, Math.trunc(pipSize)));
+    const formatted = quote.toFixed(decimals);
+    const digits = formatted.replace('.', '');
+    const digit = Number(digits.slice(-1));
+    return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+};
+
+const wilsonLowerBound = (successes: number, sampleSize: number): number => {
+    if (sampleSize <= 0) return 0;
+    const z = 1.96;
+    const p = successes / sampleSize;
+    const z2 = z * z;
+    const denominator = 1 + z2 / sampleSize;
+    const centre = p + z2 / (2 * sampleSize);
+    const margin = z * Math.sqrt((p * (1 - p) / sampleSize) + z2 / (4 * sampleSize * sampleSize));
+    return (centre - margin) / denominator;
+};
+
+/**
+ * Validates a DIGITOVER barrier-3 setup against actual Deriv contract availability,
+ * the current proposal break-even rate and a 95% Wilson lower bound of recent ticks.
+ * Historical digit frequency is descriptive evidence, not a promise of future odds.
+ */
+export const analyzeDigitOverOpportunity = (
+    symbol: string,
+    displayName: string,
+    rawTicks: DigitTick[],
+    availableContracts: ContractAvailability[],
+    proposal: { ask_price?: number; payout?: number } | null,
+    now = Date.now(),
+    barrier = 3
+): TradeRecommendation | null => {
+    const contractAvailable = availableContracts.some(contract => contract.contract_type === 'DIGITOVER');
+    if (!contractAvailable || !proposal) return null;
+    const askPrice = Number(proposal.ask_price);
+    const payout = Number(proposal.payout);
+    if (!Number.isFinite(askPrice) || !Number.isFinite(payout) || askPrice <= 0 || payout <= askPrice) return null;
+
+    const digits = rawTicks.map(lastDigit).filter((digit): digit is number => digit !== null).slice(-1000);
+    if (digits.length < 800) return null;
+    const overCount = digits.filter(digit => digit > barrier).length;
+    const observedRate = overCount / digits.length;
+    const confidenceLower = wilsonLowerBound(overCount, digits.length);
+    const breakEvenRate = askPrice / payout;
+    // Require the conservative 95% lower bound to clear the current quote's
+    // break-even probability by at least one percentage point.
+    if (confidenceLower <= breakEvenRate + 0.01) return null;
+
+    const score = Math.min(95, Math.max(60, Math.round(60 + (confidenceLower - breakEvenRate) * 500)));
+    const observedPercent = (observedRate * 100).toFixed(1);
+    const lowerPercent = (confidenceLower * 100).toFixed(1);
+    const breakEvenPercent = (breakEvenRate * 100).toFixed(1);
+    return {
+        symbol,
+        displayName,
+        direction: 'OVER',
+        strategy: 'DIGIT_OVER',
+        contractType: 'DIGITOVER',
+        barrier: String(barrier),
+        duration: 1,
+        durationUnit: 't',
+        score,
+        quality: score >= 75 ? 'HIGH' : 'MODERATE',
+        entryPrice: 0,
+        generatedAt: now,
+        confirmations: [
+            'Deriv confirms DIGITOVER is available',
+            '1,000-tick digit sample reviewed',
+            '95% Wilson lower bound exceeds current proposal break-even',
+            'Current proposal quote checked for a 1-tick contract',
+        ],
+        invalidation: 'Do not enter if the live proposal changes so its break-even rate reaches or exceeds the 95% lower confidence bound, or if the digit sample no longer qualifies.',
+        digitStats: { sampleSize: digits.length, overCount, observedRate, confidenceLower, breakEvenRate },
+        entryExplanation: `The last ${digits.length.toLocaleString()} valid ticks contained ${observedPercent}% digits above ${barrier}. The conservative 95% lower confidence bound is ${lowerPercent}%, compared with a current proposal break-even rate of ${breakEvenPercent}%. This is historical statistical evidence only; digit outcomes remain uncertain. Recheck the live quote before any manual entry.`,
+    };
+};
 
 const finite = (values: number[]) => values.every(Number.isFinite);
 

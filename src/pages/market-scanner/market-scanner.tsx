@@ -544,12 +544,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 <div className='market-scanner__actions'>
                     {isScanning ? (
                         <button className='market-scanner__button market-scanner__button--stop' onClick={stopScan} type='button'>Pause automatic scan</button>
-                    <button className='market-scanner__voice-button' onClick={onCloseScanner} type='button'>Back to dashboard</button>
                     ) : (
                         <button className='market-scanner__button market-scanner__button--primary' onClick={startScan} type='button' disabled={isStarting}>
                             {isStarting ? 'Connecting…' : 'Resume automatic scan'}
                         </button>
                     )}
+                    <button className='market-scanner__voice-button' onClick={onCloseScanner} type='button'>Back to dashboard</button>
                 </div>
             </header>
 

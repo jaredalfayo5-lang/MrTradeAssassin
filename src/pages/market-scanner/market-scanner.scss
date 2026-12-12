@@ -66,7 +66,7 @@
 .market-scanner__floating-actions button { min-height: 4rem; padding: 0.8rem; border: 1px solid var(--border-normal); border-radius: 0.6rem; color: var(--text-general); background: var(--general-section-1); font-weight: 700; }
 
 @media (max-width: 768px) {
-    .market-scanner__floating-root { right: 1.2rem; bottom: calc(1.4rem + env(safe-area-inset-bottom, 0px)); }
+    .market-scanner__floating-root { right: 1.2rem; bottom: calc(8rem + env(safe-area-inset-bottom, 0px)); }
     .market-scanner__floating-button { width: 5.4rem; height: 5.4rem; }
     .market-scanner__floating-panel { width: min(34rem, calc(100vw - 2.4rem)); max-height: 62vh; }
 }

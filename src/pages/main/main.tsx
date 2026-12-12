@@ -45,6 +45,7 @@ import './main.scss';
 
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
+import ManualTrader from '../manual-trader/manual-trader.tsx';
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -80,7 +81,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner', 'manual_trader'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -576,6 +577,17 @@ const AppWrapper = observer(() => {
                                 id='id-market-scanner'
                             >
                                 <div className='market-scanner-tab-hint'>Automatic market intelligence is already running in the floating AI assistant. Open the AI circle to view live recommendations and entry explanations.</div>
+                            </div>
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='Manual Trader' />
+                                    </>
+                                }
+                                id='id-manual-trader'
+                            >
+                                <ManualTrader />
                             </div>
 
                         </Tabs>

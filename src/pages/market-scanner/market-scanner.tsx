@@ -49,6 +49,7 @@ const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
             const descriptor = [
                 item.market,
                 item.submarket,
+                item.subgroup,
                 item.underlying_symbol_type,
                 item.symbol_type,
                 item.symbol,
@@ -81,6 +82,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
     const recommendationRefreshRunning = useRef<number | null>(null);
     const contractAvailabilityCache = useRef<Map<string, { available: ContractAvailability[]; expiresAt: number }>>(new Map());
     const marketCandleCache = useRef<Map<string, { minute: MarketCandle[]; fifteen: MarketCandle[]; contracts: ContractAvailability[] }>>(new Map());
+    const digitProposalCache = useRef<Map<string, { proposal: { ask_price?: number; payout?: number }; expiresAt: number }>>(new Map());
     const lastRecommendationAnalysis = useRef(0);
     const subscriptionIds = useRef<string[]>([]);
     const messageSubscription = useRef<{ unsubscribe?: () => void } | null>(null);
@@ -211,6 +213,14 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
                         cached.fifteen, (tickWindows.current.get(symbol) || []).map(tick => tick.quote)
                     );
                     if (recommendation) current.push(recommendation);
+                    const cachedProposal = digitProposalCache.current.get(symbol);
+                    if (cachedProposal && cachedProposal.expiresAt > now) {
+                        const digitRecommendation = analyzeDigitOverOpportunity(
+                            symbol, setup.display_name || symbol, digitTickWindows.current.get(symbol) || [],
+                            cached.contracts, cachedProposal.proposal, now, 3
+                        );
+                        if (digitRecommendation) current.push(digitRecommendation);
+                    }
                 });
                 setRecommendations(rankTradeOpportunities(current));
             };
@@ -358,6 +368,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
                                 underlying_symbol: symbol,
                             }), [], api_base);
                             if (!proposalResponse?.error && proposalResponse?.proposal) {
+                                digitProposalCache.current.set(symbol, { proposal: proposalResponse.proposal, expiresAt: Date.now() + 60_000 });
                                 const digitRecommendation = analyzeDigitOverOpportunity(
                                     symbol, item.display_name || symbol, digitTickWindows.current.get(symbol) || [],
                                     available, proposalResponse.proposal, Date.now(), 3
@@ -512,6 +523,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
     if (!isPageActive) return renderFloatingAssistant();
 
     return (
+        <>
+        {renderFloatingAssistant()}
         <section className='market-scanner'>
             <header className='market-scanner__header'>
                 <div className='market-scanner__intro'>
@@ -558,7 +571,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
                 </div>
                 <p className='market-scanner__voice-status'>{voiceStatus}</p>
                 {recommendations.length ? recommendations.map(item => (
-                    <article className='market-scanner__recommendation' key={item.symbol}>
+                    <article className='market-scanner__recommendation' key={item.symbol + ':' + item.contractType}>
                         <div className='market-scanner__recommendation-main'><strong>{item.displayName}</strong><span>{item.symbol}</span></div>
                         <div className='market-scanner__recommendation-tags'><b>{item.strategy === 'DIGIT_OVER' ? `DIGIT OVER ${item.barrier}` : `${item.contractType} · ${item.direction}`}</b><b>{item.duration}{item.durationUnit}</b><b>{item.score}/100 · {item.quality}</b></div>
                         {item.strategy === 'DIGIT_OVER' && item.digitStats ? <p>Observed Over {item.barrier} frequency: {(item.digitStats.observedRate * 100).toFixed(1)}% from {item.digitStats.sampleSize} ticks · 95% lower bound {(item.digitStats.confidenceLower * 100).toFixed(1)}% · current proposal break-even {(item.digitStats.breakEvenRate * 100).toFixed(1)}%.</p> : item.indicators ? <p>Entry reference: {item.entryPrice} · EMA 9/21/50: {item.indicators.ema9.toFixed(3)} / {item.indicators.ema21.toFixed(3)} / {item.indicators.ema50.toFixed(3)} · RSI {item.indicators.rsi14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)} · Bollinger middle {item.indicators.bollingerMiddle.toFixed(3)} · ATR {item.indicators.atr14.toPrecision(4)} · ADX {item.indicators.adx14.toFixed(1)} · Stochastic {item.indicators.stochasticK.toFixed(1)}</p> : null}
@@ -604,6 +617,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerPro
             </div>
             <footer className='market-scanner__footer'>Analysis window: up to {HISTORY_COUNT} ticks per market · Updated {updatedLabel} · No execution permissions required.</footer>
         </section>
+        </>
     );
 };
 

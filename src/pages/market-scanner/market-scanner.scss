@@ -80,7 +80,6 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 0 0 100vmax var(--general-main-1);
     box-sizing: border-box;
     width: 100%;
     max-width: 100%;

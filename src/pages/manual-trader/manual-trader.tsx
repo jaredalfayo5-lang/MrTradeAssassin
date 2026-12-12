@@ -49,10 +49,10 @@ const ManualTrader = () => {
             const list:Market[] = (r?.active_symbols || []).map((x:any)=>({symbol:String(x.underlying_symbol || x.symbol || ''),display_name:String(x.underlying_symbol_name || x.display_name || x.symbol || '')})).filter((x:Market)=>x.symbol);
             list.sort((a,b)=>a.symbol==='1HZ100V'?-1:b.symbol==='1HZ100V'?1:a.display_name.localeCompare(b.display_name));
             setMarkets(list);
-            if (list.length && !list.some(x=>x.symbol===symbol)) setSymbol(list[0].symbol);
+            if (list.length) setSymbol(current => list.some(x=>x.symbol===current) ? current : list[0].symbol);
             setStatus('Loaded '+list.length+' active markets.');
         } catch(e) { setError(e instanceof Error?e.message:'Unable to load markets.'); }
-    },[connected,symbol]);
+    },[connected]);
 
     const loadPositions = useCallback(async () => {
         if (!api_base.api || !connected) return;

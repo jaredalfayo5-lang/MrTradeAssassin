@@ -45,7 +45,7 @@ import './main.scss';
 
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
-import ManualTrader from '../manual-trader';
+import ManualTrader from '../manual-trader/manual-trader.tsx';
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));

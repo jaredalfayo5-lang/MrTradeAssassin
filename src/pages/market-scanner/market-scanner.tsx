@@ -250,7 +250,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 const digitTicks = digitTickWindows.current.get(symbol) || [];
                 const symbolInfo = symbols.find(item => String(item.symbol) === symbol);
                 const pipSize = Number(data.tick.pip_size ?? symbolInfo?.pip_size ?? 2);
-                digitTicks.push({ quote, pipSize });
+                digitTicks.push({ quote, pipSize, epoch });
                 if (digitTicks.length > HISTORY_COUNT) digitTicks.splice(0, digitTicks.length - HISTORY_COUNT);
                 digitTickWindows.current.set(symbol, digitTicks);
                 liveTickCount.current += 1;
@@ -297,8 +297,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     })).filter((tick: MarketTick) => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
                     const pipSize = Number(response?.pip_size ?? item.pip_size ?? 2);
                     const liveDigitTicks = digitTickWindows.current.get(symbol) || [];
-                    const historicalDigitTicks = prices.map((quote: number) => ({ quote: Number(quote), pipSize }));
-                    digitTickWindows.current.set(symbol, [...historicalDigitTicks, ...liveDigitTicks].slice(-HISTORY_COUNT));
+                    const historicalDigitTicks = prices.map((quote: number, index: number) => ({ quote: Number(quote), pipSize, epoch: Number(times[index]) }));
+                    const mergedDigitTicks = new Map<number, DigitTick>();
+                    [...historicalDigitTicks, ...liveDigitTicks].forEach(tick => {
+                        if (Number.isFinite(tick.epoch)) mergedDigitTicks.set(Number(tick.epoch), tick);
+                    });
+                    digitTickWindows.current.set([...mergedDigitTicks.values()].sort((a, b) => Number(a.epoch) - Number(b.epoch)).slice(-HISTORY_COUNT));
 
                     // Preserve any live ticks received while the history request was in flight.
                     const liveTicks = tickWindows.current.get(symbol) || [];

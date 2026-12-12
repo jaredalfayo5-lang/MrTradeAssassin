@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { useApiBase } from '@/hooks/useApiBase';
+import { useStore } from '@/hooks/useStore';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { analyzeMarketWindow, MarketSetup, MarketTick, rankMarketSetups } from '@/services/market-scanner.service';
-import { analyzeTradeOpportunity, ContractAvailability, MarketCandle, rankTradeOpportunities, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
+import { analyzeDigitOverOpportunity, analyzeTradeOpportunity, ContractAvailability, DigitTick, MarketCandle, rankTradeOpportunities, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
 import './market-scanner.scss';
 
 type ActiveSymbol = {
@@ -11,6 +14,8 @@ type ActiveSymbol = {
     underlying_symbol_name?: string;
     underlying_symbol_type?: string;
     symbol_type?: string;
+    pip_size?: number;
+    subgroup?: string;
     // Legacy fields are retained only as a compatibility fallback.
     symbol?: string;
     display_name?: string;
@@ -27,11 +32,11 @@ type ScanDiagnostics = {
 const EMPTY_DIAGNOSTICS: ScanDiagnostics = {
     discoveredMarkets: 0, subscribedMarkets: 0, liveTicks: 0, candleHistories: 0,
     contractsChecked: 0, qualifiedSetups: 0, lastAnalysisAt: null,
-    blocker: 'Start scanning to inspect live Deriv markets.',
+    blocker: 'Automatic scanner is waiting for the Deriv market feed.',
 };
 
 const MAX_MARKETS = 20;
-const HISTORY_COUNT = 120;
+const HISTORY_COUNT = 1000;
 
 const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
     symbols
@@ -54,7 +59,12 @@ const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
         .filter((item, index, all) => all.findIndex(candidate => candidate.symbol === item.symbol) === index)
         .slice(0, MAX_MARKETS);
 
-const MarketScanner = () => {
+type MarketScannerProps = { isPageActive?: boolean; onOpenScanner?: () => void };
+
+const MarketScanner = ({ isPageActive = false, onOpenScanner }: MarketScannerProps) => {
+    const { connectionStatus } = useApiBase();
+    const store = useStore();
+    const proposalCurrency = store.client?.currency || 'USD';
     const [isScanning, setIsScanning] = useState(false);
     const [isStarting, setIsStarting] = useState(false);
     const [setups, setSetups] = useState<MarketSetup[]>([]);
@@ -65,6 +75,7 @@ const MarketScanner = () => {
     const [diagnostics, setDiagnostics] = useState<ScanDiagnostics>(EMPTY_DIAGNOSTICS);
     const [voiceEnabled, setVoiceEnabled] = useState(false);
     const [voiceStatus, setVoiceStatus] = useState('Voice announcements are off.');
+    const [assistantOpen, setAssistantOpen] = useState(false);
     const recommendationTimer = useRef<ReturnType<typeof setInterval> | null>(null);
     const spokenRecommendation = useRef<string>('');
     const recommendationRefreshRunning = useRef<number | null>(null);
@@ -74,6 +85,7 @@ const MarketScanner = () => {
     const subscriptionIds = useRef<string[]>([]);
     const messageSubscription = useRef<{ unsubscribe?: () => void } | null>(null);
     const tickWindows = useRef<Map<string, MarketTick[]>>(new Map());
+    const digitTickWindows = useRef<Map<string, DigitTick[]>>(new Map());
     const session = useRef(0);
     const running = useRef(false);
     const liveTickCount = useRef(0);
@@ -123,6 +135,7 @@ const MarketScanner = () => {
         setIsStarting(true);
         setIsScanning(true);
         tickWindows.current.clear();
+        digitTickWindows.current.clear();
         marketCandleCache.current.clear();
         lastRecommendationAnalysis.current = 0;
         releaseScannerSubscriptions();
@@ -149,7 +162,10 @@ const MarketScanner = () => {
             }
 
             // Create each window before subscribing so the first streamed ticks are not discarded.
-            symbols.forEach(item => tickWindows.current.set(String(item.symbol), []));
+            symbols.forEach(item => {
+                tickWindows.current.set(String(item.symbol), []);
+                digitTickWindows.current.set(String(item.symbol), []);
+            });
             const updateRankings = () => {
                 const currentSetups = symbols
                     .map(item => analyzeMarketWindow(
@@ -216,6 +232,12 @@ const MarketScanner = () => {
 
                 const next = [...current, { epoch, quote }].slice(-HISTORY_COUNT);
                 tickWindows.current.set(symbol, next);
+                const digitTicks = digitTickWindows.current.get(symbol) || [];
+                const symbolInfo = symbols.find(item => String(item.symbol) === symbol);
+                const pipSize = Number(data.tick.pip_size ?? symbolInfo?.pip_size ?? 2);
+                digitTicks.push({ quote, pipSize });
+                if (digitTicks.length > HISTORY_COUNT) digitTicks.splice(0, digitTickTicks.length - HISTORY_COUNT);
+                digitTickWindows.current.set(symbol, digitTicks);
                 liveTickCount.current += 1;
                 const diagnosticsNow = Date.now();
                 if (diagnosticsNow - lastLiveDiagnosticsUpdate.current >= 1000) {
@@ -258,6 +280,10 @@ const MarketScanner = () => {
                         quote: Number(quote),
                         epoch: Number(times[index]),
                     })).filter((tick: MarketTick) => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
+                    const pipSize = Number(response?.pip_size ?? item.pip_size ?? 2);
+                    const liveDigitTicks = digitTickWindows.current.get(symbol) || [];
+                    const historicalDigitTicks = prices.map((quote: number) => ({ quote: Number(quote), pipSize }));
+                    digitTickWindows.current.set(symbol, [...historicalDigitTicks, ...liveDigitTicks].slice(-HISTORY_COUNT));
 
                     // Preserve any live ticks received while the history request was in flight.
                     const liveTicks = tickWindows.current.get(symbol) || [];
@@ -320,11 +346,25 @@ const MarketScanner = () => {
                             blocker: 'Comparing 1-minute, 5-minute and 15-minute evidence with available Deriv contracts…',
                         }));
                         const recommendation = analyzeTradeOpportunity(
-                            symbol, item.display_name || symbol, toCandles(oneMinuteResponse?.candles), available,
-                            Date.now(), toCandles(fifteenMinuteResponse?.candles),
+                            symbol, item.display_name || symbol, minuteCandles, available,
+                            Date.now(), fifteenCandles,
                             (tickWindows.current.get(symbol) || []).map(tick => tick.quote)
                         );
                         if (recommendation) nextRecommendations.push(recommendation);
+                        if (available.some(contract => contract.contract_type === 'DIGITOVER')) {
+                            const proposalResponse = await doUntilDone(() => api.send({
+                                proposal: 1, amount: 1, basis: 'stake', contract_type: 'DIGITOVER',
+                                currency: proposalCurrency, duration: 1, duration_unit: 't', barrier: '3',
+                                underlying_symbol: symbol,
+                            }), [], api_base);
+                            if (!proposalResponse?.error && proposalResponse?.proposal) {
+                                const digitRecommendation = analyzeDigitOverOpportunity(
+                                    symbol, item.display_name || symbol, digitTickWindows.current.get(symbol) || [],
+                                    available, proposalResponse.proposal, Date.now(), 3
+                                );
+                                if (digitRecommendation) nextRecommendations.push(digitRecommendation);
+                            }
+                        }
                     } catch (analysisError) {
                         console.warn('AI market analysis unavailable for ' + item.symbol + ':', analysisError);
                     }
@@ -332,7 +372,7 @@ const MarketScanner = () => {
                 if (currentSession === session.current) {
                     const ranked = rankTradeOpportunities(nextRecommendations);
                     const historyReady = [...marketCandleCache.current.values()].filter(cache => cache.minute.length >= 60 && cache.fifteen.length >= 55).length;
-                    const contractsReady = [...marketCandleCache.current.values()].filter(cache => cache.contracts.some(contract => ['CALL', 'PUT'].includes(String(contract.contract_type)))).length;
+                    const contractsReady = [...marketCandleCache.current.values()].filter(cache => cache.contracts.some(contract => ['CALL', 'PUT', 'DIGITOVER'].includes(String(contract.contract_type)))).length;
                     const liveReady = [...tickWindows.current.values()].filter(ticks => ticks.length >= 20).length;
                     const blocker = ranked.length
                         ? `${ranked.length} qualified recommendation(s) found. Live ticks will continue to confirm or invalidate them.`
@@ -342,7 +382,7 @@ const MarketScanner = () => {
                                 ? 'Deriv has not confirmed a matching CALL/PUT contract for the monitored markets.'
                                 : liveReady < symbols.length
                                     ? `Collecting live confirmation: ${liveReady}/${symbols.length} markets have at least 20 recent ticks.`
-                                    : 'No setup currently passes the combined trend, momentum, strength and contract checks. Monitoring continues.';
+                                    : 'No setup currently passes the combined trend, momentum, digit-frequency and live contract-price checks. Monitoring continues.';
                     setRecommendations(ranked);
                     setDiagnostics(current => ({ ...current, liveTicks: liveTickCount.current, candleHistories: historyReady,
                         qualifiedSetups: ranked.length, lastAnalysisAt: Date.now(), blocker }));
@@ -366,7 +406,13 @@ const MarketScanner = () => {
         } finally {
             if (currentSession === session.current) setIsStarting(false);
         }
-    }, [releaseScannerSubscriptions]);
+    }, [releaseScannerSubscriptions, proposalCurrency]);
+
+    useEffect(() => {
+        if (connectionStatus === CONNECTION_STATUS.OPENED && api_base.api && !running.current) {
+            void startScan();
+        }
+    }, [connectionStatus, startScan]);
 
     useEffect(() => () => {
         session.current += 1;
@@ -401,9 +447,10 @@ const MarketScanner = () => {
             }
             const utterance = new SpeechSynthesisUtterance(
                 'Qualified market recommendation. ' + best.displayName + '. Contract type ' + best.contractType +
-                '. Direction ' + best.direction + '. Duration ' + best.duration + ' minutes. Entry reference price ' + best.entryPrice +
-                '. RSI ' + best.indicators.rsi14.toFixed(1) + '. ADX ' + best.indicators.adx14.toFixed(1) +
-                '. MACD momentum ' + best.indicators.macdHistogram.toPrecision(4) + '. ' + best.invalidation +
+                '. Direction ' + best.direction + '. Contract duration ' + best.duration + (best.durationUnit === 't' ? ' tick.' : ' minutes.') +
+                (best.strategy === 'DIGIT_OVER' ? '. Barrier ' + best.barrier + '. ' + (best.entryExplanation || '') :
+                    '. RSI ' + best.indicators!.rsi14.toFixed(1) + '. ADX ' + best.indicators!.adx14.toFixed(1) +
+                    '. MACD momentum ' + best.indicators!.macdHistogram.toPrecision(4) + '. ' + (best.entryExplanation || '')) + '. ' + best.invalidation +
                 ' Analysis score ' + best.score + ' out of 100. This is not a guarantee. Review risk before trading.'
             );
             utterance.lang = 'en-GB';
@@ -441,6 +488,28 @@ const MarketScanner = () => {
 
     const rankedSetups = rankMarketSetups(setups);
     const updatedLabel = lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : '—';
+    const renderFloatingAssistant = () => (
+        <div className='market-scanner__floating-root'>
+            {assistantOpen && <aside className='market-scanner__floating-panel' aria-label='AI Market Assistant'>
+                <header><div><strong>MrTradeAssassin AI</strong><small>{isScanning ? 'Automatic market scan is live' : status}</small></div><button type='button' onClick={() => setAssistantOpen(false)} aria-label='Close assistant'>×</button></header>
+                <div className='market-scanner__floating-status'><span className={isScanning ? 'is-live' : ''}>{isStarting ? 'CONNECTING' : isScanning ? 'SCANNING' : 'WAITING'}</span><span>{diagnostics.subscribedMarkets}/{diagnostics.discoveredMarkets} markets · {diagnostics.liveTicks.toLocaleString()} ticks</span></div>
+                {recommendations.length ? recommendations.slice(0, 4).map(item => <article key={item.symbol + item.contractType}>
+                    <strong>{item.displayName}</strong><small>{item.symbol}</small>
+                    <b>{item.strategy === 'DIGIT_OVER' ? 'OVER ' + item.barrier : item.contractType + ' · ' + item.direction} · {item.duration}{item.durationUnit}</b>
+                    <p>{item.entryExplanation || item.invalidation}</p>
+                </article>) : <p className='market-scanner__floating-empty'>{diagnostics.blocker}</p>}
+                <div className='market-scanner__floating-actions'>
+                    <button type='button' onClick={toggleVoice}>{voiceEnabled ? 'Turn voice off' : 'Enable female English voice'}</button>
+                    <button type='button' onClick={() => { setAssistantOpen(false); onOpenScanner?.(); }}>Open full scanner</button>
+                </div>
+            </aside>}
+            <button type='button' className='market-scanner__floating-button' onClick={() => setAssistantOpen(open => !open)} aria-label='Open AI Market Assistant' aria-expanded={assistantOpen}>
+                <span className={isScanning ? 'market-scanner__floating-pulse is-live' : 'market-scanner__floating-pulse'} /><strong>AI</strong>
+            </button>
+        </div>
+    );
+
+    if (!isPageActive) return renderFloatingAssistant();
 
     return (
         <section className='market-scanner'>
@@ -448,16 +517,14 @@ const MarketScanner = () => {
                 <div className='market-scanner__intro'>
                     <p className='market-scanner__eyebrow'>TRADE ASSASSIN INTELLIGENCE</p>
                     <h2>AI Market Scanner 1.0</h2>
-                    <p className='market-scanner__subtitle'>Live synthetic-market monitoring, statistical context and ranked market conditions.</p>
+                    <p className='market-scanner__subtitle'>Automatic site-wide monitoring of synthetic markets, multi-timeframe trend analysis and digit-contract validation. The scanner starts when the Deriv feed connects.</p>
                 </div>
                 <div className='market-scanner__actions'>
-                    {!isScanning ? (
-                        <button className='market-scanner__button market-scanner__button--primary' onClick={startScan} type='button' disabled={isStarting}>
-                            {isStarting ? 'Starting scanner…' : 'Start scanning'}
-                        </button>
+                    {isScanning ? (
+                        <button className='market-scanner__button market-scanner__button--stop' onClick={stopScan} type='button'>Pause automatic scan</button>
                     ) : (
-                        <button className='market-scanner__button market-scanner__button--stop' onClick={stopScan} type='button'>
-                            {isStarting ? 'Cancel startup' : 'Pause scanner'}
+                        <button className='market-scanner__button market-scanner__button--primary' onClick={startScan} type='button' disabled={isStarting}>
+                            {isStarting ? 'Connecting…' : 'Resume automatic scan'}
                         </button>
                     )}
                 </div>
@@ -471,7 +538,7 @@ const MarketScanner = () => {
             <div className='market-scanner__metrics'>
                 <div><span>Markets monitored</span><strong>{rankedSetups.length}</strong></div>
                 <div><span>Top setup score</span><strong>{rankedSetups[0]?.score ?? '—'}{rankedSetups.length ? '/100' : ''}</strong></div>
-                <div><span>Scanner status</span><strong className={isScanning ? 'is-live' : ''}>{isStarting ? 'STARTING' : isScanning ? 'LIVE' : 'PAUSED'}</strong></div>
+                <div><span>Scanner status</span><strong className={isScanning ? 'is-live' : ''}>{isStarting ? 'STARTING' : isScanning ? 'AUTO LIVE' : 'PAUSED'}</strong></div>
                 <div><span>Last update</span><strong>{updatedLabel}</strong></div>
             </div>
 
@@ -493,8 +560,9 @@ const MarketScanner = () => {
                 {recommendations.length ? recommendations.map(item => (
                     <article className='market-scanner__recommendation' key={item.symbol}>
                         <div className='market-scanner__recommendation-main'><strong>{item.displayName}</strong><span>{item.symbol}</span></div>
-                        <div className='market-scanner__recommendation-tags'><b>{item.contractType} · {item.direction}</b><b>{item.duration} min</b><b>{item.score}/100 · {item.quality}</b></div>
-                        <p>Entry reference: {item.entryPrice} · EMA 9/21/50: {item.indicators.ema9.toFixed(3)} / {item.indicators.ema21.toFixed(3)} / {item.indicators.ema50.toFixed(3)} · RSI {item.indicators.rsi14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)} · Bollinger middle {item.indicators.bollingerMiddle.toFixed(3)} · ATR {item.indicators.atr14.toPrecision(4)} · ADX {item.indicators.adx14.toFixed(1)} · Stochastic {item.indicators.stochasticK.toFixed(1)}</p>
+                        <div className='market-scanner__recommendation-tags'><b>{item.strategy === 'DIGIT_OVER' ? `DIGIT OVER ${item.barrier}` : `${item.contractType} · ${item.direction}`}</b><b>{item.duration}{item.durationUnit}</b><b>{item.score}/100 · {item.quality}</b></div>
+                        {item.strategy === 'DIGIT_OVER' && item.digitStats ? <p>Observed Over {item.barrier} frequency: {(item.digitStats.observedRate * 100).toFixed(1)}% from {item.digitStats.sampleSize} ticks · 95% lower bound {(item.digitStats.confidenceLower * 100).toFixed(1)}% · current proposal break-even {(item.digitStats.breakEvenRate * 100).toFixed(1)}%.</p> : item.indicators ? <p>Entry reference: {item.entryPrice} · EMA 9/21/50: {item.indicators.ema9.toFixed(3)} / {item.indicators.ema21.toFixed(3)} / {item.indicators.ema50.toFixed(3)} · RSI {item.indicators.rsi14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)} · Bollinger middle {item.indicators.bollingerMiddle.toFixed(3)} · ATR {item.indicators.atr14.toPrecision(4)} · ADX {item.indicators.adx14.toFixed(1)} · Stochastic {item.indicators.stochasticK.toFixed(1)}</p> : null}
+                        {item.entryExplanation && <p><strong>Entry explanation:</strong> {item.entryExplanation}</p>}
                         <small>{item.confirmations.join(' · ')}</small><small>Invalidation: {item.invalidation}</small>
                     </article>
                 )) : <div className='market-scanner__recommendation-empty'><strong>{isScanning ? 'Analysis is running — no unconfirmed signal will be promoted.' : 'No live analysis is running.'}</strong><p>{diagnostics.blocker}</p>{diagnostics.lastAnalysisAt && <small>Last full analysis: {new Date(diagnostics.lastAnalysisAt).toLocaleTimeString()} · {diagnostics.qualifiedSetups} qualified setups.</small>}</div>}

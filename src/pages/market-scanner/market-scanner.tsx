@@ -403,7 +403,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         : historyReady < symbols.length
                             ? `Waiting for complete candle history: ${historyReady}/${symbols.length} markets have enough 1m and 15m candles.`
                             : contractsReady === 0
-                                ? 'Deriv has not confirmed a matching CALL/PUT contract for the monitored markets.'
+                                ? 'Deriv has not confirmed a matching CALL/PUT or DIGITOVER contract for the monitored markets.'
                                 : liveReady < symbols.length
                                     ? `Collecting live confirmation: ${liveReady}/${symbols.length} markets have at least 20 recent ticks.`
                                     : 'No setup currently passes the combined trend, momentum, digit-frequency and live contract-price checks. Monitoring continues.';
@@ -456,6 +456,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
         if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
         const best = recommendations.find(item => item.qualified !== false);
         if (!best) {
+            spokenRecommendation.current = '';
             setVoiceStatus('Watch candidates are visible, but only qualified recommendations are announced.');
             return;
         }

@@ -105,7 +105,7 @@ const ManualTrader = () => {
         setQuoteBusy(true);setQuote(null);setError('');
         try{
             const req:any={proposal:1,amount:value,basis:'stake',contract_type:contractType,currency,duration,duration_unit:durationUnit,underlying_symbol:symbol};
-            if(digitContract || ['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(contractType)){if(!barrier.trim()||!Number.isFinite(Number(barrier)))throw new Error('Enter a valid barrier.');req.barrier=barrier.trim();}
+            if(digitContract || ['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType)){if(!barrier.trim()||!Number.isFinite(Number(barrier)))throw new Error('Enter a valid barrier.');req.barrier=barrier.trim();}
             const r:any=await doUntilDone(()=>api_base.api!.send(req),[],api_base);
             if(r?.error)throw new Error(r.error.message);
             if(!r?.proposal?.id)throw new Error('No proposal returned. This contract may not be available for this market.');
@@ -162,7 +162,7 @@ const ManualTrader = () => {
                     
                     <label className='manual-trader__field'><span>Duration</span><input type='number' min='1' step='1' value={duration} onChange={e=>{setDuration(Number(e.target.value));setQuote(null);}}/></label>
                     <label className='manual-trader__field'><span>Duration unit</span><select value={durationUnit} onChange={e=>{setDurationUnit(e.target.value);setQuote(null);}}>{UNITS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-                    {(digitContract||['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(contractType))&&<label className='manual-trader__field wide'><span>{digitContract?'Predicted last digit / barrier':'Barrier'}</span><input value={barrier} onChange={e=>{setBarrier(e.target.value);setQuote(null);}} inputMode='decimal'/></label>}
+                    {(digitContract||['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType))&&<label className='manual-trader__field wide'><span>{digitContract?'Predicted last digit / barrier':'Barrier'}</span><input value={barrier} onChange={e=>{setBarrier(e.target.value);setQuote(null);}} inputMode='decimal'/></label>}
                 </div>
                 <button className='manual-trader__primary' type='button' onClick={()=>void getQuote()} disabled={!connected||quoteBusy}>{quoteBusy?'Getting quote…':'Get live contract quote'}</button>
                 {quote&&<div className='manual-trader__quote'><div><span>Purchase price</span><strong>{quote.ask_price.toFixed(2)} {currency}</strong></div><div><span>Potential payout</span><strong>{quote.payout?quote.payout.toFixed(2)+' '+currency:'—'}</strong></div>{quote.spot && quote.spot>0&&<div><span>Spot reference</span><strong>{quote.spot}</strong></div>}{quote.longcode&&<p>{quote.longcode}</p>}<button type='button' onClick={()=>void buy()} disabled={buyBusy||!connected}>{buyBusy?'Submitting…':'BUY '+contractLabel.toUpperCase()}</button></div>}

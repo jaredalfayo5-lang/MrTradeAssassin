@@ -568,7 +568,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             </div>
 
             <div className='market-scanner__metrics'>
-                <div><span>Markets monitored</span><strong>{rankedSetups.length}</strong></div>
+                <div><span>Markets monitored</span><strong>{diagnostics.subscribedMarkets}/{diagnostics.discoveredMarkets || 0}</strong></div>
                 <div><span>Top setup score</span><strong>{rankedSetups[0]?.score ?? '—'}{rankedSetups.length ? '/100' : ''}</strong></div>
                 <div><span>Scanner status</span><strong className={isScanning ? 'is-live' : ''}>{isStarting ? 'STARTING' : isScanning ? 'AUTO LIVE' : 'PAUSED'}</strong></div>
                 <div><span>Last update</span><strong>{updatedLabel}</strong></div>

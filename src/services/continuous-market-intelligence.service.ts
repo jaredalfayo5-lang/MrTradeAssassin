@@ -42,7 +42,7 @@ export interface TradeRecommendation {
     digitStats?: { sampleSize: number; overCount: number; observedRate: number; confidenceLower: number; breakEvenRate: number };
     contractType: string;
     duration: number;
-    durationUnit: 'm';
+    durationUnit: 'm' | 't';
     score: number;
     quality: 'HIGH' | 'MODERATE';
     entryPrice: number;
@@ -324,7 +324,10 @@ export const analyzeTradeOpportunity = (
     return {
         symbol, displayName, direction, contractType, duration: 5, durationUnit: 'm',
         score, quality: score >= 70 ? 'HIGH' : 'MODERATE',
-        entryPrice: last.close, generatedAt: now, indicators: one, confirmations,
+        entryPrice: last.close, generatedAt: now, indicators: one, confirmations, strategy: 'TREND',
+        entryExplanation: up
+            ? 'Consider a manual entry only after the live price holds above the 1m EMA 21 and the next tick sequence remains aligned with the 5m and 15m trend.'
+            : 'Consider a manual entry only after the live price holds below the 1m EMA 21 and the next tick sequence remains aligned with the 5m and 15m trend.',
         invalidation: up ? 'Invalidate if price closes below the 1m EMA 21 or momentum alignment breaks.' :
             'Invalidate if price closes above the 1m EMA 21 or momentum alignment breaks.',
     };

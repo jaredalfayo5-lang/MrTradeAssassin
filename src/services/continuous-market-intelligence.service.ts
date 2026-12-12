@@ -133,7 +133,7 @@ export const analyzeDigitOverOpportunity = (
         ],
         invalidation: 'Do not enter if the live proposal changes so its break-even rate reaches or exceeds the 95% lower confidence bound, or if the digit sample no longer qualifies.',
         digitStats: { sampleSize: digits.length, overCount, observedRate, confidenceLower, breakEvenRate },
-        entryExplanation: `The last ${digits.length.toLocaleString()} valid ticks contained ${observedPercent}% digits above ${barrier}. The conservative 95% lower confidence bound is ${lowerPercent}%, compared with a current proposal break-even rate of ${breakEvenPercent}%. This is historical statistical evidence only; digit outcomes remain uncertain. Recheck the live quote before any manual entry.`,
+        entryExplanation: `Manual setup: choose ${displayName} (${symbol}), select Digits → Over, set the barrier to ${barrier}, and set duration to 1 tick. In the last ${digits.length.toLocaleString()} valid ticks, ${observedPercent}% of final digits were above ${barrier}. The conservative 95% lower confidence bound is ${lowerPercent}%, compared with the current proposal break-even rate of ${breakEvenPercent}%. This is historical evidence only, not a prediction; recheck the live quote before any manual entry.`,
     };
 };
 

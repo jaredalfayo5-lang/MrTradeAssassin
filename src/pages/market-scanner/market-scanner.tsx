@@ -586,7 +586,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             <section className='market-scanner__recommendations' aria-live='polite'>
                 <div className='market-scanner__recommendations-heading'>
                     <div><h3>Continuous AI recommendations</h3><p>Multi-timeframe indicators are recalculated from live ticks; candle history is refreshed every 60 seconds.</p></div>
-                    <button type='button' className='market-scanner__voice-button' onClick={toggleVoice}>{voiceEnabled ? 'Disable voice' : 'Enable English voice'}</button>
+                    <button type='button' className='market-scanner__voice-button' onClick={toggleVoice}>{voiceEnabled ? 'Disable voice' : 'Enable female English voice'}</button>
                 </div>
                 <p className='market-scanner__voice-status'>{voiceStatus}</p>
                 {recommendations.length ? recommendations.map(item => (

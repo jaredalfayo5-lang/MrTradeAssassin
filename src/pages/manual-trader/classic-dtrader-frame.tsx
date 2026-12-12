@@ -15,7 +15,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isValidDerivSocketUrl = (value: string): boolean => {
     try {
         const url = new URL(value);
-        return url.protocol === 'wss:' && /(^|\\.)derivws\\.com$/.test(url.hostname);
+        return url.protocol === 'wss:' && /(^|\.)derivws\.com$/.test(url.hostname);
     } catch {
         return false;
     }

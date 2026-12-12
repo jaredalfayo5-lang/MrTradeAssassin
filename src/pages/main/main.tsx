@@ -45,7 +45,7 @@ import './main.scss';
 
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
-import ManualTrader from '../manual-trader/manual-trader.tsx';
+import ClassicDTraderFrame from '../manual-trader/classic-dtrader-frame';
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -587,7 +587,7 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-manual-trader'
                             >
-                                <ManualTrader />
+                                <ClassicDTraderFrame />
                             </div>
 
                         </Tabs>

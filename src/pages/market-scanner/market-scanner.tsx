@@ -394,8 +394,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     const historyReady = [...marketCandleCache.current.values()].filter(cache => cache.minute.length >= 60 && cache.fifteen.length >= 55).length;
                     const contractsReady = [...marketCandleCache.current.values()].filter(cache => cache.contracts.some(contract => ['CALL', 'PUT', 'DIGITOVER'].includes(String(contract.contract_type)))).length;
                     const liveReady = [...tickWindows.current.values()].filter(ticks => ticks.length >= 20).length;
-                    const blocker = ranked.length
-                        ? `${ranked.length} qualified recommendation(s) found. Live ticks will continue to confirm or invalidate them.`
+                    const qualifiedCount = ranked.filter(item => item.qualified !== false).length;
+                    const watchCount = ranked.length - qualifiedCount;
+                    const blocker = qualifiedCount > 0
+                        ? `${qualifiedCount} qualified recommendation(s) found${watchCount ? ` plus ${watchCount} watch candidate(s)` : ''}. Live ticks will continue to confirm or invalidate them.`
+                        : watchCount > 0
+                            ? `${watchCount} contract candidate(s) found, but none clears the current proposal break-even threshold. They are shown as WATCH ONLY, not entry signals.`
                         : historyReady < symbols.length
                             ? `Waiting for complete candle history: ${historyReady}/${symbols.length} markets have enough 1m and 15m candles.`
                             : contractsReady === 0
@@ -405,7 +409,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                                     : 'No setup currently passes the combined trend, momentum, digit-frequency and live contract-price checks. Monitoring continues.';
                     setRecommendations(ranked);
                     setDiagnostics(current => ({ ...current, liveTicks: liveTickCount.current, candleHistories: historyReady,
-                        qualifiedSetups: ranked.length, lastAnalysisAt: Date.now(), blocker }));
+                        qualifiedSetups: qualifiedCount, lastAnalysisAt: Date.now(), blocker }));
                 }
                 if (recommendationRefreshRunning.current === currentSession) recommendationRefreshRunning.current = null;
             };
@@ -450,7 +454,11 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             return;
         }
         if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-        const best = recommendations[0];
+        const best = recommendations.find(item => item.qualified !== false);
+        if (!best) {
+            setVoiceStatus('Watch candidates are visible, but only qualified recommendations are announced.');
+            return;
+        }
         const signature = [best.symbol, best.contractType, best.direction].join(':');
         if (spokenRecommendation.current === signature) return;
 
@@ -515,7 +523,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 <div className='market-scanner__floating-status'><span className={isScanning ? 'is-live' : ''}>{isStarting ? 'CONNECTING' : isScanning ? 'SCANNING' : 'WAITING'}</span><span>{diagnostics.subscribedMarkets}/{diagnostics.discoveredMarkets} markets · {diagnostics.liveTicks.toLocaleString()} ticks</span></div>
                 {recommendations.length ? recommendations.slice(0, 4).map(item => <article key={item.symbol + item.contractType}>
                     <strong>{item.displayName}</strong><small>{item.symbol}</small>
-                    <b>{item.strategy === 'DIGIT_OVER' ? 'OVER ' + item.barrier : item.contractType + ' · ' + item.direction} · {item.duration}{item.durationUnit}</b>
+                    <b>{item.qualified === false ? 'WATCH · ' : ''}{item.strategy === 'DIGIT_OVER' ? 'OVER ' + item.barrier : item.contractType + ' · ' + item.direction} · {item.duration}{item.durationUnit}</b>
                     <p>{item.entryExplanation || item.invalidation}</p>
                 </article>) : <p className='market-scanner__floating-empty'>{diagnostics.blocker}</p>}
                 <div className='market-scanner__floating-actions'>
@@ -583,7 +591,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 {recommendations.length ? recommendations.map(item => (
                     <article className='market-scanner__recommendation' key={item.symbol + ':' + item.contractType}>
                         <div className='market-scanner__recommendation-main'><strong>{item.displayName}</strong><span>{item.symbol}</span></div>
-                        <div className='market-scanner__recommendation-tags'><b>{item.strategy === 'DIGIT_OVER' ? `DIGIT OVER ${item.barrier}` : `${item.contractType} · ${item.direction}`}</b><b>{item.duration}{item.durationUnit}</b><b>{item.score}/100 · {item.quality}</b></div>
+                        <div className='market-scanner__recommendation-tags'><b>{item.strategy === 'DIGIT_OVER' ? `DIGIT OVER ${item.barrier}` : `${item.contractType} · ${item.direction}`}</b><b>{item.duration}{item.durationUnit}</b><b>{item.qualified === false ? 'WATCH ONLY' : 'QUALIFIED'} · {item.score}/100</b></div>
                         {item.strategy === 'DIGIT_OVER' && item.digitStats ? <p>Observed Over {item.barrier} frequency: {(item.digitStats.observedRate * 100).toFixed(1)}% from {item.digitStats.sampleSize} ticks · 95% lower bound {(item.digitStats.confidenceLower * 100).toFixed(1)}% · current proposal break-even {(item.digitStats.breakEvenRate * 100).toFixed(1)}%.</p> : item.indicators ? <p>Entry reference: {item.entryPrice} · EMA 9/21/50: {item.indicators.ema9.toFixed(3)} / {item.indicators.ema21.toFixed(3)} / {item.indicators.ema50.toFixed(3)} · RSI {item.indicators.rsi14.toFixed(1)} · MACD histogram {item.indicators.macdHistogram.toPrecision(4)} · Bollinger middle {item.indicators.bollingerMiddle.toFixed(3)} · ATR {item.indicators.atr14.toPrecision(4)} · ADX {item.indicators.adx14.toFixed(1)} · Stochastic {item.indicators.stochasticK.toFixed(1)}</p> : null}
                         {item.entryExplanation && <p><strong>Entry explanation:</strong> {item.entryExplanation}</p>}
                         <small>{item.confirmations.join(' · ')}</small><small>Invalidation: {item.invalidation}</small>

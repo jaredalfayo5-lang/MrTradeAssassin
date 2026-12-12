@@ -215,6 +215,7 @@
         &__header, &__notice, &__metrics, &__panel, &__footer { max-width: 100%; min-width: 0; }
         &__notice span, &__panel-heading p { overflow-wrap: anywhere; }
         &__actions {
+            flex-wrap: wrap;
             position: static;
             z-index: auto;
             display: flex;
@@ -227,6 +228,7 @@
             box-shadow: none;
         }
         &__button { width: 100%; min-width: 0; min-height: 5.2rem; font-size: 1.5rem; }
+        &__actions > button { flex: 1 1 100%; min-width: 0; min-height: 4.8rem; }
         &__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         &__diagnostics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         &__notice { flex-direction: column; gap: 0.4rem; }

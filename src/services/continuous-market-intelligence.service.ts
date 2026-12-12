@@ -131,8 +131,8 @@ export const analyzeDigitOverOpportunity = (
         generatedAt: now,
         confirmations: [
             'Deriv confirms DIGITOVER is available',
-            '1,000-tick digit sample reviewed',
-            '95% Wilson lower bound exceeds current proposal break-even',
+            'At least 800 recent tick digits reviewed',
+            qualified ? '95% Wilson lower bound clears current proposal break-even by the required margin' : '95% Wilson lower bound does not clear current proposal break-even by the required margin',
             'Current proposal quote checked for a 1-tick contract',
         ],
         invalidation: 'Do not enter if the live proposal changes so its break-even rate reaches or exceeds the 95% lower confidence bound, or if the digit sample no longer qualifies.',

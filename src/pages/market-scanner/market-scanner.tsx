@@ -88,6 +88,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
     const marketCandleCache = useRef<Map<string, { minute: MarketCandle[]; fifteen: MarketCandle[]; contracts: ContractAvailability[] }>>(new Map());
     const digitProposalCache = useRef<Map<string, { proposal: { ask_price?: number; payout?: number }; expiresAt: number }>>(new Map());
     const lastRecommendationAnalysis = useRef(0);
+    const lastRankingUpdate = useRef(0);
     const subscriptionIds = useRef<string[]>([]);
     const messageSubscription = useRef<{ unsubscribe?: () => void } | null>(null);
     const tickWindows = useRef<Map<string, MarketTick[]>>(new Map());
@@ -145,6 +146,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
         digitProposalCache.current.clear();
         marketCandleCache.current.clear();
         lastRecommendationAnalysis.current = 0;
+        lastRankingUpdate.current = 0;
         releaseScannerSubscriptions();
         setSetups([]);
         setRecommendations([]);
@@ -174,6 +176,9 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 digitTickWindows.current.set(String(item.symbol), []);
             });
             const updateRankings = () => {
+                const now = Date.now();
+                if (now - lastRankingUpdate.current < 1000) return;
+                lastRankingUpdate.current = now;
                 const currentSetups = symbols
                     .map(item => analyzeMarketWindow(
                         String(item.symbol),

@@ -63,9 +63,11 @@ describe('continuous market intelligence', () => {
             expect(result?.entryExplanation).toContain('95% lower confidence bound');
         });
 
-        it('rejects Over 3 when the current payout makes break-even too high', () => {
+        it('keeps a high break-even candidate visible as WATCH ONLY, not qualified', () => {
             const result = analyzeDigitOverOpportunity('1HZ100V', 'Volatility 100 (1s)', highOverSample, contracts, { ask_price: 1, payout: 1.01 }, Date.now(), 3);
-            expect(result).toBeNull();
+            expect(result).not.toBeNull();
+            expect(result?.qualified).toBe(false);
+            expect(result?.entryExplanation).toContain('WATCH ONLY');
         });
     });
 

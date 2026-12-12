@@ -39,3 +39,23 @@
  .manual-trader__grid>.manual-trader__card:nth-child(2){border-left:0;border-top:1px solid #e6e6e6}
  .manual-trader__chart{height:260px;min-height:220px}
 }
+
+.manual-trader__grid{grid-template-columns:220px minmax(0,1fr) 300px;gap:0}
+.manual-trader__grid>.manual-trader__recent{border-right:1px solid #e6e6e6;background:#fff;padding:12px}
+.manual-trader__grid>.manual-trader__card:nth-child(2){border-left:0;border-right:1px solid #e6e6e6;background:#fff}
+.manual-trader__grid>.manual-trader__card:nth-child(3){border-left:1px solid #e6e6e6;background:#fafafa}
+.manual-trader__recent-list{display:grid;gap:0}
+.manual-trader__recent-list article{display:grid;gap:5px;padding:11px 0;border-bottom:1px solid #eee;min-width:0}
+.manual-trader__recent-list strong{font-size:12px;color:#333}
+.manual-trader__recent-list span{font-size:10px;color:#888;overflow-wrap:anywhere}
+.manual-trader__recent-list b{font-size:12px}
+.manual-trader__recent-empty{padding:26px 8px;text-align:center;color:#999;font-size:11px}
+.manual-trader__recent-refresh{width:100%;margin-top:12px;min-height:34px;border:1px solid #ddd;border-radius:3px;background:#fff;color:#555;font-size:11px}
+@media(max-width:1000px){.manual-trader__grid{grid-template-columns:180px minmax(0,1fr) 280px}}
+@media(max-width:760px){
+ .manual-trader__grid{grid-template-columns:minmax(0,1fr)}
+ .manual-trader__grid>.manual-trader__recent{border-right:0;border-bottom:1px solid #e6e6e6}
+ .manual-trader__recent-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+ .manual-trader__grid>.manual-trader__card:nth-child(2){border-right:0}
+ .manual-trader__grid>.manual-trader__card:nth-child(3){border-left:0;border-top:1px solid #e6e6e6}
+}

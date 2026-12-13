@@ -44,6 +44,7 @@ const ClassicDTraderFrame = () => {
         if (!frameWindow || !isConnected || !isDemoAccount || !authData || !accountId) return;
 
         let disposed = false;
+        let readyTimeoutId: number | undefined;
 
         const sendSessionError = (nonce: string, message: string) => {
             if (disposed) return;
@@ -77,6 +78,13 @@ const ClassicDTraderFrame = () => {
 
             pendingNonces.current.add(nonce);
             latestNonce.current = nonce;
+            if (readyTimeoutId !== undefined) window.clearTimeout(readyTimeoutId);
+            readyTimeoutId = window.setTimeout(() => {
+                if (latestNonce.current === nonce) {
+                    setStatus('DTrader did not finish connecting.');
+                    setError('Reconnect your Deriv demo account, then reload Manual Trader.');
+                }
+            }, 35000);
             setStatus('Establishing a secure demo-account connection…');
             setError('');
 
@@ -134,6 +142,8 @@ const ClassicDTraderFrame = () => {
                 ) {
                     return;
                 }
+                if (readyTimeoutId !== undefined) window.clearTimeout(readyTimeoutId);
+                readyTimeoutId = undefined;
                 setStatus(`Connected to Deriv demo account ${accountId}.`);
                 setError('');
                 return;
@@ -157,6 +167,7 @@ const ClassicDTraderFrame = () => {
             window.removeEventListener('message', handleFrameMessage);
             pendingNonces.current.clear();
             latestNonce.current = null;
+            if (readyTimeoutId !== undefined) window.clearTimeout(readyTimeoutId);
         };
     }, [accountId, authData, isConnected, isDemoAccount]);
 

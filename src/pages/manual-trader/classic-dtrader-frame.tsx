@@ -4,7 +4,11 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { DerivWSAccountsService } from '@/services/derivws-accounts.service';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 
-const DTRADER_ORIGIN = 'https://trade-assassin-manual-trader.vercel.app';
+// Keep preview-to-preview integration isolated from production aliases.
+const DTRADER_ORIGIN =
+    window.location.hostname === 'mrtradeassassin.vercel.app'
+        ? 'https://trade-assassin-manual-trader.vercel.app'
+        : 'https://trade-assassin-manual-tr-git-71a465-jaredalfayo5-langs-projects.vercel.app';
 const DTRADER_URL = `${DTRADER_ORIGIN}/?trade_assassin=1&theme=dark`;
 const BRIDGE_CHANNEL = 'TRADE_ASSASSIN_MANUAL_TRADER';
 const BRIDGE_VERSION = 1;

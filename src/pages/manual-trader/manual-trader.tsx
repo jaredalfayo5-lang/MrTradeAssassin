@@ -9,7 +9,7 @@ type Market = { symbol: string; display_name: string };
 type Quote = { id: string; ask_price: number; payout?: number; spot?: number; longcode?: string };
 type Position = { contract_id: number; contract_type?: string; underlying?: string; buy_price?: number; bid_price?: number; profit?: number; currency?: string; is_sold?: number | boolean; is_valid_to_sell?: number | boolean; longcode?: string };
 type Activity = { id: string; title: string; detail: string; time: number; kind: string };
-const CONTRACTS = [{value:'CALL',label:'Rise'},{value:'PUT',label:'Fall'},{value:'DIGITOVER',label:'Digits · Over'},{value:'DIGITUNDER',label:'Digits · Under'},{value:'DIGITMATCH',label:'Digits · Matches'},{value:'DIGITDIFF',label:'Digits · Differs'},{value:'HIGHER',label:'Higher'},{value:'LOWER',label:'Lower'},{value:'TOUCH',label:'Touch'},{value:'NOTOUCH',label:'No Touch'}];
+const CONTRACTS = [{value:'CALL',label:'Rise'},{value:'PUT',label:'Fall'},{value:'DIGITOVER',label:'Digits · Over'},{value:'DIGITUNDER',label:'Digits · Under'},{value:'DIGITMATCH',label:'Digits · Matches'},{value:'DIGITDIFF',label:'Digits · Differs'},{value:'HIGHER',label:'Higher'},{value:'LOWER',label:'Lower'},{value:'ONETOUCH',label:'Touch'},{value:'NOTOUCH',label:'No Touch'}];
 const UNITS = [{value:'t',label:'Ticks'},{value:'s',label:'Seconds'},{value:'m',label:'Minutes'},{value:'h',label:'Hours'},{value:'d',label:'Days'}];
 const n = (v: unknown) => Number.isFinite(Number(v)) ? Number(v) : 0;
 
@@ -21,7 +21,7 @@ const ManualTrader = () => {
     const [duration,setDuration] = useState(5);
     const [durationUnit,setDurationUnit] = useState('t');
     const [amount,setAmount] = useState('1');
-    const [basis,setBasis] = useState('stake');
+    
     const [barrier,setBarrier] = useState('3');
     const [quote,setQuote] = useState<Quote|null>(null);
     const [quoteBusy,setQuoteBusy] = useState(false);
@@ -92,7 +92,7 @@ const ManualTrader = () => {
                 const s:any=await doUntilDone(()=>api.send({ticks:symbol,subscribe:1}),[],api_base);
                 if(!active){if(s?.subscription?.id)api.send({forget:s.subscription.id});return;}
                 tickId.current=s?.subscription?.id || null;
-            }catch(e){if(active)setError(e instanceof Error?e.message:'Live tick feed failed.');}
+            }catch(e){if(active)setError((e as any)?.error?.message || (e as any)?.message || 'Live tick feed failed.');}
         };
         void start();
         return ()=>{active=false;sub.unsubscribe();if(tickId.current){api.send({forget:tickId.current});tickId.current=null;}};
@@ -104,28 +104,30 @@ const ManualTrader = () => {
         if(!Number.isFinite(value)||value<=0||!Number.isInteger(duration)||duration<1){setError('Enter a valid amount and whole-number duration.');return;}
         setQuoteBusy(true);setQuote(null);setError('');
         try{
-            const req:any={proposal:1,amount:value,basis,contract_type:contractType,currency,duration,duration_unit:durationUnit,underlying_symbol:symbol};
-            if(digitContract || ['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(contractType)){if(!barrier.trim()||!Number.isFinite(Number(barrier)))throw new Error('Enter a valid barrier.');req.barrier=barrier.trim();}
+            const req:any={proposal:1,amount:value,basis:'stake',contract_type:contractType,currency,duration,duration_unit:durationUnit,underlying_symbol:symbol};
+            if(digitContract || ['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType)){if(!barrier.trim()||!Number.isFinite(Number(barrier)))throw new Error('Enter a valid barrier.');req.barrier=barrier.trim();}
             const r:any=await doUntilDone(()=>api_base.api!.send(req),[],api_base);
             if(r?.error)throw new Error(r.error.message);
             if(!r?.proposal?.id)throw new Error('No proposal returned. This contract may not be available for this market.');
+            if(!Number.isFinite(Number(r.proposal.ask_price)) || Number(r.proposal.ask_price)<=0)throw new Error('Deriv returned an invalid purchase price.');
             setQuote({id:String(r.proposal.id),ask_price:n(r.proposal.ask_price),payout:n(r.proposal.payout),spot:n(r.proposal.spot),longcode:r.proposal.longcode});
             setStatus('Quote received. Review the contract details before buying.');
-        }catch(e){setError(e instanceof Error?e.message:'Quote request failed.');}
+        }catch(e){setError((e as any)?.error?.message || (e as any)?.message || (e as any)?.error?.code || 'Quote request failed.');}
         finally{setQuoteBusy(false);}
-    },[connected,amount,duration,basis,contractType,currency,durationUnit,symbol,digitContract,barrier]);
+    },[connected,amount,duration,contractType,currency,durationUnit,symbol,digitContract,barrier]);
 
     const buy = useCallback(async()=>{
         if(!quote||!api_base.api||!connected||buyBusy)return;
+        if(!quote.id || !Number.isFinite(quote.ask_price) || quote.ask_price<=0){setError('The quote is no longer valid. Request a fresh quote before buying.');return;}
         if(!window.confirm('Confirm manual purchase?\n'+(market?.display_name||symbol)+' · '+contractLabel+'\nCost: '+quote.ask_price.toFixed(2)+' '+currency+'\nDuration: '+duration+' '+durationUnit+'\n\nThis sends an order to the selected Deriv account.'))return;
         setBuyBusy(true);setError('');
         try{
             const r:any=await doUntilDone(()=>api_base.api!.send({buy:quote.id,price:quote.ask_price}),[],api_base);
-            if(r?.error)throw new Error(r.error.message);
-            if(!r?.buy?.contract_id)throw new Error('Deriv did not confirm the purchase.');
+            if(r?.error)throw Object.assign(new Error(r.error.message || r.error.code || 'Deriv rejected the purchase.'),{error:r.error});
+            if(!r?.buy?.contract_id)throw new Error('Deriv did not confirm the purchase. The response did not contain a contract ID.');
             addActivity('Contract purchased','#'+r.buy.contract_id+' · '+contractLabel+' · '+n(r.buy.buy_price).toFixed(2)+' '+currency,'buy');
             setQuote(null);setStatus('Purchase confirmed · contract #'+r.buy.contract_id+'.');await loadPositions();
-        }catch(e){const m=e instanceof Error?e.message:'Purchase failed.';setError(m);addActivity('Purchase rejected',m,'error');}
+        }catch(e){const m=(e as any)?.error?.message || (e as any)?.message || (e as any)?.error?.code || 'Purchase failed.';setError(m);addActivity('Purchase rejected',m,'error');}
         finally{setBuyBusy(false);}
     },[quote,connected,buyBusy,market,symbol,contractLabel,currency,duration,durationUnit,addActivity,loadPositions]);
 
@@ -137,7 +139,7 @@ const ManualTrader = () => {
             const r:any=await doUntilDone(()=>api_base.api!.send({sell:p.contract_id,price:0}),[],api_base);
             if(r?.error)throw new Error(r.error.message);
             addActivity('Position closed','Contract #'+p.contract_id+' · sold for '+n(r?.sell?.sold_for).toFixed(2)+' '+currency,'sell');await loadPositions();
-        }catch(e){const m=e instanceof Error?e.message:'Sell request failed.';setError(m);addActivity('Close rejected',m,'error');}
+        }catch(e){const m=(e as any)?.error?.message || (e as any)?.message || (e as any)?.error?.code || 'Sell request failed.';setError(m);addActivity('Close rejected',m,'error');}
         finally{setSellBusy(null);}
     },[connected,sellBusy,currency,addActivity,loadPositions]);
 
@@ -149,6 +151,11 @@ const ManualTrader = () => {
             <div><span>Account</span><strong>{authData?.loginid||'Not authorized'}</strong></div><div><span>Balance</span><strong>{authData?.balance!==undefined?n(authData.balance).toFixed(2)+' '+currency:'—'}</strong></div><div><span>Market</span><strong>{market?.display_name||symbol}</strong></div><div><span>Live price</span><strong>{price!==null?price.toFixed(5):'—'}</strong></div>
         </section>
         <div className='manual-trader__grid'>
+            <aside className='manual-trader__card manual-trader__recent'>
+                <div className='manual-trader__section-head'><div><h2>Recent positions</h2><p>Connected account</p></div></div>
+                {positions.length ? <div className='manual-trader__recent-list'>{positions.slice(0,8).map(p=><article key={p.contract_id}><strong>{p.contract_type||'Contract'}</strong><span>{p.underlying||'Market'} · #{p.contract_id}</span><b className={n(p.profit)>=0?'positive':'negative'}>{n(p.profit)>=0?'+':''}{n(p.profit).toFixed(2)} {p.currency||currency}</b></article>)}</div> : <div className='manual-trader__recent-empty'>No open positions</div>}
+                <button className='manual-trader__recent-refresh' type='button' onClick={()=>void loadPositions()} disabled={!connected}>Refresh positions</button>
+            </aside>
             <section className='manual-trader__card'><div className='manual-trader__section-head'><div><h2>Live market</h2><p>Shared Deriv tick feed · {symbol}</p></div><button type='button' onClick={()=>void loadMarkets()} disabled={!connected}>Refresh markets</button></div>
                 <label className='manual-trader__field'><span>Market</span><select value={symbol} onChange={e=>{setSymbol(e.target.value);setQuote(null);}} disabled={!connected}>{markets.map(x=><option key={x.symbol} value={x.symbol}>{x.display_name} · {x.symbol}</option>)}</select></label>
                 <div className='manual-trader__chart'>{points?<svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-label='Recent tick price chart'><polyline points={points} fill='none' stroke='currentColor' strokeWidth='1.5' vectorEffect='non-scaling-stroke'/></svg>:<span>Waiting for tick history…</span>}<strong>{price!==null?price.toFixed(5):'—'}</strong></div><div className='manual-trader__chart-foot'><span>{ticks.length} recent ticks</span><span>{connected?'Live feed':'Feed offline'}</span></div>
@@ -157,10 +164,10 @@ const ManualTrader = () => {
                 <div className='manual-trader__form-grid'>
                     <label className='manual-trader__field wide'><span>Contract type</span><select value={contractType} onChange={e=>{setContractType(e.target.value);setQuote(null);}}>{CONTRACTS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
                     <label className='manual-trader__field'><span>Amount</span><input type='number' inputMode='decimal' min='0.35' step='0.01' value={amount} onChange={e=>{setAmount(e.target.value);setQuote(null);}}/></label>
-                    <label className='manual-trader__field'><span>Basis</span><select value={basis} onChange={e=>{setBasis(e.target.value);setQuote(null);}}><option value='stake'>Stake</option><option value='payout'>Payout</option></select></label>
+                    
                     <label className='manual-trader__field'><span>Duration</span><input type='number' min='1' step='1' value={duration} onChange={e=>{setDuration(Number(e.target.value));setQuote(null);}}/></label>
                     <label className='manual-trader__field'><span>Duration unit</span><select value={durationUnit} onChange={e=>{setDurationUnit(e.target.value);setQuote(null);}}>{UNITS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-                    {(digitContract||['HIGHER','LOWER','TOUCH','NOTOUCH'].includes(contractType))&&<label className='manual-trader__field wide'><span>{digitContract?'Predicted last digit / barrier':'Barrier'}</span><input value={barrier} onChange={e=>{setBarrier(e.target.value);setQuote(null);}} inputMode='decimal'/></label>}
+                    {(digitContract||['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType))&&<label className='manual-trader__field wide'><span>{digitContract?'Predicted last digit / barrier':'Barrier'}</span><input value={barrier} onChange={e=>{setBarrier(e.target.value);setQuote(null);}} inputMode='decimal'/></label>}
                 </div>
                 <button className='manual-trader__primary' type='button' onClick={()=>void getQuote()} disabled={!connected||quoteBusy}>{quoteBusy?'Getting quote…':'Get live contract quote'}</button>
                 {quote&&<div className='manual-trader__quote'><div><span>Purchase price</span><strong>{quote.ask_price.toFixed(2)} {currency}</strong></div><div><span>Potential payout</span><strong>{quote.payout?quote.payout.toFixed(2)+' '+currency:'—'}</strong></div>{quote.spot && quote.spot>0&&<div><span>Spot reference</span><strong>{quote.spot}</strong></div>}{quote.longcode&&<p>{quote.longcode}</p>}<button type='button' onClick={()=>void buy()} disabled={buyBusy||!connected}>{buyBusy?'Submitting…':'BUY '+contractLabel.toUpperCase()}</button></div>}

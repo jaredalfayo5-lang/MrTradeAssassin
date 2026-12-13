@@ -15,7 +15,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isValidDerivSocketUrl = (value: string): boolean => {
     try {
         const url = new URL(value);
-        return url.protocol === 'wss:' && /(^|\.)derivws\.com$/.test(url.hostname);
+        return (
+            url.protocol === 'wss:' &&
+            /(^|\\.)derivws\\.com$/i.test(url.hostname) &&
+            !url.username &&
+            !url.password
+        );
     } catch {
         return false;
     }
@@ -24,13 +29,14 @@ const isValidDerivSocketUrl = (value: string): boolean => {
 const ClassicDTraderFrame = () => {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const pendingNonces = useRef<Set<string>>(new Set());
+    const latestNonce = useRef<string | null>(null);
     const [status, setStatus] = useState('Preparing the classic DTrader workspace…');
     const [error, setError] = useState('');
     const { connectionStatus, isAuthorized, authData, activeLoginid } = useApiBase();
 
     const accountId = authData?.loginid || activeLoginid;
     const isDemoAccount =
-        authData?.is_virtual === 1 && !!accountId && /^(VRT|VRTC)/.test(accountId);
+        authData?.is_virtual === 1 && !!accountId && /^(VRT|VRTC)[A-Z0-9]+$/i.test(accountId);
     const isConnected = connectionStatus === CONNECTION_STATUS.OPENED && isAuthorized;
 
     useEffect(() => {
@@ -70,6 +76,7 @@ const ClassicDTraderFrame = () => {
             }
 
             pendingNonces.current.add(nonce);
+            latestNonce.current = nonce;
             setStatus('Establishing a secure demo-account connection…');
             setError('');
 
@@ -112,27 +119,44 @@ const ClassicDTraderFrame = () => {
             }
         };
 
-        const handleReady = (event: MessageEvent) => {
+        const handleFrameMessage = (event: MessageEvent) => {
             if (event.origin !== DTRADER_ORIGIN || event.source !== iframeRef.current?.contentWindow) return;
             if (!isRecord(event.data)) return;
-            if (
-                event.data.channel === BRIDGE_CHANNEL &&
-                event.data.version === BRIDGE_VERSION &&
-                event.data.type === 'SESSION_READY' &&
-                event.data.accountId === accountId
-            ) {
+
+            const message = event.data;
+            if (message.channel !== BRIDGE_CHANNEL || message.version !== BRIDGE_VERSION) return;
+
+            if (message.type === 'SESSION_READY') {
+                if (
+                    message.accountId !== accountId ||
+                    typeof message.nonce !== 'string' ||
+                    message.nonce !== latestNonce.current
+                ) {
+                    return;
+                }
                 setStatus(`Connected to Deriv demo account ${accountId}.`);
                 setError('');
+                return;
+            }
+
+            if (message.type === 'LOGOUT_REQUESTED') {
+                setStatus('Log out using the account menu on the main MrTradeAssassin page.');
+                return;
+            }
+
+            if (message.type === 'ACCOUNT_SWITCH_BLOCKED') {
+                setStatus('Account switching is managed by MrTradeAssassin. Use the main account selector to change accounts.');
             }
         };
 
         window.addEventListener('message', handleMessage);
-        window.addEventListener('message', handleReady);
+        window.addEventListener('message', handleFrameMessage);
         return () => {
             disposed = true;
             window.removeEventListener('message', handleMessage);
-            window.removeEventListener('message', handleReady);
+            window.removeEventListener('message', handleFrameMessage);
             pendingNonces.current.clear();
+            latestNonce.current = null;
         };
     }, [accountId, authData, isConnected, isDemoAccount]);
 
@@ -172,7 +196,7 @@ const ClassicDTraderFrame = () => {
                     display: 'block',
                     width: '100%',
                     height: 'min(860px, 82vh)',
-                    minHeight: '680px',
+                    minHeight: '600px',
                     border: '1px solid var(--border-normal)',
                     borderRadius: '8px',
                     background: '#080D16',

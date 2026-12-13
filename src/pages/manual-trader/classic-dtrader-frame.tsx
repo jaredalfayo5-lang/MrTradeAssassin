@@ -136,6 +136,19 @@ const ClassicDTraderFrame = () => {
             const message = event.data;
             if (message.channel !== BRIDGE_CHANNEL || message.version !== BRIDGE_VERSION) return;
 
+            if (message.type === 'SESSION_ERROR') {
+                if (message.nonce !== latestNonce.current) return;
+                if (readyTimeoutId !== undefined) window.clearTimeout(readyTimeoutId);
+                readyTimeoutId = undefined;
+                setStatus('DTrader could not initialize its demo session.');
+                setError(
+                    typeof message.message === 'string'
+                        ? message.message
+                        : 'Reconnect your Deriv demo account and try again.'
+                );
+                return;
+            }
+
             if (message.type === 'SESSION_READY') {
                 if (
                     message.accountId !== accountId ||

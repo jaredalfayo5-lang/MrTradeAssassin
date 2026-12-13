@@ -117,6 +117,8 @@ const ClassicDTraderFrame = () => {
                 );
                 setStatus('Secure demo session sent. Waiting for DTrader…');
             } catch (cause) {
+                if (readyTimeoutId !== undefined) window.clearTimeout(readyTimeoutId);
+                readyTimeoutId = undefined;
                 const messageText =
                     cause instanceof Error ? cause.message : 'Unable to establish the Deriv demo session.';
                 setError(messageText);

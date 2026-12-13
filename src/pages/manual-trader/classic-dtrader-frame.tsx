@@ -17,7 +17,7 @@ const isValidDerivSocketUrl = (value: string): boolean => {
         const url = new URL(value);
         return (
             url.protocol === 'wss:' &&
-            /(^|\\.)derivws\\.com$/i.test(url.hostname) &&
+            /(^|\.)derivws\.com$/i.test(url.hostname) &&
             !url.username &&
             !url.password
         );

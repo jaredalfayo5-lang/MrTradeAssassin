@@ -45,7 +45,7 @@ import './main.scss';
 
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
-import ManualTrader from '../manual-trader/manual-trader.tsx';
+const DtraderModule = lazy(() => import('../dtrader/dtrader-module'));
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -81,7 +81,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner', 'manual_trader'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner', 'dtrader'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -582,12 +582,12 @@ const AppWrapper = observer(() => {
                                 label={
                                     <>
                                         <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
-                                        <Localize i18n_default_text='Manual Trader' />
+                                        <Localize i18n_default_text='Dtrader' />
                                     </>
                                 }
-                                id='id-manual-trader'
+                                id='id-dtrader'
                             >
-                                <ManualTrader />
+                                <Suspense fallback={<ChunkLoader message={localize('Please wait, loading Dtrader...')} />}><DtraderModule /></Suspense>
                             </div>
 
                         </Tabs>

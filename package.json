@@ -20,7 +20,8 @@
         "prepare": "husky install",
         "build:analyze": "BUNDLE_ANALYZE=true rsbuild build",
         "generate:brand-css": "node scripts/generate-brand-css.js",
-        "type-check": "tsc --noEmit"
+        "type-check": "tsc --noEmit",
+        "prebuild": "node scripts/prepare-deriv-dtrader-v1.js"
     },
     "dependencies": {
         "@deriv-com/quill-ui": "1.18.1",
@@ -71,7 +72,12 @@
         "ua-parser-js": "^1.0.38",
         "usehooks-ts": "^3.1.0",
         "uuid": "^11.1.1",
-        "yup": "^1.4.0"
+        "yup": "^1.4.0",
+        "@cloudflare/stream-react": "^1.9.3",
+        "lodash.throttle": "^4.1.1",
+        "mobx-persist-store": "^1.1.8",
+        "mobx-utils": "^6.1.1",
+        "react-router-dom-v5": "npm:react-router-dom@^5.3.4"
     },
     "devDependencies": {
         "@babel/core": "^7.29.6",

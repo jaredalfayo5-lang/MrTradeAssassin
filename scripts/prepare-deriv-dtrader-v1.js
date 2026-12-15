@@ -38,8 +38,8 @@ const applyRuntimeSafetyPatch = () => {
     patchFile(
         'packages/trader/src/Stores/Modules/Trading/trade-store.ts',
         [[
-            'await this.prepareTradeStore();\\n            this.root_store.notifications.setShouldShowPopups(true);',
-            'await this.prepareTradeStore();\\n            this.setTradeStatus(true);\\n            this.setChartStatus(false);\\n            this.root_store.notifications.setShouldShowPopups(true);'
+            'await this.prepareTradeStore();\n            this.root_store.notifications.setShouldShowPopups(true);',
+            'await this.prepareTradeStore();\n            this.setTradeStatus(true);\n            this.setChartStatus(false);\n            this.root_store.notifications.setShouldShowPopups(true);'
         ]],
         'trade workspace initialization'
     );
@@ -50,8 +50,8 @@ const applyRuntimeSafetyPatch = () => {
             '            const { rawData, activeSymbols, tradingTimes } = data;',
             '            const { rawData, activeSymbols: fetchedActiveSymbols, tradingTimes } = data;'
         ], [
-            '            setChartData({\\n                activeSymbols,\\n                tradingTimes,\\n            });',
-            '            const storeSymbols = Array.isArray(activeSymbols) ? toJS(activeSymbols) : [];\\n            const chartSymbols = Array.isArray(fetchedActiveSymbols) && fetchedActiveSymbols.length > 0\\n                ? fetchedActiveSymbols\\n                : storeSymbols;\\n            setChartData({\\n                activeSymbols: chartSymbols,\\n                tradingTimes: tradingTimes || {},\\n            });'
+            '            setChartData({\n                activeSymbols,\n                tradingTimes,\n            });',
+            '            const storeSymbols = Array.isArray(activeSymbols) ? toJS(activeSymbols) : [];\n            const chartSymbols = Array.isArray(fetchedActiveSymbols) && fetchedActiveSymbols.length > 0\n                ? fetchedActiveSymbols\n                : storeSymbols;\n            setChartData({\n                activeSymbols: chartSymbols,\n                tradingTimes: tradingTimes || {},\n            });'
         ]],
         'chart data fallback'
     );

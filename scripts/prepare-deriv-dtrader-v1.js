@@ -10,18 +10,30 @@ const vendor = path.join(root, 'src/external/deriv-dtrader-v1');
 const checkout = path.join(os.tmpdir(), `deriv-dtrader-v1-${commit.slice(0, 8)}`);
 
 const applyRuntimeSafetyPatch = () => {
-    const clientStore = path.join(vendor, 'packages/core/src/Stores/client-store.js');
-    if (!fs.existsSync(clientStore)) return;
-    const source = fs.readFileSync(clientStore, 'utf8');
-    const unsafe = 'LocalStore.get(LANGUAGE_KEY).replace(';
-    if (source.includes(unsafe)) {
-        fs.writeFileSync(
-            clientStore,
-            source.replace(unsafe, "(LocalStore.get(LANGUAGE_KEY) || '').replace(")
-        );
-    } else if (!source.includes("(LocalStore.get(LANGUAGE_KEY) || '').replace(")) {
-        throw new Error('DTrader language preference safety patch could not find the expected initialization code.');
-    }
+    const patchFile = (relativePath, replacements, label) => {
+        const target = path.join(vendor, relativePath);
+        if (!fs.existsSync(target)) throw new Error(`DTrader ${label} file is missing: ${relativePath}`);
+        let source = fs.readFileSync(target, 'utf8');
+        for (const [unsafe, safe] of replacements) {
+            if (source.includes(unsafe)) source = source.replace(unsafe, safe);
+            else if (!source.includes(safe)) {
+                throw new Error(`DTrader ${label} patch could not find the expected source: ${unsafe}`);
+            }
+        }
+        fs.writeFileSync(target, source);
+    };
+
+    patchFile(
+        'packages/core/src/Stores/client-store.js',
+        [['LocalStore.get(LANGUAGE_KEY).replace(', "(LocalStore.get(LANGUAGE_KEY) || '').replace("]],
+        'language preference safety'
+    );
+
+    patchFile(
+        'packages/trader/src/App/Components/Routes/route-with-sub-routes.tsx',
+        [['removeBranchName(location.pathname)', 'removeBranchName(props.location.pathname)']],
+        'embedded router path'
+    );
 };
 
 if (fs.existsSync(path.join(vendor, 'UPSTREAM.md'))) {

@@ -9,7 +9,25 @@ const root = process.cwd();
 const vendor = path.join(root, 'src/external/deriv-dtrader-v1');
 const checkout = path.join(os.tmpdir(), `deriv-dtrader-v1-${commit.slice(0, 8)}`);
 
-if (fs.existsSync(path.join(vendor, 'UPSTREAM.md'))) process.exit(0);
+const applyRuntimeSafetyPatch = () => {
+    const clientStore = path.join(vendor, 'packages/core/src/Stores/client-store.js');
+    if (!fs.existsSync(clientStore)) return;
+    const source = fs.readFileSync(clientStore, 'utf8');
+    const unsafe = /LocalStore\\.get\\(LANGUAGE_KEY\\)\\.replace\\(/;
+    if (unsafe.test(source)) {
+        fs.writeFileSync(
+            clientStore,
+            source.replace(unsafe, "(LocalStore.get(LANGUAGE_KEY) || '').replace(")
+        );
+    } else if (!source.includes("(LocalStore.get(LANGUAGE_KEY) || '').replace(")) {
+        throw new Error('DTrader language preference safety patch could not find the expected initialization code.');
+    }
+};
+
+if (fs.existsSync(path.join(vendor, 'UPSTREAM.md'))) {
+    applyRuntimeSafetyPatch();
+    process.exit(0);
+}
 fs.rmSync(checkout, { recursive: true, force: true });
 fs.rmSync(vendor, { recursive: true, force: true });
 execFileSync('git', ['clone', '--filter=blob:none', '--no-checkout', repoUrl, checkout], { stdio: 'inherit' });
@@ -69,5 +87,6 @@ for (const name of packages) {
     });
 }
 fs.writeFileSync(path.join(vendor, 'UPSTREAM.md'), `Vendored source: ${repoUrl}\nBranch: feature/classic-dtrader-v1-current\nCommit: ${commit}\nReact and ReactDOM resolve to the MrTradeAssassin host runtime.\n`);
+applyRuntimeSafetyPatch();
 fs.rmSync(checkout, { recursive: true, force: true });
-console.log(`Prepared original DTrader V1 source at ${commit}`);
+console.log(`Prepared original DTrader V1 source at ${commit} with runtime safety patches`);

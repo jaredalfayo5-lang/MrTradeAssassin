@@ -55,6 +55,31 @@ const applyRuntimeSafetyPatch = () => {
         ]],
         'chart data fallback'
     );
+
+    patchFile(
+        'packages/trader/src/index.tsx',
+        [[
+            'const App = ({ passthrough }: AppProps) => (\\n    <React.Suspense fallback={null}>\\n        <ClassicDTrader passthrough={passthrough} />\\n    </React.Suspense>\\n);',
+            `class TraderLoadBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
+    state = { error: null as Error | null };
+    static getDerivedStateFromError(error: Error) { return { error }; }
+    componentDidCatch(error: Error) { console.error('Original DTrader V1 failed to mount:', error); }
+    render() {
+        if (this.state.error) return <div role="alert" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center', padding: 24, color: 'var(--text-general)', background: 'var(--general-section-1)' }}>Original DTrader V1 could not initialize: {this.state.error.message}</div>;
+        return this.props.children;
+    }
+}
+const App = ({ passthrough }: AppProps) => (
+    <TraderLoadBoundary>
+        <React.Suspense fallback={<div style={{ minHeight: '60vh', display: 'grid', placeItems: 'center', color: 'var(--text-general)' }}>Loading original DTrader V1…</div>}>
+            <ClassicDTrader passthrough={passthrough} />
+        </React.Suspense>
+    </TraderLoadBoundary>
+);`
+        ]],
+        'visible DTrader V1 initialization errors'
+    );
+
 };
 
 if (fs.existsSync(path.join(vendor, 'UPSTREAM.md'))) {

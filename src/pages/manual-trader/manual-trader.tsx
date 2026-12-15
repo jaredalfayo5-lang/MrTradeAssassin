@@ -146,7 +146,7 @@ const ManualTrader = () => {
     const points=useMemo(()=>{if(ticks.length<2)return '';const lo=Math.min(...ticks),hi=Math.max(...ticks),range=hi-lo||1;return ticks.map((v,i)=>(i/(ticks.length-1)*100)+','+(92-(v-lo)/range*84)).join(' ');},[ticks]);
 
     return <main className='manual-trader'>
-        <header className='manual-trader__header'><div><span className='manual-trader__eyebrow'>TRADE ASSASSIN · EXECUTION WORKSPACE</span><h1>Manual Trader</h1><p>Choose a market, configure a contract, review its live quote and place each trade yourself.</p></div><span className={'manual-trader__connection '+(connected?'is-connected':'')}>{connected?'DERIV ACCOUNT CONNECTED':'ACCOUNT NOT CONNECTED'}</span></header>
+        <header className='manual-trader__header'><div><span className='manual-trader__eyebrow'>DTRADER · EXECUTION WORKSPACE</span><h1>Dtrader</h1><p>Choose a market, configure a contract, review its live quote and place each trade yourself.</p></div><span className={'manual-trader__connection '+(connected?'is-connected':'')}>{connected?'DERIV ACCOUNT CONNECTED':'ACCOUNT NOT CONNECTED'}</span></header>
         <section className='manual-trader__account'>
             <div><span>Account</span><strong>{authData?.loginid||'Not authorized'}</strong></div><div><span>Balance</span><strong>{authData?.balance!==undefined?n(authData.balance).toFixed(2)+' '+currency:'—'}</strong></div><div><span>Market</span><strong>{market?.display_name||symbol}</strong></div><div><span>Live price</span><strong>{price!==null?price.toFixed(5):'—'}</strong></div>
         </section>

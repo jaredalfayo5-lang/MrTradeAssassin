@@ -47,8 +47,11 @@ const applyRuntimeSafetyPatch = () => {
     patchFile(
         'packages/trader/src/Modules/SmartChart/Hooks/useSmartChartsAdapter.ts',
         [[
+            '            const { rawData, activeSymbols, tradingTimes } = data;',
+            '            const { rawData, activeSymbols: fetchedActiveSymbols, tradingTimes } = data;'
+        ], [
             '            setChartData({\\n                activeSymbols,\\n                tradingTimes,\\n            });',
-            '            const storeSymbols = Array.isArray(activeSymbols) ? toJS(activeSymbols) : [];\\n            const chartSymbols = Array.isArray(activeSymbols) && activeSymbols.length > 0\\n                ? activeSymbols\\n                : storeSymbols;\\n            setChartData({\\n                activeSymbols: chartSymbols,\\n                tradingTimes: tradingTimes || {},\\n            });'
+            '            const storeSymbols = Array.isArray(activeSymbols) ? toJS(activeSymbols) : [];\\n            const chartSymbols = Array.isArray(fetchedActiveSymbols) && fetchedActiveSymbols.length > 0\\n                ? fetchedActiveSymbols\\n                : storeSymbols;\\n            setChartData({\\n                activeSymbols: chartSymbols,\\n                tradingTimes: tradingTimes || {},\\n            });'
         ]],
         'chart data fallback'
     );

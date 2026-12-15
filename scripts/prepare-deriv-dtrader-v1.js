@@ -59,7 +59,11 @@ const applyRuntimeSafetyPatch = () => {
     patchFile(
         'packages/trader/src/index.tsx',
         [[
-            'const App = ({ passthrough }: AppProps) => (\\n    <React.Suspense fallback={null}>\\n        <ClassicDTrader passthrough={passthrough} />\\n    </React.Suspense>\\n);',
+            `const App = ({ passthrough }: AppProps) => (
+    <React.Suspense fallback={null}>
+        <ClassicDTrader passthrough={passthrough} />
+    </React.Suspense>
+);`,
             `class TraderLoadBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
     state = { error: null as Error | null };
     static getDerivedStateFromError(error: Error) { return { error }; }

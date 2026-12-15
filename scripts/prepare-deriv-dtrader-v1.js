@@ -34,6 +34,24 @@ const applyRuntimeSafetyPatch = () => {
         [['removeBranchName(location.pathname)', 'removeBranchName(props.location.pathname)']],
         'embedded router path'
     );
+
+    patchFile(
+        'packages/trader/src/Stores/Modules/Trading/trade-store.ts',
+        [[
+            'await this.prepareTradeStore();\\n            this.root_store.notifications.setShouldShowPopups(true);',
+            'await this.prepareTradeStore();\\n            this.setTradeStatus(true);\\n            this.setChartStatus(false);\\n            this.root_store.notifications.setShouldShowPopups(true);'
+        ]],
+        'trade workspace initialization'
+    );
+
+    patchFile(
+        'packages/trader/src/Modules/SmartChart/Hooks/useSmartChartsAdapter.ts',
+        [[
+            '            setChartData({\\n                activeSymbols,\\n                tradingTimes,\\n            });',
+            '            const storeSymbols = Array.isArray(activeSymbols) ? toJS(activeSymbols) : [];\\n            const chartSymbols = Array.isArray(activeSymbols) && activeSymbols.length > 0\\n                ? activeSymbols\\n                : storeSymbols;\\n            setChartData({\\n                activeSymbols: chartSymbols,\\n                tradingTimes: tradingTimes || {},\\n            });'
+        ]],
+        'chart data fallback'
+    );
 };
 
 if (fs.existsSync(path.join(vendor, 'UPSTREAM.md'))) {

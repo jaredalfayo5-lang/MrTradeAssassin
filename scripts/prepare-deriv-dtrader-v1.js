@@ -13,8 +13,8 @@ const applyRuntimeSafetyPatch = () => {
     const clientStore = path.join(vendor, 'packages/core/src/Stores/client-store.js');
     if (!fs.existsSync(clientStore)) return;
     const source = fs.readFileSync(clientStore, 'utf8');
-    const unsafe = /LocalStore\\.get\\(LANGUAGE_KEY\\)\\.replace\\(/;
-    if (unsafe.test(source)) {
+    const unsafe = 'LocalStore.get(LANGUAGE_KEY).replace(';
+    if (source.includes(unsafe)) {
         fs.writeFileSync(
             clientStore,
             source.replace(unsafe, "(LocalStore.get(LANGUAGE_KEY) || '').replace(")

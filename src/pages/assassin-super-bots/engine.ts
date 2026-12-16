@@ -152,7 +152,7 @@ export class AssassinSuperBotsEngine {
         this.ticks.forEach((values, symbol) => { if (values.length) latest[symbol] = values[values.length - 1]; });
         return { markets: this.markets, ticks: latest, configs: this.configs, trades: this.trades, connected: this.connected, scanning: IDS.some(id => this.configs[id].enabled), message: this.message };
     }
-    private emit() { this.persist(); const state = this.snapshot(); this.listeners.forEach(listener => listener(state)); }
+    private emit(persist = true) { if (persist) this.persist(); const state = this.snapshot(); this.listeners.forEach(listener => listener(state)); }
     private persist() {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ configs: this.configs, trades: this.trades.slice(0, 500) })); } catch (error) { console.warn('Could not persist Assassin bot history in this browser', error); }
     }
@@ -259,7 +259,7 @@ export class AssassinSuperBotsEngine {
         values.push(quote); if (values.length > 500) values.shift();
         this.ticks.set(symbol, values);
         IDS.forEach(id => { if (this.configs[id].enabled) void this.evaluate(id, market, values); });
-        this.emit();
+        this.emit(false);
     }
     private async evaluate(id: AssassinBotId, market: Market, values: number[]) {
         const config = this.configs[id];

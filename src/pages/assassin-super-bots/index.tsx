@@ -1,71 +1,116 @@
 import React from 'react';
+import { useApiBase } from '@/hooks/useApiBase';
+import { AssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
 
-const MARKETS = [
-    'Volatility 10', 'Volatility 10 (1s)', 'Volatility 15 (1s)', 'Volatility 25',
-    'Volatility 25 (1s)', 'Volatility 30 (1s)', 'Volatility 50', 'Volatility 50 (1s)',
-    'Volatility 75', 'Volatility 75 (1s)', 'Volatility 90 (1s)', 'Volatility 100',
-    'Volatility 100 (1s)',
+const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
+    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Rolling last-digit distribution, barrier frequency and sample stability.' },
+    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'Rolling parity frequency, streak context and deviation from baseline.' },
+    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'Digit-frequency distribution and rare/common digit selection.' },
+    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'RSI, EMA 12/26, MACD histogram, Bollinger Bands and Stochastic.' },
 ];
-
-const BOT_DEFS = [
-    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', short: 'OVER / UNDER', code: '01', color: '#e5b84b', description: 'Digit contracts only. Evaluates last-digit distribution and barrier probability.', contracts: 'DIGITOVER · DIGITUNDER' },
-    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', short: 'EVEN / ODD', code: '02', color: '#66d6bd', description: 'Parity contracts only. Measures digit parity, streak context and statistical deviation.', contracts: 'DIGITEVEN · DIGITODD' },
-    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', short: 'MATCHES / DIFFERS', code: '03', color: '#a78bfa', description: 'Exact-digit contracts only. Scores match probability against the quoted payout.', contracts: 'DIGITMATCH · DIGITDIFF' },
-    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', short: 'RISE / FALL', code: '04', color: '#67a8ff', description: 'Directional contracts only. Confirms momentum, trend and volatility before a signal.', contracts: 'CALL · PUT' },
-];
-
-type BotState = { enabled: boolean; stake: string; minScore: string; maxTrades: string };
-const initial: Record<string, BotState> = Object.fromEntries(BOT_DEFS.map(bot => [bot.id, { enabled: false, stake: '1.00', minScore: '85', maxTrades: '1' }]));
+const money = (value: number, currency = 'USD') => `${value < 0 ? '-' : ''}${currency} ${Math.abs(value).toFixed(2)}`;
+const time = (value?: number) => value ? new Date(value).toLocaleString() : '—';
 
 export default function AssassinSuperBots() {
-    const [bots, setBots] = React.useState<Record<string, BotState>>(initial);
-    const [selected, setSelected] = React.useState('over-under');
-    const [marketsOpen, setMarketsOpen] = React.useState(false);
-    const [masterStop, setMasterStop] = React.useState(false);
-    const active = BOT_DEFS.filter(bot => bots[bot.id].enabled && !masterStop).length;
-    const chosen = BOT_DEFS.find(bot => bot.id === selected) || BOT_DEFS[0];
-    const update = (id: string, patch: Partial<BotState>) => setBots(current => ({ ...current, [id]: { ...current[id], ...patch } }));
-    const toggle = (id: string) => { setMasterStop(false); update(id, { enabled: !bots[id].enabled }); };
+    const { isAuthorized, authData, connectionStatus } = useApiBase();
+    const [engine] = React.useState(() => new AssassinSuperBotsEngine());
+    const [snapshot, setSnapshot] = React.useState<EngineSnapshot>(() => engine.snapshot());
+    const [selected, setSelected] = React.useState<AssassinBotId>('over-under');
+    const [error, setError] = React.useState('');
+    const [liveAck, setLiveAck] = React.useState(false);
+    const [showMarkets, setShowMarkets] = React.useState(false);
+    const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
+    const isDemo = authData?.is_virtual === 1;
+    const isReal = !!isAuthorized && !isDemo;
+    const trades = snapshot.trades;
+    const wins = trades.filter(trade => trade.status === 'WON').length;
+    const losses = trades.filter(trade => trade.status === 'LOST').length;
+    const open = trades.filter(trade => trade.status === 'OPEN').length;
+    const pnl = trades.filter(trade => trade.status === 'WON' || trade.status === 'LOST').reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
+    const activeBots = BOT_DEFS.filter(bot => snapshot.configs[bot.id].enabled).length;
+    const selectedConfig = snapshot.configs[selected];
+
+    React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
+    React.useEffect(() => { engine.setAccount(authData); }, [engine, authData]);
+    React.useEffect(() => () => engine.dispose(), [engine]);
+
+    const start = async (id: AssassinBotId) => {
+        setError('');
+        try { await engine.startBot(id); }
+        catch (reason: any) { setError(reason?.message || 'Unable to start this bot.'); }
+    };
+    const stop = (id: AssassinBotId) => { setError(''); engine.stopBot(id); };
 
     return (
         <main className="assassin-super">
             <style>{`
-                .assassin-super{--gold:#e5b84b;--panel:#111827;--line:rgba(229,184,75,.2);color:#eef2f8;background:radial-gradient(ellipse at 50% -20%,rgba(229,184,75,.13),transparent 48%),#080d16;padding:clamp(14px,2.5vw,30px);min-height:82vh;font-family:Inter,system-ui,sans-serif}
-                .as-wrap{max-width:1440px;margin:auto}.as-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:24px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(115deg,rgba(229,184,75,.12),rgba(17,24,39,.96) 48%,#101827);box-shadow:0 18px 55px #0005}
-                .as-kicker{font-size:10px;letter-spacing:3px;color:var(--gold);font-weight:800}.as-title{font-size:clamp(25px,4vw,42px);font-weight:900;letter-spacing:-1.4px;margin:7px 0}.as-sub{color:#9ca9bb;font-size:13px;max-width:650px;line-height:1.6}
-                .as-brand{display:flex;align-items:center;gap:12px}.as-mark{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,#f6d77b,#a9771d);color:#111;font-weight:1000;font-size:21px;box-shadow:0 7px 25px #e5b84b44}
-                .as-master{border:1px solid #8b3030;background:#321b22;color:#ffb4b4;border-radius:10px;padding:11px 15px;font-weight:800;cursor:pointer}.as-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.as-stat,.as-card,.as-detail{border:1px solid #263246;background:linear-gradient(160deg,#131d2c,#0d1420);border-radius:15px;padding:16px}.as-stat span{display:block;color:#8391a5;font-size:11px}.as-stat strong{display:block;font-size:24px;margin-top:7px}.as-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.as-card{position:relative;overflow:hidden;cursor:pointer;transition:.18s;border-color:#273348}.as-card.active{border-color:var(--bot-color);box-shadow:0 0 0 1px color-mix(in srgb,var(--bot-color) 30%,transparent),0 12px 32px #0004}.as-card:before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--bot-color)}.as-card-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.as-code{font-size:11px;color:var(--bot-color);letter-spacing:2px;font-weight:900}.as-state{font-size:10px;border-radius:20px;padding:5px 9px;background:#263246;color:#aebbd0}.as-state.on{background:#153c34;color:#75e0c1}.as-card h3{font-size:15px;letter-spacing:.5px;margin:15px 0 8px}.as-card p{color:#9ca9bb;font-size:12px;line-height:1.55;min-height:38px;margin:0}.as-contract{font-size:10px;color:var(--bot-color);font-weight:800;letter-spacing:1px;margin-top:14px}.as-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:17px}.as-run{border:0;border-radius:9px;padding:10px 17px;background:linear-gradient(135deg,#f2d27a,#c18b29);color:#17130a;font-weight:900;cursor:pointer}.as-run.stop{background:#3a2027;color:#ffb5b5;border:1px solid #713743}.as-detail{margin-top:16px}.as-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.as-detail h3{margin:0;font-size:16px}.as-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}.as-fields label{display:block;color:#8492a6;font-size:11px}.as-fields input{display:block;width:100%;box-sizing:border-box;margin-top:7px;border:1px solid #34445a;border-radius:8px;background:#0a111c;color:#fff;padding:10px}.as-markets{margin-top:16px;border:1px solid #263246;border-radius:13px;overflow:hidden}.as-market-toggle{width:100%;display:flex;justify-content:space-between;background:#111b2a;color:#dce5f2;border:0;padding:14px;text-align:left;font-weight:800;cursor:pointer}.as-market-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px}.as-market{font-size:11px;padding:9px;border:1px solid #2a374a;border-radius:8px;color:#b9c5d6}.as-note{margin-top:16px;border:1px solid #665126;background:#2b2415;color:#e8d39a;border-radius:12px;padding:13px;font-size:11px;line-height:1.6}.as-history{margin-top:16px}.as-empty{color:#8492a6;text-align:center;padding:25px;border:1px dashed #34445a;border-radius:10px;font-size:12px}
-                @media(max-width:760px){.as-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.as-grid{grid-template-columns:1fr}.as-fields{grid-template-columns:1fr}.as-market-list{grid-template-columns:repeat(2,minmax(0,1fr))}.as-hero{padding:18px}.as-master{width:100%}}
+                .assassin-super{--gold:#e5b84b;color:#edf2fa;background:radial-gradient(ellipse at 50% -20%,rgba(229,184,75,.14),transparent 48%),#080d16;padding:clamp(13px,2.5vw,30px);min-height:82vh;font-family:Inter,system-ui,sans-serif}
+                .as-wrap{max-width:1480px;margin:auto}.as-panel{border:1px solid #273449;background:linear-gradient(155deg,#131d2c,#0c1420);border-radius:15px;padding:16px}
+                .as-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:21px;border:1px solid rgba(229,184,75,.25);border-radius:18px;background:linear-gradient(115deg,rgba(229,184,75,.12),rgba(17,24,39,.96) 48%,#101827);box-shadow:0 18px 55px #0005}
+                .as-brand{display:flex;align-items:center;gap:14px}.as-logo{width:68px;height:68px;object-fit:contain;border-radius:13px;background:#0b111b}.as-kicker{font-size:10px;letter-spacing:2.5px;color:var(--gold);font-weight:900}.as-title{font-size:clamp(25px,4vw,41px);font-weight:950;letter-spacing:-1.3px;margin:6px 0}.as-sub{color:#9ca9bb;font-size:12px;max-width:720px;line-height:1.6}
+                .as-actions{display:flex;gap:9px;flex-wrap:wrap}.as-button{border:1px solid #3b4a60;border-radius:9px;padding:10px 14px;background:#172234;color:#eaf0f8;font-weight:850;font-size:11px;cursor:pointer}.as-button.gold{background:linear-gradient(135deg,#f2d27a,#c18b29);color:#17130a;border:0}.as-button.danger{border-color:#713743;background:#3a2027;color:#ffb5b5}.as-button:disabled{opacity:.45;cursor:not-allowed}
+                .as-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:16px 0}.as-stat{border:1px solid #263246;background:#111b29;border-radius:12px;padding:13px}.as-stat span{display:block;color:#8795a9;font-size:10px;letter-spacing:.6px}.as-stat strong{display:block;font-size:21px;margin-top:6px}
+                .as-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.as-card{position:relative;overflow:hidden;border:1px solid #273449;background:linear-gradient(155deg,#131d2c,#0c1420);border-radius:15px;padding:16px}.as-card.selected{border-color:var(--bot-color);box-shadow:0 0 0 1px color-mix(in srgb,var(--bot-color) 35%,transparent)}.as-card:before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--bot-color)}.as-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.as-code{font-size:10px;color:var(--bot-color);letter-spacing:1.8px;font-weight:900}.as-state{font-size:9px;border-radius:20px;padding:5px 8px;background:#263246;color:#aebbd0}.as-state.on{background:#153c34;color:#75e0c1}.as-card h3{font-size:15px;margin:12px 0 4px}.as-card p{font-size:11px;color:#9ca9bb;line-height:1.5;margin:0}.as-contract{font-size:10px;color:var(--bot-color);font-weight:900;letter-spacing:1px;margin-top:12px}.as-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}.as-mini{font-size:10px;color:#aab6c7}
+                .as-detail{margin-top:13px}.as-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.as-detail h3{margin:4px 0 0;font-size:15px}.as-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:15px}.as-fields label{display:block;color:#8492a6;font-size:10px}.as-fields input{display:block;width:100%;box-sizing:border-box;margin-top:6px;border:1px solid #34445a;border-radius:8px;background:#0a111c;color:#fff;padding:10px}.as-market-toggle{width:100%;display:flex;justify-content:space-between;background:#111b2a;color:#dce5f2;border:1px solid #29384c;border-radius:9px;padding:12px;text-align:left;font-weight:800;cursor:pointer;margin-top:14px}.as-market-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:8px}.as-market{font-size:10px;padding:9px;border:1px solid #2a374a;border-radius:8px;color:#b9c5d6}.as-tick{display:block;color:#77dfc0;font-size:10px;margin-top:4px}
+                .as-safety{margin-top:13px;border:1px solid #665126;background:#2b2415;color:#e8d39a;border-radius:11px;padding:13px;font-size:10px;line-height:1.6}.as-error{margin-top:12px;border:1px solid #8b3030;background:#321b22;color:#ffb4b4;border-radius:10px;padding:11px;font-size:11px}.as-status{margin-top:12px;color:#a8b6c9;font-size:11px}.as-table-wrap{overflow-x:auto;margin-top:12px}.as-table{width:100%;border-collapse:collapse;min-width:780px;font-size:10px}.as-table th,.as-table td{text-align:left;padding:10px;border-bottom:1px solid #28364a;white-space:nowrap}.as-table th{color:#8594a8;font-weight:800}.as-empty{color:#8492a6;text-align:center;padding:22px;border:1px dashed #34445a;border-radius:10px;font-size:11px}.as-live{display:flex;align-items:flex-start;gap:8px;margin-top:10px;color:#f3c979;font-size:10px}.as-live input{margin-top:2px}
+                @media(max-width:900px){.as-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.as-market-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+                @media(max-width:650px){.as-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.as-grid{grid-template-columns:1fr}.as-fields{grid-template-columns:1fr}.as-hero{padding:16px}.as-logo{width:54px;height:54px}.as-actions{width:100%}.as-actions .as-button{flex:1}}
             `}</style>
             <div className="as-wrap">
                 <header className="as-hero">
-                    <div className="as-brand"><div className="as-mark">MA</div><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SUITE</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four specialist trading systems. One command centre. Each bot is restricted to its own contract family and designed to scan the Volatility markets independently.</div></div></div>
-                    <button className="as-master" onClick={() => { setMasterStop(true); setBots(current => Object.fromEntries(Object.entries(current).map(([id, bot]) => [id, { ...bot, enabled: false }]))); }}>■ EMERGENCY STOP</button>
+                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four independent contract specialists. Shared live Deriv market feed across the verified Volatility universe, with separate strategy controls and settlement-based performance records.</div></div></div>
+                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
+
                 <section className="as-stats">
-                    <div className="as-stat"><span>ACTIVE BOT SCANNERS</span><strong>{active} / 4</strong></div>
-                    <div className="as-stat"><span>MARKETS IN SCOPE</span><strong>13</strong></div>
-                    <div className="as-stat"><span>CONFIRMED WINS</span><strong>0</strong></div>
-                    <div className="as-stat"><span>CONFIRMED LOSSES</span><strong>0</strong></div>
+                    <div className="as-stat"><span>ACTIVE BOTS</span><strong>{activeBots} / 4</strong></div>
+                    <div className="as-stat"><span>VERIFIED MARKETS</span><strong>{snapshot.markets.length || '—'} / 13</strong></div>
+                    <div className="as-stat"><span>OPEN CONTRACTS</span><strong>{open}</strong></div>
+                    <div className="as-stat"><span>CONFIRMED WINS</span><strong>{wins}</strong></div>
+                    <div className="as-stat"><span>CONFIRMED LOSSES</span><strong>{losses}</strong></div>
+                    <div className="as-stat"><span>REALIZED P/L</span><strong style={{ color: pnl >= 0 ? '#75e0c1' : '#ff9696' }}>{money(pnl, authData?.currency || 'USD')}</strong></div>
                 </section>
+
                 <section className="as-grid">
-                    {BOT_DEFS.map(bot => <article key={bot.id} className={`as-card ${selected === bot.id ? 'active' : ''}`} style={{ '--bot-color': bot.color } as React.CSSProperties & { '--bot-color': string }} onClick={() => setSelected(bot.id)}>
-                        <div className="as-card-top"><span className="as-code">SYSTEM {bot.code}</span><span className={`as-state ${bots[bot.id].enabled && !masterStop ? 'on' : ''}`}>{bots[bot.id].enabled && !masterStop ? 'SCANNER ARMED' : 'STANDBY'}</span></div>
-                        <h3>{bot.name}</h3><p>{bot.description}</p><div className="as-contract">{bot.contracts}</div>
-                        <div className="as-actions"><span style={{ color: '#8492a6', fontSize: 11 }}>Wins 0 · Losses 0 · P/L $0.00</span><button className={`as-run ${bots[bot.id].enabled ? 'stop' : ''}`} onClick={event => { event.stopPropagation(); toggle(bot.id); }}>{bots[bot.id].enabled ? 'STOP SCANNER' : 'ARM SCANNER'}</button></div>
-                    </article>)}
+                    {BOT_DEFS.map((bot, index) => {
+                        const config = snapshot.configs[bot.id];
+                        const botTrades = trades.filter(trade => trade.botId === bot.id);
+                        const botWins = botTrades.filter(trade => trade.status === 'WON').length;
+                        const botLosses = botTrades.filter(trade => trade.status === 'LOST').length;
+                        return <article key={bot.id} className={`as-card ${selected === bot.id ? 'selected' : ''}`} style={{ '--bot-color': bot.color } as React.CSSProperties} onClick={() => setSelected(bot.id)}>
+                            <div className="as-card-head"><span className="as-code">SPECIALIST 0{index + 1}</span><span className={`as-state ${config.enabled ? 'on' : ''}`}>{config.enabled ? 'SCANNING' : 'STANDBY'}</span></div>
+                            <h3>{bot.name}</h3><p>{bot.subtitle}. {bot.analysis}</p><div className="as-contract">{bot.contracts}</div>
+                            <div className="as-card-foot"><span className="as-mini">W {botWins} · L {botLosses} · {botTrades.length} trades</span>
+                                {config.enabled ? <button className="as-button danger" onClick={event => { event.stopPropagation(); stop(bot.id); }}>STOP BOT</button> : <button className="as-button gold" disabled={!isAuthorized} onClick={event => { event.stopPropagation(); void start(bot.id); }}>START BOT</button>}
+                            </div>
+                        </article>;
+                    })}
                 </section>
-                <section className="as-detail">
-                    <div className="as-detail-head"><div><div className="as-kicker">BOT CONFIGURATION</div><h3 style={{ marginTop: 5 }}>{chosen.name}</h3></div><span className="as-state">DEMO-FIRST · NO MARTINGALE</span></div>
+
+                <section className="as-panel as-detail">
+                    <div className="as-detail-head"><div><div className="as-kicker">BOT CONFIGURATION</div><h3>{BOT_DEFS.find(bot => bot.id === selected)?.name}</h3></div><span className="as-state">NO MARTINGALE · MAX 3 OPEN PER BOT</span></div>
                     <div className="as-fields">
-                        <label>Stake per trade (USD)<input value={bots[selected].stake} inputMode="decimal" onChange={e => update(selected, { stake: e.target.value })} /></label>
-                        <label>Minimum signal score<input value={bots[selected].minScore} inputMode="numeric" onChange={e => update(selected, { minScore: e.target.value })} /></label>
-                        <label>Max concurrent trades<input value={bots[selected].maxTrades} inputMode="numeric" onChange={e => update(selected, { maxTrades: e.target.value })} /></label>
+                        <label>Stake per contract ({authData?.currency || 'USD'})<input type="number" min="0.35" max="100" step="0.01" value={selectedConfig.stake} onChange={event => engine.updateConfig(selected, { stake: Number(event.target.value) })} /></label>
+                        <label>Minimum signal score (60–99)<input type="number" min="60" max="99" step="1" value={selectedConfig.minScore} onChange={event => engine.updateConfig(selected, { minScore: Number(event.target.value) })} /></label>
+                        <label>Maximum concurrent contracts (1–3)<input type="number" min="1" max="3" step="1" value={selectedConfig.maxTrades} onChange={event => engine.updateConfig(selected, { maxTrades: Number(event.target.value) })} /></label>
                     </div>
-                    <div className="as-markets"><button className="as-market-toggle" onClick={() => setMarketsOpen(!marketsOpen)}>13 VOLATILITY MARKETS <span>{marketsOpen ? '−' : '+'}</span></button>{marketsOpen && <div className="as-market-list">{MARKETS.map(market => <div className="as-market" key={market}>{market}</div>)}</div>}</div>
-                    <div className="as-note"><strong>Execution safety:</strong> This interface is the new bot control centre. The Deriv live tick/proposal/purchase/contract-settlement engine is not connected to these controls yet. Arming a scanner here does not place trades. No demo or real-money orders are sent, and win/loss totals remain zero until confirmed settlement records are integrated. Do not treat the displayed 85 score threshold as a proven win probability.</div>
+                    <button className="as-market-toggle" onClick={() => setShowMarkets(!showMarkets)}>LIVE DERIV VOLATILITY MARKET FEED <span>{showMarkets ? '−' : '+'}</span></button>
+                    {showMarkets && <div className="as-market-list">{snapshot.markets.length ? snapshot.markets.map(market => <div className="as-market" key={market.symbol}>{market.display_name}<span className="as-tick">{snapshot.ticks[market.symbol] !== undefined ? snapshot.ticks[market.symbol].toFixed(market.pip_size) : 'Waiting for tick'}</span></div>) : <div className="as-market">Market list loads when a bot is started.</div>}</div>
+                    {isReal && <div className="as-safety"><strong>REAL-MONEY MODE IS LOCKED BY DEFAULT.</strong> To unlock, confirm that you understand trades can lose the full stake, no strategy guarantees profit, and you are authorizing this app to place real Deriv contracts.</div>}
+                    {isReal && <label className="as-live"><input type="checkbox" checked={liveAck} onChange={event => { setLiveAck(event.target.checked); engine.setLiveUnlocked(false); }} /> I explicitly authorize real-money automated trading on the currently selected Deriv account and accept the risk of losing each stake.</label>}
+                    {isReal && <div style={{ marginTop: 9 }}><button className="as-button danger" disabled={!liveAck} onClick={() => { engine.setLiveUnlocked(true); setError(''); }}>UNLOCK LIVE TRADING FOR THIS SESSION</button></div>}
+                    <div className="as-safety"><strong>Analysis and safety:</strong> Live quotes and contract results come from Deriv. Rise/Fall uses a local technical-indicator ensemble (RSI, EMA, MACD, Bollinger Bands and Stochastic); digit bots use rolling last-digit statistics. This is quantitative rule-based scoring, not a connected external generative-AI model and not a calibrated probability of winning. Bots run demo-first, use fixed stakes, cap exposure at four open contracts total, and halt new entries at 20 settled trades/day or the daily loss limit (USD 10 demo; up to 2% of available real balance, capped at USD 10). Real-account purchases are additionally subject to Deriv OAuth trade-scope and account-match checks.</div>
+                    <div className="as-status">Connection: {String(connectionStatus)} · {snapshot.message}</div>
+                    {!isAuthorized && <div className="as-error">Authorize a Deriv account in the main app before starting scanners. No orders can be sent while disconnected.</div>}
+                    {error && <div className="as-error">{error}</div>}
                 </section>
-                <section className="as-detail as-history"><div className="as-detail-head"><h3>TRADE HISTORY</h3><span className="as-state">SETTLEMENT-VERIFIED ONLY</span></div><div className="as-empty">No settled trades recorded yet. Trade history will appear here after the Deriv execution and settlement service is connected.</div></section>
+
+                <section className="as-panel as-detail">
+                    <div className="as-detail-head"><div><div className="as-kicker">SETTLEMENT-VERIFIED RECORDS</div><h3>TRADING HISTORY</h3></div><span className="as-state">LOCAL BROWSER PERSISTENCE</span></div>
+                    <div className="as-actions" style={{ marginTop: 12 }}>{(['ALL', 'OPEN', 'WON', 'LOST'] as const).map(filter => <button key={filter} className={`as-button ${historyFilter === filter ? 'gold' : ''}`} onClick={() => setHistoryFilter(filter)}>{filter}</button>)}</div>
+                    <div className="as-table-wrap">{trades.filter(trade => historyFilter === 'ALL' || trade.status === historyFilter).length ? <table className="as-table"><thead><tr><th>TIME</th><th>BOT</th><th>MARKET</th><th>CONTRACT</th><th>STAKE</th><th>STATUS</th><th>PROFIT</th></tr></thead><tbody>{trades.filter(trade => historyFilter === 'ALL' || trade.status === historyFilter).map(trade => <tr key={trade.id}><td>{time(trade.purchasedAt)}</td><td>{trade.botId.toUpperCase()}</td><td>{trade.market}</td><td>{trade.contractType}{trade.barrier !== undefined ? ` ${trade.barrier}` : ''}</td><td>{money(trade.buyPrice, authData?.currency || 'USD')}</td><td><span className={`as-state ${trade.status === 'WON' ? 'on' : ''}`}>{trade.status}</span></td><td style={{ color: Number(trade.profit || 0) >= 0 ? '#75e0c1' : '#ff9696' }}>{trade.profit === undefined ? '—' : money(trade.profit, authData?.currency || 'USD')}</td></tr>)}</tbody></table> : <div className="as-empty">No trades in this filter. Records appear after Deriv confirms a purchase and settlement.</div>}</div>
+                    <div className="as-safety">History is saved in this browser's local storage and survives reloads on this device/browser. It is not yet synchronized to a server or shared across devices because this repository has no configured trading-history database service.</div>
+                </section>
             </div>
         </main>
     );

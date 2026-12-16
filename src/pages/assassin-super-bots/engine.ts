@@ -177,7 +177,7 @@ function calculateIndicators(input: PriceBar[]): IndicatorPack | null {
 }
 function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) {
     const digits = ticks.slice(-200).map(value => lastDigit(value, decimals));
-    if (digits.length < 80) return null;
+    if (digits.length < 20) return null;
     const counts = Array.from({ length: 10 }, (_, digit) => digits.filter(value => value === digit).length);
     const even = counts.filter((_, digit) => digit % 2 === 0).reduce((a, b) => a + b, 0) / digits.length;
     const over = counts.slice(5).reduce((a, b) => a + b, 0) / digits.length;
@@ -185,19 +185,19 @@ function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) 
     if (botId === 'over-under') {
         const type: ContractType = over >= 0.5 ? 'DIGITOVER' : 'DIGITUNDER';
         const probability = type === 'DIGITOVER' ? over : 1 - over;
-        return { type, barrier: type === 'DIGITOVER' ? '4' : '5', score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Over-4 frequency ${round(over * 100, 1)}%; 200-tick sample` };
+        return { type, barrier: type === 'DIGITOVER' ? '4' : '5', score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Over-4 frequency ${round(over * 100, 1)}%; rolling M1 sample (${digits.length} ticks)` };
     }
     if (botId === 'even-odd') {
         const type: ContractType = even >= 0.5 ? 'DIGITEVEN' : 'DIGITODD';
         const probability = type === 'DIGITEVEN' ? even : 1 - even;
-        return { type, score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Even-digit frequency ${round(even * 100, 1)}%; 200-tick sample` };
+        return { type, score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Even-digit frequency ${round(even * 100, 1)}%; rolling M1 sample (${digits.length} ticks)` };
     }
     const rare = sorted[0];
     const common = sorted[9];
     const match = common.probability >= 0.15;
     const chosenDigit = match ? common : rare;
     const score = match ? Math.round(50 + common.probability * 250) : Math.round(50 + (1 - rare.probability) * 50);
-    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(chosenDigit.digit), score: Math.min(95, score), detail: `${match ? 'Most frequent' : 'Least frequent'} digit ${chosenDigit.digit}; rolling 200-tick distribution` };
+    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(chosenDigit.digit), score: Math.min(95, score), detail: `${match ? 'Most frequent' : 'Least frequent'} digit ${chosenDigit.digit}; rolling M1 distribution (${digits.length} ticks)` };
 }
 
 export class AssassinSuperBotsEngine {

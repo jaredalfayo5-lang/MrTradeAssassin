@@ -154,6 +154,7 @@ export class AssassinSuperBotsEngine {
         this.currency = account?.currency || 'USD';
         this.balance = safeNumber(account?.balance);
         this.connected = !!api_base.api && api_base.api.connection.readyState === 1 && api_base.is_authorized;
+        if (this.connected) this.ensureContractListener();
         this.emit();
     }
     setLiveUnlocked(unlocked: boolean) { this.liveUnlocked = unlocked; this.emit(); }
@@ -203,11 +204,7 @@ export class AssassinSuperBotsEngine {
         this.tickSubscription = api_base.api!.onMessage().subscribe(({ data }: any) => {
             if (data?.msg_type === 'tick' && data.tick?.symbol) this.onTick(data.tick);
         });
-        if (!this.contractSubscription) {
-            this.contractSubscription = api_base.api!.onMessage().subscribe(({ data }: any) => {
-                if (data?.msg_type === 'proposal_open_contract' && data.proposal_open_contract) this.onContract(data.proposal_open_contract);
-            });
-        }
+        this.ensureContractListener();
         this.connected = true; this.started = true;
         this.message = 'Subscribing to live ticks across all 13 verified Volatility markets…'; this.emit();
         this.tickRequests = this.markets.map(async market => {
@@ -291,7 +288,14 @@ export class AssassinSuperBotsEngine {
         this.trades = [trade, ...this.trades].slice(0, 500);
         this.message = `Purchased ${signal.type} on ${market.display_name}. Awaiting Deriv settlement.`;
         this.emit();
-        await doUntilDone(() => api_base.api!.send({ proposal_open_contract: 1, contract_id: trade.contractId, subscribe: 1 }), [], api_base);
+
+    }
+    private ensureContractListener() {
+        if (!this.contractSubscription && api_base.api) {
+            this.contractSubscription = api_base.api.onMessage().subscribe(({ data }: any) => {
+                if (data?.msg_type === 'proposal_open_contract' && data.proposal_open_contract) this.onContract(data.proposal_open_contract);
+            });
+        }
     }
     dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; }
     private onContract(contract: any) {

@@ -120,6 +120,8 @@ export class AssassinSuperBotsEngine {
     private trades: TradeRecord[] = [];
     private tickSubscription: any = null;
     private contractSubscription: any = null;
+    private contractApi: any = null;
+    private reconciledLoginId = '';
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
     private lastTradeTick = new Map<string, number>();
     private inFlight = new Set<string>();
@@ -158,6 +160,7 @@ export class AssassinSuperBotsEngine {
         if (nextLoginId !== this.accountLoginId) {
             if (this.accountLoginId && IDS.some(id => this.configs[id].enabled)) this.emergencyStop();
             this.liveUnlocked = false;
+            this.reconciledLoginId = ''; 
         }
         this.accountLoginId = nextLoginId;
         this.demoAccount = !!nextLoginId && isDemoAccount(nextLoginId);
@@ -323,13 +326,25 @@ export class AssassinSuperBotsEngine {
 
     }
     private ensureContractListener() {
-        if (!this.contractSubscription && api_base.api) {
+        if (!api_base.api) return;
+        if (this.contractApi !== api_base.api) {
+            this.contractSubscription?.unsubscribe?.();
+            this.contractApi = api_base.api;
             this.contractSubscription = api_base.api.onMessage().subscribe(({ data }: any) => {
                 if (data?.msg_type === 'proposal_open_contract' && data.proposal_open_contract) this.onContract(data.proposal_open_contract);
             });
+            this.reconciledLoginId = '';
+        }
+        if (this.accountLoginId && this.reconciledLoginId !== this.accountLoginId) {
+            this.reconciledLoginId = this.accountLoginId;
+            this.trades.filter(trade => trade.status === 'OPEN').forEach(trade => {
+                void doUntilDone(() => api_base.api!.send({ proposal_open_contract: 1, contract_id: trade.contractId }), [], api_base)
+                    .then((response: any) => { if (response?.proposal_open_contract) this.onContract(response.proposal_open_contract); })
+                    .catch((error: any) => { this.message = `Could not reconcile contract ${trade.contractId}: ${error?.error?.message || error.message || 'Deriv request failed'}`; this.emit(); });
+            });
         }
     }
-    dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; }
+    dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; this.contractApi = null; }
     private onContract(contract: any) {
         const contractId = Number(contract.contract_id);
         const index = this.trades.findIndex(trade => trade.contractId === contractId && trade.status === 'OPEN');

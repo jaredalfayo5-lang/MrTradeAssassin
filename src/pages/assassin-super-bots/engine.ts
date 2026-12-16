@@ -115,7 +115,7 @@ export class AssassinSuperBotsEngine {
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
     private lastTradeTick = new Map<string, number>();
     private inFlight = new Set<string>();
-    private tickRequests: Promise<unknown>[] = [];
+    private tickRequests: Promise<unknown>[] = [];\n    private tickSubscriptionIds: string[] = [];\n    private accountLoginId = '';
     private message = 'Connect and authorize a Deriv account to start.';
     private connected = false;
     private started = false;

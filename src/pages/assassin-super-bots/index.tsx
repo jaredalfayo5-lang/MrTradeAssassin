@@ -4,10 +4,10 @@ import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './eng
 import { isDemoAccount } from '@/utils/account-helpers';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
-    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Rolling last-digit distribution, barrier frequency and sample stability.' },
-    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'Rolling parity frequency, streak context and deviation from baseline.' },
-    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'Digit-frequency distribution and rare/common digit selection.' },
-    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'RSI, EMA 12/26, MACD histogram, Bollinger Bands and Stochastic.' },
+    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Rolling one-minute last-digit distribution, barrier frequency and M1 market-regime confirmation.' },
+    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'Rolling one-minute parity frequency, streak context and M1 market-regime confirmation.' },
+    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'One-minute digit-frequency distribution, rare/common digit selection and M1 market-regime confirmation.' },
+    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'M1 RSI, EMA/SMA, MACD, Bollinger, Stochastic, ATR, ADX, CCI, Williams %R, ROC, Momentum, Ichimoku and Parabolic SAR.' },
 ];
 const money = (value: number, currency = 'USD') => `${value < 0 ? '-' : ''}${currency} ${Math.abs(value).toFixed(2)}`;
 const time = (value?: number) => value ? new Date(value).toLocaleString() : '—';
@@ -60,7 +60,7 @@ export default function AssassinSuperBots() {
             `}</style>
             <div className="as-wrap">
                 <header className="as-hero">
-                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four independent contract specialists. Shared live Deriv market feed across the verified Volatility universe, with separate strategy controls and settlement-based performance records.</div></div></div>
+                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four independent contract specialists. Shared live Deriv feed, rolling one-minute candles, multi-indicator confluence and strongest-of-13 opportunity selection.</div></div></div>
                     <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
 

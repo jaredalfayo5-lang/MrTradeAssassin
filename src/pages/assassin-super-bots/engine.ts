@@ -1,4 +1,5 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
+import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -90,7 +91,7 @@ function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) 
     if (botId === 'over-under') {
         const type: ContractType = over >= 0.5 ? 'DIGITOVER' : 'DIGITUNDER';
         const probability = type === 'DIGITOVER' ? over : 1 - over;
-        return { type, barrier: type === 'DIGITOVER' ? '4' : '5', score: Math.round(50 + Math.abs(probability - 0.5) * 100), detail: `Over-4 frequency ${round(over * 100, 1)}%; 200-tick sample` };
+        return { type, barrier: type === 'DIGITOVER' ? '4' : '5', score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Over-4 frequency ${round(over * 100, 1)}%; 200-tick sample` };
     }
     if (botId === 'even-odd') {
         const type: ContractType = even >= 0.5 ? 'DIGITEVEN' : 'DIGITODD';
@@ -256,10 +257,10 @@ export class AssassinSuperBotsEngine {
             duration_unit: 't', underlying_symbol: market.symbol,
         };
         if (signal.barrier !== undefined) request.barrier = signal.barrier;
-        const proposalResponse: any = await api_base.api.send(request);
+        const proposalResponse: any = await doUntilDone(() => api_base.api!.send(request), [], api_base);
         const proposal = proposalResponse?.proposal;
         if (!proposal?.id || !Number.isFinite(Number(proposal.ask_price))) throw new Error(proposalResponse?.error?.message || 'Deriv did not return a valid proposal.');
-        const buyResponse: any = await api_base.api.send({ buy: proposal.id, price: Number(proposal.ask_price) });
+        const buyResponse: any = await doUntilDone(() => api_base.api!.send({ buy: proposal.id, price: Number(proposal.ask_price) }), [], api_base);
         const buy = buyResponse?.buy;
         if (!buy?.contract_id) throw new Error(buyResponse?.error?.message || 'Deriv did not confirm the purchase.');
         const trade: TradeRecord = {
@@ -272,7 +273,7 @@ export class AssassinSuperBotsEngine {
         this.trades = [trade, ...this.trades].slice(0, 500);
         this.message = `Purchased ${signal.type} on ${market.display_name}. Awaiting Deriv settlement.`;
         this.emit();
-        await api_base.api.send({ proposal_open_contract: 1, contract_id: trade.contractId, subscribe: 1 });
+        await doUntilDone(() => api_base.api!.send({ proposal_open_contract: 1, contract_id: trade.contractId, subscribe: 1 }), [], api_base);
     }
     dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; }\n    private onContract(contract: any) {
         const contractId = Number(contract.contract_id);

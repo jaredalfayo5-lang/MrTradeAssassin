@@ -96,14 +96,14 @@ function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) 
     if (botId === 'even-odd') {
         const type: ContractType = even >= 0.5 ? 'DIGITEVEN' : 'DIGITODD';
         const probability = type === 'DIGITEVEN' ? even : 1 - even;
-        return { type, score: Math.round(50 + Math.abs(probability - 0.5) * 100), detail: `Even-digit frequency ${round(even * 100, 1)}%; 200-tick sample` };
+        return { type, score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Even-digit frequency ${round(even * 100, 1)}%; 200-tick sample` };
     }
     const rare = sorted[0];
     const common = sorted[9];
-    const matchScore = Math.round(50 + Math.abs(rare.probability - 0.1) * 300);
-    const differScore = Math.round(50 + common.probability * 30);
-    const match = matchScore >= differScore;
-    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(match ? rare.digit : common.digit), score: Math.min(95, Math.max(matchScore, differScore)), detail: `${match ? 'Least frequent' : 'Most frequent'} digit ${match ? rare.digit : common.digit}; rolling 200-tick distribution` };
+    const differScore = Math.round(50 + (1 - common.probability) * 50);
+    const matchScore = Math.round(50 + (1 - rare.probability) * 50);
+    const match = matchScore > differScore + 8;
+    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(match ? rare.digit : common.digit), score: Math.min(95, match ? matchScore : differScore), detail: `${match ? 'Least frequent' : 'Most frequent'} digit ${match ? rare.digit : common.digit}; rolling 200-tick distribution` };
 }
 
 export class AssassinSuperBotsEngine {
@@ -116,7 +116,9 @@ export class AssassinSuperBotsEngine {
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
     private lastTradeTick = new Map<string, number>();
     private inFlight = new Set<string>();
-    private tickRequests: Promise<unknown>[] = [];\n    private tickSubscriptionIds: string[] = [];\n    private accountLoginId = '';
+    private tickRequests: Promise<unknown>[] = [];
+    private tickSubscriptionIds: string[] = [];
+    private accountLoginId = '';
     private message = 'Connect and authorize a Deriv account to start.';
     private connected = false;
     private started = false;
@@ -133,7 +135,7 @@ export class AssassinSuperBotsEngine {
     }
     subscribe(listener: (snapshot: EngineSnapshot) => void) {
         this.listeners.add(listener); listener(this.snapshot());
-        return () => this.listeners.delete(listener);
+        return () => { this.listeners.delete(listener); };
     }
     snapshot(): EngineSnapshot {
         const latest: Record<string, number> = {};
@@ -145,6 +147,9 @@ export class AssassinSuperBotsEngine {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ configs: this.configs, trades: this.trades.slice(0, 500) })); } catch (error) { console.warn('Could not persist Assassin bot history in this browser', error); }
     }
     setAccount(account: { is_virtual?: number; currency?: string; balance?: number } | null) {
+        const nextLoginId = String((account as any)?.loginid || '');
+        if (nextLoginId !== this.accountLoginId) this.liveUnlocked = false;
+        this.accountLoginId = nextLoginId;
         this.demoAccount = account?.is_virtual === 1;
         this.currency = account?.currency || 'USD';
         this.balance = safeNumber(account?.balance);
@@ -197,19 +202,32 @@ export class AssassinSuperBotsEngine {
         this.ticks = new Map(this.markets.map(market => [market.symbol, []]));
         this.tickSubscription = api_base.api!.onMessage().subscribe(({ data }: any) => {
             if (data?.msg_type === 'tick' && data.tick?.symbol) this.onTick(data.tick);
-            if (data?.msg_type === 'proposal_open_contract' && data.proposal_open_contract) this.onContract(data.proposal_open_contract);
         });
+        if (!this.contractSubscription) {
+            this.contractSubscription = api_base.api!.onMessage().subscribe(({ data }: any) => {
+                if (data?.msg_type === 'proposal_open_contract' && data.proposal_open_contract) this.onContract(data.proposal_open_contract);
+            });
+        }
         this.connected = true; this.started = true;
         this.message = 'Subscribing to live ticks across all 13 verified Volatility markets…'; this.emit();
-        this.tickRequests = this.markets.map(market => api_base.api!.send({ ticks: market.symbol, subscribe: 1 }).catch((error: any) => {
-            this.message = `Market feed error (${market.display_name}): ${error?.error?.message || error.message || 'subscription failed'}`; this.emit();
-        }));
-        await Promise.all(this.tickRequests);
+        this.tickRequests = this.markets.map(async market => {
+            try {
+                const response: any = await doUntilDone(() => api_base.api!.send({ ticks: market.symbol, subscribe: 1 }), [], api_base);
+                const subscriptionId = response?.subscription?.id;
+                if (subscriptionId) this.tickSubscriptionIds.push(String(subscriptionId));
+                if (response?.tick) this.onTick(response.tick);
+            } catch (error: any) {
+                this.message = `Market feed error (${market.display_name}): ${error?.error?.message || error.message || 'subscription failed'}`; this.emit();
+                throw error;
+            }
+        });
+        try { await Promise.all(this.tickRequests); } catch (error) { this.stopMarketFeed(); throw error; }
         this.message = 'Live market feed connected. Waiting for qualifying signals.'; this.emit();
     }
     private stopMarketFeed() {
         this.tickSubscription?.unsubscribe?.(); this.tickSubscription = null;
-        this.markets.forEach(market => { api_base.api?.send({ forget: 'ticks', symbol: market.symbol }).catch(() => undefined); });
+        this.tickSubscriptionIds.forEach(id => { if (api_base.api) void doUntilDone(() => api_base.api!.send({ forget: id }), [], api_base).catch(() => undefined); });
+        this.tickSubscriptionIds = [];
         this.started = false; this.connected = false; this.tickRequests = [];
     }
     private onTick(tick: any) {
@@ -275,7 +293,8 @@ export class AssassinSuperBotsEngine {
         this.emit();
         await doUntilDone(() => api_base.api!.send({ proposal_open_contract: 1, contract_id: trade.contractId, subscribe: 1 }), [], api_base);
     }
-    dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; }\n    private onContract(contract: any) {
+    dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; }
+    private onContract(contract: any) {
         const contractId = Number(contract.contract_id);
         const index = this.trades.findIndex(trade => trade.contractId === contractId && trade.status === 'OPEN');
         if (index < 0) return;

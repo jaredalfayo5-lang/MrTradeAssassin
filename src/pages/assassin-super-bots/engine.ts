@@ -67,6 +67,11 @@ function technicalSignal(values: number[]) {
     const upper = mean + 2 * deviation, lower = mean - 2 * deviation;
     const recentHigh = Math.max(...tail.slice(-14)), recentLow = Math.min(...tail.slice(-14));
     const stochastic = recentHigh === recentLow ? 50 : ((current - recentLow) / (recentHigh - recentLow)) * 100;
+    const recentMoves = tail.slice(-15).slice(1).map((value, index) => value - tail.slice(-15)[index]);
+    const atr = recentMoves.reduce((sum, move) => sum + Math.abs(move), 0) / Math.max(1, recentMoves.length);
+    const positiveMove = recentMoves.reduce((sum, move) => sum + Math.max(0, move), 0);
+    const negativeMove = recentMoves.reduce((sum, move) => sum + Math.max(0, -move), 0);
+    const adxProxy = positiveMove + negativeMove === 0 ? 0 : Math.abs(positiveMove - negativeMove) / (positiveMove + negativeMove) * 100;
     let up = 0, down = 0;
     if (current > fast) up += 1;
     if (fast > slow) up += 1; else down += 1;
@@ -74,12 +79,13 @@ function technicalSignal(values: number[]) {
     if (relativeStrength > 52 && relativeStrength < 75) up += 1;
     if (relativeStrength < 48 && relativeStrength > 25) down += 1;
     if (current > mean && stochastic > 50) up += 1;
+    if (adxProxy > 20) { if (positiveMove > negativeMove) up += 0.5; else down += 0.5; }
     if (current < mean && stochastic < 50) down += 1;
     if (current > upper) down += 0.5;
     if (current < lower) up += 0.5;
     const direction = up > down ? 'CALL' : down > up ? 'PUT' : null;
     const score = Math.min(96, 50 + Math.abs(up - down) * 9 + Math.min(8, Math.abs(momentum) / Math.max(deviation, 1e-9) * 5));
-    return { direction, score: Math.round(score), rsi: round(relativeStrength, 1), emaFast: round(fast, 5), emaSlow: round(slow, 5), macd: round(macdHistogram, 6), bollinger: { upper: round(upper, 5), lower: round(lower, 5) }, stochastic: round(stochastic, 1) };
+    return { direction, score: Math.round(score), rsi: round(relativeStrength, 1), emaFast: round(fast, 5), emaSlow: round(slow, 5), macd: round(macdHistogram, 6), bollinger: { upper: round(upper, 5), lower: round(lower, 5) }, stochastic: round(stochastic, 1), atr: round(atr, 6), adx: round(adxProxy, 1) };
 }
 function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) {
     const digits = ticks.slice(-200).map(value => lastDigit(value, decimals));
@@ -198,7 +204,7 @@ export class AssassinSuperBotsEngine {
         if (symbols.length !== 13) throw new Error(`Deriv returned ${symbols.length} matching Volatility symbols, not 13. Trading is blocked until the full 13-symbol universe can be verified.`);
         this.markets = symbols.map((item: any) => ({
             symbol: item.symbol, display_name: item.display_name,
-            pip_size: item.pip_size ? Math.max(0, Math.round(-Math.log10(Number(item.pip_size)))) : safeNumber(item.pip, 2),
+            pip_size: (() => { const pip = safeNumber(item.pip_size ?? item.pip, 2); return pip > 0 && pip < 1 ? Math.max(0, Math.round(-Math.log10(pip))) : Math.max(0, Math.round(pip)); })(),
         }));
         this.ticks = new Map(this.markets.map(market => [market.symbol, []]));
         this.tickSubscription = api_base.api!.onMessage().subscribe(({ data }: any) => {
@@ -244,7 +250,7 @@ export class AssassinSuperBotsEngine {
         const today = new Date().toDateString();
         const settledToday = this.trades.filter(trade => trade.settledAt && new Date(trade.settledAt).toDateString() === today);
         const dailyProfit = settledToday.reduce((sum, trade) => sum + safeNumber(trade.profit), 0);
-        const dailyLossLimit = this.demoAccount ? 10 : Math.max(1, Math.min(10, this.balance * 0.02));
+        const dailyLossLimit = this.demoAccount ? 10 : Math.max(0.01, Math.min(10, this.balance * 0.02));
         if (settledToday.length >= 20 || dailyProfit <= -dailyLossLimit) {
             this.configs = Object.fromEntries(IDS.map(bot => [bot, { ...this.configs[bot], enabled: false }])) as Record<AssassinBotId, BotConfig>;
             this.message = dailyProfit <= -dailyLossLimit
@@ -262,7 +268,7 @@ export class AssassinSuperBotsEngine {
         if (id === 'rise-fall') {
             const analysis = technicalSignal(values);
             if (!analysis.direction || analysis.score < config.minScore) return;
-            signal = { type: analysis.direction as ContractType, score: analysis.score, detail: `RSI ${analysis.rsi}; EMA12/26 ${analysis.emaFast}/${analysis.emaSlow}; MACD ${analysis.macd}; Bollinger ${analysis.bollinger.lower}–${analysis.bollinger.upper}; Stochastic ${analysis.stochastic}` };
+            signal = { type: analysis.direction as ContractType, score: analysis.score, detail: `RSI ${analysis.rsi}; EMA12/26 ${analysis.emaFast}/${analysis.emaSlow}; MACD ${analysis.macd}; Bollinger ${analysis.bollinger.lower}–${analysis.bollinger.upper}; Stochastic ${analysis.stochastic}; ATR ${analysis.atr}; ADX ${analysis.adx}` };
         } else {
             signal = analyseDigits(values, market.pip_size, id);
             if (!signal || signal.score < config.minScore) return;

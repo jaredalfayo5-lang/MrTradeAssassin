@@ -274,7 +274,7 @@ export class AssassinSuperBotsEngine {
         this.emit();
         await api_base.api.send({ proposal_open_contract: 1, contract_id: trade.contractId, subscribe: 1 });
     }
-    private onContract(contract: any) {
+    dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; }\n    private onContract(contract: any) {
         const contractId = Number(contract.contract_id);
         const index = this.trades.findIndex(trade => trade.contractId === contractId && trade.status === 'OPEN');
         if (index < 0) return;

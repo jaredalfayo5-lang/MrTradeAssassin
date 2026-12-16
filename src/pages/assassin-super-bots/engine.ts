@@ -72,7 +72,7 @@ function technicalSignal(values: number[]) {
     const atr = recentMoves.reduce((sum, move) => sum + Math.abs(move), 0) / Math.max(1, recentMoves.length);
     const positiveMove = recentMoves.reduce((sum, move) => sum + Math.max(0, move), 0);
     const negativeMove = recentMoves.reduce((sum, move) => sum + Math.max(0, -move), 0);
-    const adxProxy = positiveMove + negativeMove === 0 ? 0 : Math.abs(positiveMove - negativeMove) / (positiveMove + negativeMove) * 100;
+    const directionStrength = positiveMove + negativeMove === 0 ? 0 : Math.abs(positiveMove - negativeMove) / (positiveMove + negativeMove) * 100;
     let up = 0, down = 0;
     if (current > fast) up += 1;
     if (fast > slow) up += 1; else down += 1;
@@ -280,7 +280,7 @@ export class AssassinSuperBotsEngine {
         if (id === 'rise-fall') {
             const analysis = technicalSignal(values);
             if (!analysis.direction || analysis.score < config.minScore) return;
-            signal = { type: analysis.direction as ContractType, score: analysis.score, detail: `RSI ${analysis.rsi}; EMA12/26 ${analysis.emaFast}/${analysis.emaSlow}; MACD ${analysis.macd}; Bollinger ${analysis.bollinger.lower}–${analysis.bollinger.upper}; Stochastic ${analysis.stochastic}; ATR ${analysis.atr}; ADX ${analysis.adx}` };
+            signal = { type: analysis.direction as ContractType, score: analysis.score, detail: `RSI ${analysis.rsi}; EMA12/26 ${analysis.emaFast}/${analysis.emaSlow}; MACD ${analysis.macd}; Bollinger ${analysis.bollinger.lower}–${analysis.bollinger.upper}; Stochastic ${analysis.stochastic}; ATR ${analysis.atr}; directional-movement proxy ${analysis.directionStrength}` };
         } else {
             signal = analyseDigits(values, market.pip_size, id);
             if (!signal || signal.score < config.minScore) return;

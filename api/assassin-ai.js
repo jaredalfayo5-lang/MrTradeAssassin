@@ -40,10 +40,13 @@ module.exports = async function handler(req, res) {
     const key = `${botId}:${symbol}`;
     const now = Date.now();
     const last = recentRequests.get(key) || 0;
-    if (now - last < 45000) {
-        return res.status(429).json({ error: 'ai_rate_limited', retry_after_ms: 45000 - (now - last) });
+    if (now - last < 4000) {
+        return res.status(429).json({ error: 'ai_rate_limited', retry_after_ms: 4000 - (now - last) });
     }
     recentRequests.set(key, now);
+    if (recentRequests.size > 500) {
+        for (const [requestKey, timestamp] of recentRequests) if (now - timestamp > 60000) recentRequests.delete(requestKey);
+    }
 
     const prompt = {
         bot: botId,

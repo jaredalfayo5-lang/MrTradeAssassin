@@ -241,6 +241,17 @@ export class AssassinSuperBotsEngine {
     }
     private async evaluate(id: AssassinBotId, market: Market, values: number[]) {
         const config = this.configs[id];
+        const today = new Date().toDateString();
+        const settledToday = this.trades.filter(trade => trade.settledAt && new Date(trade.settledAt).toDateString() === today);
+        const dailyProfit = settledToday.reduce((sum, trade) => sum + safeNumber(trade.profit), 0);
+        const dailyLossLimit = this.demoAccount ? 10 : Math.max(1, Math.min(10, this.balance * 0.02));
+        if (settledToday.length >= 20 || dailyProfit <= -dailyLossLimit) {
+            this.configs = Object.fromEntries(IDS.map(bot => [bot, { ...this.configs[bot], enabled: false }])) as Record<AssassinBotId, BotConfig>;
+            this.message = dailyProfit <= -dailyLossLimit
+                ? `Daily loss limit reached (${round(dailyProfit)} ${this.currency}); all bots stopped.`
+                : 'Daily limit reached (20 settled contracts); all bots stopped.';
+            this.stopMarketFeed(); this.emit(); return;
+        }
         const key = `${id}:${market.symbol}`;
         if (!config.enabled || values.length < (id === 'rise-fall' ? 80 : 80) || this.inFlight.has(key)) return;
         const openCount = this.trades.filter(trade => trade.botId === id && trade.status === 'OPEN').length;
@@ -265,6 +276,7 @@ export class AssassinSuperBotsEngine {
     private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number) {
         const isReal = !this.demoAccount;
         if (isReal && !this.liveUnlocked) throw new Error('Live trading is locked.');
+        if (isReal && stake > this.balance * 0.02) throw new Error('Stake exceeds the 2% per-trade live risk cap for this account balance.');
         if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization was lost.');
         const request: any = {
             proposal: 1, amount: stake, basis: 'stake', contract_type: signal.type,
@@ -306,7 +318,7 @@ export class AssassinSuperBotsEngine {
         const updated = { ...current, profit: safeNumber(contract.profit, current.profit), payout: safeNumber(contract.payout, current.payout) };
         if (contract.is_sold || contract.is_expired) {
             const profit = safeNumber(contract.profit, 0);
-            updated.status = profit > 0 ? 'WON' : 'LOST';
+            updated.status = profit > 0 ? 'WON' : profit < 0 ? 'LOST' : 'UNKNOWN';
             updated.settledAt = Date.now();
             this.message = `Settled ${current.market}: ${updated.status} (${profit >= 0 ? '+' : ''}${round(profit)} ${this.currency}).`;
         }

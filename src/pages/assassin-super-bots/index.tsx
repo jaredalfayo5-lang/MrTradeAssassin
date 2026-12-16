@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
-import { AssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
+import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Rolling last-digit distribution, barrier frequency and sample stability.' },
@@ -13,11 +13,12 @@ const time = (value?: number) => value ? new Date(value).toLocaleString() : '—
 
 export default function AssassinSuperBots() {
     const { isAuthorized, authData, connectionStatus } = useApiBase();
-    const [engine] = React.useState(() => new AssassinSuperBotsEngine());
+    const [engine] = React.useState(() => getAssassinSuperBotsEngine());
     const [snapshot, setSnapshot] = React.useState<EngineSnapshot>(() => engine.snapshot());
     const [selected, setSelected] = React.useState<AssassinBotId>('over-under');
     const [error, setError] = React.useState('');
     const [liveAck, setLiveAck] = React.useState(false);
+    const [liveUnlocked, setLiveUnlocked] = React.useState(false);
     const [showMarkets, setShowMarkets] = React.useState(false);
     const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
     const isDemo = authData?.is_virtual === 1;
@@ -32,7 +33,7 @@ export default function AssassinSuperBots() {
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
     React.useEffect(() => { engine.setAccount(authData); }, [engine, authData]);
-    React.useEffect(() => () => engine.dispose(), [engine]);
+    React.useEffect(() => { setLiveAck(false); setLiveUnlocked(false); engine.setLiveUnlocked(false); }, [engine, authData?.loginid]);
 
     const start = async (id: AssassinBotId) => {
         setError('');
@@ -77,11 +78,11 @@ export default function AssassinSuperBots() {
                         const botTrades = trades.filter(trade => trade.botId === bot.id);
                         const botWins = botTrades.filter(trade => trade.status === 'WON').length;
                         const botLosses = botTrades.filter(trade => trade.status === 'LOST').length;
-                        return <article key={bot.id} className={`as-card ${selected === bot.id ? 'selected' : ''}`} style={{ '--bot-color': bot.color } as React.CSSProperties} onClick={() => setSelected(bot.id)}>
+                        return <article key={bot.id} className={`as-card ${selected === bot.id ? 'selected' : ''}`} style={{ '--bot-color': bot.color } as React.CSSProperties & { '--bot-color': string }} onClick={() => setSelected(bot.id)}>
                             <div className="as-card-head"><span className="as-code">SPECIALIST 0{index + 1}</span><span className={`as-state ${config.enabled ? 'on' : ''}`}>{config.enabled ? 'SCANNING' : 'STANDBY'}</span></div>
                             <h3>{bot.name}</h3><p>{bot.subtitle}. {bot.analysis}</p><div className="as-contract">{bot.contracts}</div>
                             <div className="as-card-foot"><span className="as-mini">W {botWins} · L {botLosses} · {botTrades.length} trades</span>
-                                {config.enabled ? <button className="as-button danger" onClick={event => { event.stopPropagation(); stop(bot.id); }}>STOP BOT</button> : <button className="as-button gold" disabled={!isAuthorized} onClick={event => { event.stopPropagation(); void start(bot.id); }}>START BOT</button>}
+                                {config.enabled ? <button className="as-button danger" onClick={event => { event.stopPropagation(); stop(bot.id); }}>STOP BOT</button> : <button className="as-button gold" disabled={!isAuthorized || (isReal && !liveUnlocked)} onClick={event => { event.stopPropagation(); void start(bot.id); }}>START BOT</button>}
                             </div>
                         </article>;
                     })}
@@ -97,8 +98,8 @@ export default function AssassinSuperBots() {
                     <button className="as-market-toggle" onClick={() => setShowMarkets(!showMarkets)}>LIVE DERIV VOLATILITY MARKET FEED <span>{showMarkets ? '−' : '+'}</span></button>
                     {showMarkets && <div className="as-market-list">{snapshot.markets.length ? snapshot.markets.map(market => <div className="as-market" key={market.symbol}>{market.display_name}<span className="as-tick">{snapshot.ticks[market.symbol] !== undefined ? snapshot.ticks[market.symbol].toFixed(market.pip_size) : 'Waiting for tick'}</span></div>) : <div className="as-market">Market list loads when a bot is started.</div>}</div>
                     {isReal && <div className="as-safety"><strong>REAL-MONEY MODE IS LOCKED BY DEFAULT.</strong> To unlock, confirm that you understand trades can lose the full stake, no strategy guarantees profit, and you are authorizing this app to place real Deriv contracts.</div>}
-                    {isReal && <label className="as-live"><input type="checkbox" checked={liveAck} onChange={event => { setLiveAck(event.target.checked); engine.setLiveUnlocked(false); }} /> I explicitly authorize real-money automated trading on the currently selected Deriv account and accept the risk of losing each stake.</label>}
-                    {isReal && <div style={{ marginTop: 9 }}><button className="as-button danger" disabled={!liveAck} onClick={() => { engine.setLiveUnlocked(true); setError(''); }}>UNLOCK LIVE TRADING FOR THIS SESSION</button></div>}
+                    {isReal && <label className="as-live"><input type="checkbox" checked={liveAck} onChange={event => { setLiveAck(event.target.checked); setLiveUnlocked(false); engine.setLiveUnlocked(false); }} /> I explicitly authorize real-money automated trading on the currently selected Deriv account and accept the risk of losing each stake.</label>}
+                    {isReal && <div style={{ marginTop: 9 }}><button className="as-button danger" disabled={!liveAck} onClick={() => { engine.setLiveUnlocked(true); setLiveUnlocked(true); setError(''); }}>UNLOCK LIVE TRADING FOR THIS SESSION</button></div>}
                     <div className="as-safety"><strong>Analysis and safety:</strong> Live quotes and contract results come from Deriv. Rise/Fall uses a local technical-indicator ensemble (RSI, EMA, MACD, Bollinger Bands and Stochastic); digit bots use rolling last-digit statistics. This is quantitative rule-based scoring, not a connected external generative-AI model and not a calibrated probability of winning. Bots run demo-first, use fixed stakes, cap exposure at four open contracts total, and halt new entries at 20 settled trades/day or the daily loss limit (USD 10 demo; up to 2% of available real balance, capped at USD 10). Real-account purchases are additionally subject to Deriv OAuth trade-scope and account-match checks.</div>
                     <div className="as-status">Connection: {String(connectionStatus)} · {snapshot.message}</div>
                     {!isAuthorized && <div className="as-error">Authorize a Deriv account in the main app before starting scanners. No orders can be sent while disconnected.</div>}

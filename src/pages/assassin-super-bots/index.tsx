@@ -49,7 +49,7 @@ export default function AssassinSuperBots() {
                     <div className="as-stat"><span>CONFIRMED LOSSES</span><strong>0</strong></div>
                 </section>
                 <section className="as-grid">
-                    {BOT_DEFS.map(bot => <article key={bot.id} className={`as-card ${selected === bot.id ? 'active' : ''}`} style={{ '--bot-color': bot.color } as React.CSSProperties} onClick={() => setSelected(bot.id)}>
+                    {BOT_DEFS.map(bot => <article key={bot.id} className={`as-card ${selected === bot.id ? 'active' : ''}`} style={{ '--bot-color': bot.color } as React.CSSProperties & { '--bot-color': string }} onClick={() => setSelected(bot.id)}>
                         <div className="as-card-top"><span className="as-code">SYSTEM {bot.code}</span><span className={`as-state ${bots[bot.id].enabled && !masterStop ? 'on' : ''}`}>{bots[bot.id].enabled && !masterStop ? 'SCANNER ARMED' : 'STANDBY'}</span></div>
                         <h3>{bot.name}</h3><p>{bot.description}</p><div className="as-contract">{bot.contracts}</div>
                         <div className="as-actions"><span style={{ color: '#8492a6', fontSize: 11 }}>Wins 0 · Losses 0 · P/L $0.00</span><button className={`as-run ${bots[bot.id].enabled ? 'stop' : ''}`} onClick={event => { event.stopPropagation(); toggle(bot.id); }}>{bots[bot.id].enabled ? 'STOP SCANNER' : 'ARM SCANNER'}</button></div>

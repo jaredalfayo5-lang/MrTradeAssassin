@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
+import { isDemoAccount } from '@/utils/account-helpers';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Rolling last-digit distribution, barrier frequency and sample stability.' },
@@ -21,7 +22,7 @@ export default function AssassinSuperBots() {
     const [liveUnlocked, setLiveUnlocked] = React.useState(false);
     const [showMarkets, setShowMarkets] = React.useState(false);
     const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
-    const isDemo = authData?.is_virtual === 1;
+    const isDemo = authData?.loginid ? isDemoAccount(authData.loginid) : authData?.is_virtual === 1;
     const isReal = !!isAuthorized && !isDemo;
     const trades = snapshot.trades;
     const wins = trades.filter(trade => trade.status === 'WON').length;
@@ -100,7 +101,7 @@ export default function AssassinSuperBots() {
                     {isReal && <div className="as-safety"><strong>REAL-MONEY MODE IS LOCKED BY DEFAULT.</strong> To unlock, confirm that you understand trades can lose the full stake, no strategy guarantees profit, and you are authorizing this app to place real Deriv contracts.</div>}
                     {isReal && <label className="as-live"><input type="checkbox" checked={liveAck} onChange={event => { setLiveAck(event.target.checked); setLiveUnlocked(false); engine.setLiveUnlocked(false); }} /> I explicitly authorize real-money automated trading on the currently selected Deriv account and accept the risk of losing each stake.</label>}
                     {isReal && <div style={{ marginTop: 9 }}><button className="as-button danger" disabled={!liveAck} onClick={() => { engine.setLiveUnlocked(true); setLiveUnlocked(true); setError(''); }}>UNLOCK LIVE TRADING FOR THIS SESSION</button></div>}
-                    <div className="as-safety"><strong>Analysis and safety:</strong> Live quotes and contract results come from Deriv. Rise/Fall uses a local technical-indicator ensemble (RSI, EMA, MACD, Bollinger Bands and Stochastic); digit bots use rolling last-digit statistics. This is quantitative rule-based scoring, not a connected external generative-AI model and not a calibrated probability of winning. Bots run demo-first, use fixed stakes, cap exposure at four open contracts total, and halt new entries at 20 settled trades/day or the daily loss limit (USD 10 demo; up to 2% of available real balance, capped at USD 10). Real-account purchases are additionally subject to Deriv OAuth trade-scope and account-match checks.</div>
+                    <div className="as-safety"><strong>Analysis and safety:</strong> Live quotes and contract results come from Deriv. Rise/Fall uses a local technical-indicator ensemble (RSI, EMA, MACD, Bollinger Bands, Stochastic, tick ATR and a directional-movement proxy); digit bots use rolling last-digit statistics. This is quantitative rule-based scoring, not a connected external generative-AI model and not a calibrated probability of winning. Bots run demo-first, use fixed stakes, cap exposure at four open contracts total, and halt new entries at 20 settled trades/day or the daily loss limit (USD 10 demo; up to 2% of available real balance, capped at USD 10). Real-account purchases are additionally subject to Deriv OAuth trade-scope and account-match checks.</div>
                     <div className="as-status">Connection: {String(connectionStatus)} · {snapshot.message}</div>
                     {!isAuthorized && <div className="as-error">Authorize a Deriv account in the main app before starting scanners. No orders can be sent while disconnected.</div>}
                     {error && <div className="as-error">{error}</div>}

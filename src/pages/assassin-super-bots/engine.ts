@@ -105,11 +105,18 @@ function calculateIndicators(input: PriceBar[]): IndicatorPack | null {
         trueRanges.push(Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1])));
     }
     const atr = average(trueRanges.slice(-14));
-    const tr14 = Math.max(1e-12, average(trueRanges.slice(-14)));
-    const plusDI = average(plusMoves.slice(-14)) / tr14 * 100;
-    const minusDI = average(minusMoves.slice(-14)) / tr14 * 100;
-    const dx = Math.abs(plusDI - minusDI) / Math.max(1e-12, plusDI + minusDI) * 100;
-    const adx = dx;
+    const directionalIndex: number[] = [];
+    let plusDI = 0, minusDI = 0;
+    for (let end = Math.max(13, trueRanges.length - 14); end < trueRanges.length; end++) {
+        const start = Math.max(0, end - 13);
+        const trWindow = Math.max(1e-12, trueRanges.slice(start, end + 1).reduce((sum, value) => sum + value, 0));
+        const plusWindow = plusMoves.slice(start, end + 1).reduce((sum, value) => sum + value, 0);
+        const minusWindow = minusMoves.slice(start, end + 1).reduce((sum, value) => sum + value, 0);
+        const pdi = plusWindow / trWindow * 100, mdi = minusWindow / trWindow * 100;
+        plusDI = pdi; minusDI = mdi;
+        directionalIndex.push(Math.abs(pdi - mdi) / Math.max(1e-12, pdi + mdi) * 100);
+    }
+    const adx = average(directionalIndex.slice(-14));
     const typical = bars.slice(-20).map(bar => (bar.high + bar.low + bar.close) / 3);
     const typicalMean = average(typical);
     const meanDeviation = average(typical.map(value => Math.abs(value - typicalMean)));
@@ -435,7 +442,7 @@ export class AssassinSuperBotsEngine {
                 signal = analyseDigits(oneMinute, market.pip_size, id);
                 if (!signal) continue;
                 // Price indicators are a market-regime filter, not a claim that price trends predict random last digits.
-                const regimeQuality = Math.min(96, 50 + Math.min(20, indicators.adx * 0.35) + Math.min(10, Math.abs(indicators.rsi - 50) * 0.25));
+                const regimeQuality = indicators.score;
                 signal.score = Math.round(signal.score * 0.8 + regimeQuality * 0.2);
                 signal.detail += `; M1 regime filter: ${indicators.detail}`;
             }

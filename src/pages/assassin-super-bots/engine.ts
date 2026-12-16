@@ -314,3 +314,9 @@ export class AssassinSuperBotsEngine {
         this.emit();
     }
 }
+
+let sharedAssassinEngine: AssassinSuperBotsEngine | null = null;
+export const getAssassinSuperBotsEngine = () => {
+    if (!sharedAssassinEngine) sharedAssassinEngine = new AssassinSuperBotsEngine();
+    return sharedAssassinEngine;
+};

@@ -1,5 +1,6 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
+import { isDemoAccount } from '@/utils/account-helpers';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -106,10 +107,10 @@ function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) 
     }
     const rare = sorted[0];
     const common = sorted[9];
-    const differScore = Math.round(50 + (1 - common.probability) * 50);
-    const matchScore = Math.round(50 + (1 - rare.probability) * 50);
-    const match = matchScore > differScore + 8;
-    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(match ? rare.digit : common.digit), score: Math.min(95, match ? matchScore : differScore), detail: `${match ? 'Least frequent' : 'Most frequent'} digit ${match ? rare.digit : common.digit}; rolling 200-tick distribution` };
+    const match = common.probability >= 0.15;
+    const chosenDigit = match ? common : rare;
+    const score = match ? Math.round(50 + common.probability * 250) : Math.round(50 + (1 - rare.probability) * 50);
+    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(chosenDigit.digit), score: Math.min(95, score), detail: `${match ? 'Most frequent' : 'Least frequent'} digit ${chosenDigit.digit}; rolling 200-tick distribution` };
 }
 
 export class AssassinSuperBotsEngine {
@@ -154,9 +155,12 @@ export class AssassinSuperBotsEngine {
     }
     setAccount(account: { is_virtual?: number; currency?: string; balance?: number } | null) {
         const nextLoginId = String((account as any)?.loginid || '');
-        if (nextLoginId !== this.accountLoginId) this.liveUnlocked = false;
+        if (nextLoginId !== this.accountLoginId) {
+            if (this.accountLoginId && IDS.some(id => this.configs[id].enabled)) this.emergencyStop();
+            this.liveUnlocked = false;
+        }
         this.accountLoginId = nextLoginId;
-        this.demoAccount = account?.is_virtual === 1;
+        this.demoAccount = !!nextLoginId && isDemoAccount(nextLoginId);
         this.currency = account?.currency || 'USD';
         this.balance = safeNumber(account?.balance);
         this.connected = !!api_base.api && api_base.api.connection.readyState === 1 && api_base.is_authorized;
@@ -175,7 +179,8 @@ export class AssassinSuperBotsEngine {
         if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) throw new Error('Deriv is not authorized. Log in and wait for the account connection.');
         const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');
         if (!authenticatedLogin) throw new Error('No authenticated Deriv account was found.');
-        const real = !this.demoAccount;
+        if (authenticatedLogin !== this.accountLoginId) throw new Error('The selected Deriv account changed. Reopen Assassin Super Bots and arm the scanner again.');
+        const real = !isDemoAccount(authenticatedLogin);
         if (real && !this.liveUnlocked) throw new Error('Live trading is locked. Explicitly unlock live trading and confirm the risk notice first.');
         if (real && !this.balance) throw new Error('Live account balance is unavailable; trading is blocked.');
         if (!this.started) await this.startMarketFeed();
@@ -234,6 +239,13 @@ export class AssassinSuperBotsEngine {
         this.started = false; this.connected = false; this.tickRequests = [];
     }
     private onTick(tick: any) {
+        const currentLogin = String((api_base.account_info as any)?.loginid || '');
+        if (!currentLogin || currentLogin !== this.accountLoginId) {
+            if (IDS.some(id => this.configs[id].enabled)) this.emergencyStop();
+            this.liveUnlocked = false;
+            this.message = 'Deriv account changed or disconnected. All bots are stopped; re-authorize and re-arm.';
+            this.emit(); return;
+        }
         const symbol = String(tick.symbol);
         const market = this.markets.find(item => item.symbol === symbol);
         if (!market) return;
@@ -280,7 +292,9 @@ export class AssassinSuperBotsEngine {
         finally { this.inFlight.delete(key); this.emit(); }
     }
     private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number) {
-        const isReal = !this.demoAccount;
+        const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');
+        if (!authenticatedLogin || authenticatedLogin !== this.accountLoginId) throw new Error('Deriv account changed during execution; order blocked.');
+        const isReal = !isDemoAccount(authenticatedLogin);
         if (isReal && !this.liveUnlocked) throw new Error('Live trading is locked.');
         if (isReal && stake > this.balance * 0.02) throw new Error('Stake exceeds the 2% per-trade live risk cap for this account balance.');
         if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization was lost.');

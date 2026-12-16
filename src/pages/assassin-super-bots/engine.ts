@@ -431,8 +431,9 @@ export class AssassinSuperBotsEngine {
             const oneMinute = allQuotes.map((quote, index) => ({ quote, time: allTimes[index] || 0 }))
                 .filter(item => item.time >= now - 60000 && item.time <= now + 1000).map(item => item.quote);
             const bars = this.bars.get(market.symbol) || [];
+            const latestBar = bars[bars.length - 1];
             const indicators = calculateIndicators(bars);
-            if (!indicators || bars[bars.length - 1]?.epoch * 1000 < now - 120000) continue;
+            if (!indicators || !latestBar || latestBar.epoch * 1000 < now - 120000) continue;
             let signal: any;
             if (id === 'rise-fall') {
                 if (!indicators.direction || indicators.score < config.minScore) continue;

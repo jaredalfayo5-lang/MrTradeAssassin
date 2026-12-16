@@ -45,7 +45,7 @@ import './main.scss';
 
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
-const DtraderModule = lazy(() => import('../dtrader/dtrader-module'));
+const AssassinSuperBots = lazy(() => import('../assassin-super-bots'));
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -81,7 +81,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner', 'dtrader'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner', 'assassin_super_bots'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -582,12 +582,14 @@ const AppWrapper = observer(() => {
                                 label={
                                     <>
                                         <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
-                                        <Localize i18n_default_text='Dtrader' />
+                                        <Localize i18n_default_text='Assassin Super Bots' />
                                     </>
                                 }
-                                id='id-dtrader'
+                                id='id-assassin-super-bots'
                             >
-                                <Suspense fallback={<ChunkLoader message={localize('Please wait, loading Dtrader...')} />}><DtraderModule /></Suspense>
+                                <Suspense fallback={<ChunkLoader message={localize('Loading Assassin Super Bots...')} />}>
+                                    <AssassinSuperBots />
+                                </Suspense>
                             </div>
 
                         </Tabs>

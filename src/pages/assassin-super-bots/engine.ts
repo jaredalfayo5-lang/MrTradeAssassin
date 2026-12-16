@@ -80,13 +80,13 @@ function technicalSignal(values: number[]) {
     if (relativeStrength > 52 && relativeStrength < 75) up += 1;
     if (relativeStrength < 48 && relativeStrength > 25) down += 1;
     if (current > mean && stochastic > 50) up += 1;
-    if (adxProxy > 20) { if (positiveMove > negativeMove) up += 0.5; else down += 0.5; }
+    if (directionStrength > 20) { if (positiveMove > negativeMove) up += 0.5; else down += 0.5; }
     if (current < mean && stochastic < 50) down += 1;
     if (current > upper) down += 0.5;
     if (current < lower) up += 0.5;
     const direction = up > down ? 'CALL' : down > up ? 'PUT' : null;
     const score = Math.min(96, 50 + Math.abs(up - down) * 9 + Math.min(8, Math.abs(momentum) / Math.max(deviation, 1e-9) * 5));
-    return { direction, score: Math.round(score), rsi: round(relativeStrength, 1), emaFast: round(fast, 5), emaSlow: round(slow, 5), macd: round(macdHistogram, 6), bollinger: { upper: round(upper, 5), lower: round(lower, 5) }, stochastic: round(stochastic, 1), atr: round(atr, 6), adx: round(adxProxy, 1) };
+    return { direction, score: Math.round(score), rsi: round(relativeStrength, 1), emaFast: round(fast, 5), emaSlow: round(slow, 5), macd: round(macdHistogram, 6), bollinger: { upper: round(upper, 5), lower: round(lower, 5) }, stochastic: round(stochastic, 1), atr: round(atr, 6), directionStrength: round(directionStrength, 1) };
 }
 function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) {
     const digits = ticks.slice(-200).map(value => lastDigit(value, decimals));

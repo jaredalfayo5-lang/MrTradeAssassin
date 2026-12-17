@@ -23,43 +23,44 @@ const LandingPage = () => {
     }, []);
 
     useEffect(() => {
-        if (!('speechSynthesis' in window)) return;
-        let hasStarted = false;
-        let utterance: SpeechSynthesisUtterance | null = null;
-        const speakWelcome = () => {
-            if (hasStarted) return;
-            const availableVoices = window.speechSynthesis.getVoices();
-            const englishVoices = availableVoices.filter(voice => /^en(-|_)/i.test(voice.lang));
-            const preferredVoice = englishVoices.find(voice => /david|daniel|alex|mark|google uk english male|microsoft.*male/i.test(voice.name));
-            utterance = new SpeechSynthesisUtterance(
-                'Welcome to MrTradeAssassin. The market is your battlefield. Analyze. Strategize. Profit.'
-            );
-            utterance.lang = 'en-GB';
-            utterance.rate = 0.76;
-            utterance.pitch = 0.32;
-            utterance.volume = 1;
-            if (preferredVoice) utterance.voice = preferredVoice;
-            utterance.onstart = () => { hasStarted = true; };
-            utterance.onerror = () => { hasStarted = false; };
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(utterance);
+        let audio: HTMLAudioElement | null = null;
+        let audioReady = false;
+        let userInteracted = false;
+        let playbackStarted = false;
+        let disposed = false;
+        const startPlayback = () => {
+            userInteracted = true;
+            if (!audioReady || !audio || playbackStarted || disposed) return;
+            audio.play().then(() => { playbackStarted = true; }).catch(() => {
+                // Keep the first-interaction fallback available if playback is still blocked.
+            });
         };
-        const onFirstInteraction = () => {
-            if (!hasStarted) speakWelcome();
-        };
-        const onVoicesChanged = () => {
-            // Retry the initial attempt once the device has populated its voice catalogue.
-            if (!hasStarted) speakWelcome();
-        };
-        speakWelcome();
-        window.speechSynthesis.addEventListener('voiceschanged', onVoicesChanged);
+        const onFirstInteraction = () => startPlayback();
         window.addEventListener('pointerdown', onFirstInteraction);
         window.addEventListener('keydown', onFirstInteraction);
+        fetch('/mta-welcome.mp3.b64', { cache: 'force-cache' })
+            .then(response => {
+                if (!response.ok) throw new Error('Welcome audio asset unavailable');
+                return response.text();
+            })
+            .then(encoded => {
+                if (disposed) return;
+                const cleanBase64 = encoded.replace(/\\s/g, '');
+                audio = new Audio('data:audio/mpeg;base64,' + cleanBase64);
+                audio.preload = 'auto';
+                audio.volume = 1;
+                audioReady = true;
+                // Attempt automatic playback. Mobile browsers may require a prior user gesture.
+                startPlayback();
+            })
+            .catch(() => {
+                // Do not block landing-page rendering if audio cannot be fetched.
+            });
         return () => {
-            window.speechSynthesis.removeEventListener('voiceschanged', onVoicesChanged);
+            disposed = true;
             window.removeEventListener('pointerdown', onFirstInteraction);
             window.removeEventListener('keydown', onFirstInteraction);
-            if (utterance && window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+            if (audio) { audio.pause(); audio.src = ''; }
         };
     }, []);
 

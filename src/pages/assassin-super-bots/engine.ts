@@ -404,7 +404,18 @@ export class AssassinSuperBotsEngine {
                 if (subscriptionId) this.tickSubscriptionIds.push(String(subscriptionId));
                 if (response?.tick) this.onTick(response.tick);
             } catch (error: any) {
-                this.message = `Market feed error (${market.display_name}): ${error?.error?.message || error.message || 'subscription failed'}`; this.emit();
+                const code = String(error?.error?.code || error?.code || '');
+                const detail = String(error?.error?.message || error?.message || 'subscription failed');
+                // Deriv can reject a second ticks subscription when another module already
+                // owns that symbol's stream on the shared WebSocket. The engine's shared
+                // onMessage listener still receives that existing stream, so treat this
+                // specific response as reusable instead of aborting all 13 market feeds.
+                if (/already.?subscribed/i.test(detail) || /already.?subscribed/i.test(code)) {
+                    this.message = `Reusing existing Deriv tick stream for ${market.display_name}; continuing market-feed startup.`;
+                    this.emit();
+                    return;
+                }
+                this.message = `Market feed error (${market.display_name}): ${detail}`; this.emit();
                 throw error;
             }
         });

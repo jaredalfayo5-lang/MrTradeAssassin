@@ -5,35 +5,47 @@ import './landing-page.scss';
 const LandingPage = () => {
     const [isRedirecting, setIsRedirecting] = useState(false);
     const [loginError, setLoginError] = useState('');
-    const [isSpeaking, setIsSpeaking] = useState(false);
-
-    useEffect(() => () => {
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    }, []);
-
-    const handleWelcomeVoice = () => {
-        if (!('speechSynthesis' in window)) {
-            setLoginError('Voice narration is not supported by this browser.');
-            return;
-        }
-        if (isSpeaking) {
+    useEffect(() => {
+        if (!('speechSynthesis' in window)) return;
+        const storageKey = 'mta-welcome-voice-played';
+        let hasStarted = false;
+        const speakWelcome = () => {
+            if (hasStarted || sessionStorage.getItem(storageKey) === '1') return;
+            hasStarted = true;
+            const narration = new SpeechSynthesisUtterance(
+                'Welcome to MrTradeAssassin. The market is your battlefield. Analyze. Strategize. Profit.'
+            );
+            narration.lang = 'en-GB';
+            narration.rate = 0.82;
+            narration.pitch = 0.48;
+            narration.volume = 1;
+            const englishVoices = window.speechSynthesis.getVoices().filter(voice => /^en(-|_)/i.test(voice.lang));
+            const deepMaleVoice = englishVoices.find(voice => /david|daniel|alex|male|mark/i.test(voice.name));
+            if (deepMaleVoice) narration.voice = deepMaleVoice;
+            narration.onstart = () => sessionStorage.setItem(storageKey, '1');
+            narration.onerror = () => { hasStarted = false; };
             window.speechSynthesis.cancel();
-            setIsSpeaking(false);
-            return;
+            window.speechSynthesis.speak(narration);
+        };
+        const startOnFirstInteraction = () => {
+            speakWelcome();
+            if (hasStarted) {
+                window.removeEventListener('pointerdown', startOnFirstInteraction);
+                window.removeEventListener('keydown', startOnFirstInteraction);
+            }
+        };
+        // Attempt automatic narration on entry. Browsers that block audible autoplay
+        // start it on the visitor's first ordinary interaction (no voice button needed).
+        speakWelcome();
+        if (!hasStarted) {
+            window.addEventListener('pointerdown', startOnFirstInteraction, { once: true });
+            window.addEventListener('keydown', startOnFirstInteraction, { once: true });
         }
-        const narration = new SpeechSynthesisUtterance(
-            'Welcome to Trade Assassin. Your trading command centre. Explore the Trade Assassin Signal Center for market scanning and signal analysis. Build strategies with the visual Deriv Bot Builder. Explore Free Bots, Volatility Prophet, and Pro Analysis. Review your settings, use demo mode to test, and stay in control of every trading decision. Trade Assassin. Analyse. Strategise. Execute with discipline.'
-        );
-        narration.lang = 'en-GB';
-        narration.rate = 0.94;
-        narration.pitch = 0.9;
-        narration.volume = 1;
-        narration.onstart = () => setIsSpeaking(true);
-        narration.onend = () => setIsSpeaking(false);
-        narration.onerror = () => setIsSpeaking(false);
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(narration);
-    };
+        return () => {
+            window.removeEventListener('pointerdown', startOnFirstInteraction);
+            window.removeEventListener('keydown', startOnFirstInteraction);
+        };
+    }, []);
 
     const handleLogin = async () => {
         if (isRedirecting) return;
@@ -84,11 +96,23 @@ const LandingPage = () => {
 
             <section className='mta-hero'>
                 <div className='mta-hero__copy'>
-                    <div className='mta-hero__brand-orbit' aria-label='Trade Assassin animated logo'>
-                        <span className='mta-hero__orbit mta-hero__orbit--one' />
-                        <span className='mta-hero__orbit mta-hero__orbit--two' />
-                        <span className='mta-hero__logo-core'><img src='/mrtradeassassin-logo.webp' alt='Trade Assassin logo' /></span>
-                        <span className='mta-hero__orbit-label'>TRADE ASSASSIN · COMMAND CENTRE</span>
+                    <div className='mta-cinematic-stage' aria-label='Cinematic MrTradeAssassin scene: the logo Assassin descends, draws a sword and strikes a market-chart target'>
+                        <div className='mta-stage-sky' />
+                        <div className='mta-stage-grid' />
+                        <div className='mta-stage-market' aria-hidden='true'>
+                            <span className='mta-stage-candle candle-1' /><span className='mta-stage-candle candle-2' />
+                            <span className='mta-stage-candle candle-3' /><span className='mta-stage-candle candle-4' />
+                            <span className='mta-stage-candle candle-5' /><span className='mta-stage-candle candle-6' />
+                            <span className='mta-stage-candle candle-7' /><span className='mta-stage-candle candle-8' />
+                            <span className='mta-stage-candle candle-9' /><span className='mta-stage-candle candle-10' />
+                            <span className='mta-stage-candle candle-11' /><span className='mta-stage-candle candle-12' />
+                        </div>
+                        <div className='mta-stage-assassin'><img src='/mrtradeassassin-logo.webp' alt='The original MrTradeAssassin hooded character' /></div>
+                        <div className='mta-stage-sword' aria-hidden='true' />
+                        <div className='mta-stage-slash' aria-hidden='true' />
+                        <div className='mta-stage-impact' aria-hidden='true' />
+                        <div className='mta-stage-caption'><span>THE MARKET IS THE TARGET</span><b>ANALYZE · STRATEGIZE · PROFIT</b></div>
+                        <span className='mta-stage-scanline' aria-hidden='true' />
                     </div>
                     <div className='mta-eyebrow'><span /> DERIV-POWERED VISUAL BOT WORKSPACE</div>
                     <h1>Build your strategy.<br /><em>Own your process.</em></h1>
@@ -101,12 +125,6 @@ const LandingPage = () => {
                             {isRedirecting ? 'Connecting to Deriv…' : 'Connect with Deriv'} <span aria-hidden='true'>↗</span>
                         </button>
                         <a className='mta-button mta-button--ghost' href='/dashboard'>Explore workspace <span aria-hidden='true'>→</span></a>
-                    </div>
-                    <div className='mta-hero__voice-row'>
-                        <button className='mta-voice-button' type='button' onClick={handleWelcomeVoice} aria-pressed={isSpeaking}>
-                            <span aria-hidden='true'>{isSpeaking ? 'Ⅱ' : '▶'}</span> {isSpeaking ? 'Stop welcome voice' : 'Hear the Trade Assassin welcome'}
-                        </button>
-                        <span className='mta-voice-caption'>Spoken platform introduction · English</span>
                     </div>
                     <div className='mta-login-note'>Secure sign-in through Deriv OAuth. MrTradeAssassin never asks for your Deriv password.</div>
                     {loginError && <div className='mta-login-error' role='alert'>{loginError}</div>}

@@ -486,6 +486,10 @@ export class AssassinSuperBotsEngine {
                 && Number.isFinite(trade.profit))
             .sort((a, b) => (b.settledAt || 0) - (a.settledAt || 0))
             .slice(0, 30);
+        const lastThree = settled.slice(0, 3);
+        if (lastThree.length === 3 && lastThree.every(trade => trade.status === 'LOST')) {
+            return 'Three consecutive settled losses: bot paused for review. Check demo results before re-arming.';
+        }
         if (settled.length < 20) return null; // No reliable performance estimate yet.
         const netProfit = settled.reduce((sum, trade) => sum + safeNumber(trade.profit), 0);
         const wins = settled.filter(trade => trade.status === 'WON').length;
@@ -496,10 +500,6 @@ export class AssassinSuperBotsEngine {
         const breakEvenRate = breakEvenRates.length
             ? average(breakEvenRates)
             : 1;
-        const lastThree = settled.slice(0, 3);
-        if (lastThree.length === 3 && lastThree.every(trade => trade.status === 'LOST')) {
-            return 'Three consecutive settled losses: bot paused for review. Check demo results before re-arming.';
-        }
         if (netProfit <= 0 || winRate < breakEvenRate + 0.03) {
             return `Recent ${settled.length}-trade performance is below payout break-even (win rate ${round(winRate * 100, 1)}%, estimated break-even ${round(breakEvenRate * 100, 1)}%, net ${round(netProfit)} ${this.currency}). Trading paused for this bot.`;
         }

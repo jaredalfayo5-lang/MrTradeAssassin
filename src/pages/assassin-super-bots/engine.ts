@@ -10,7 +10,7 @@ export type TradeRecord = {
     id: string; botId: AssassinBotId; symbol: string; market: string; contractType: ContractType;
     barrier?: string; score: number; contractId: number; transactionId?: number;
     buyPrice: number; payout?: number; profit?: number; status: 'OPEN' | 'WON' | 'LOST' | 'UNKNOWN';
-    purchasedAt: number; settledAt?: number;
+    purchasedAt: number; settledAt?: number; accountLoginId?: string;
 };
 export type EngineSnapshot = {
     markets: Market[]; ticks: Record<string, number>; configs: Record<AssassinBotId, BotConfig>;
@@ -477,9 +477,44 @@ export class AssassinSuperBotsEngine {
         }, 120);
         this.scanTimers.set(id, timer);
     }
+    private performanceBlockReason(id: AssassinBotId): string | null {
+        // Only evaluate trades from this exact Deriv account; legacy records without
+        // an account identifier are deliberately excluded from the performance sample.
+        const settled = this.trades
+            .filter(trade => trade.botId === id && trade.accountLoginId === this.accountLoginId
+                && (trade.status === 'WON' || trade.status === 'LOST')
+                && Number.isFinite(trade.profit))
+            .sort((a, b) => (b.settledAt || 0) - (a.settledAt || 0))
+            .slice(0, 30);
+        if (settled.length < 20) return null; // No reliable performance estimate yet.
+        const netProfit = settled.reduce((sum, trade) => sum + safeNumber(trade.profit), 0);
+        const wins = settled.filter(trade => trade.status === 'WON').length;
+        const winRate = wins / settled.length;
+        const breakEvenRates = settled
+            .filter(trade => trade.payout && trade.buyPrice > 0)
+            .map(trade => Math.min(1, trade.buyPrice / trade.payout!));
+        const breakEvenRate = breakEvenRates.length
+            ? average(breakEvenRates)
+            : 1;
+        const lastThree = settled.slice(0, 3);
+        if (lastThree.length === 3 && lastThree.every(trade => trade.status === 'LOST')) {
+            return 'Three consecutive settled losses: bot paused for review. Check demo results before re-arming.';
+        }
+        if (netProfit <= 0 || winRate < breakEvenRate + 0.03) {
+            return `Recent ${settled.length}-trade performance is below payout break-even (win rate ${round(winRate * 100, 1)}%, estimated break-even ${round(breakEvenRate * 100, 1)}%, net ${round(netProfit)} ${this.currency}). Trading paused for this bot.`;
+        }
+        return null;
+    }
     private async evaluateBest(id: AssassinBotId) {
         const config = this.configs[id];
         if (!config.enabled || this.inFlight.has(id)) return;
+        const performanceBlock = this.performanceBlockReason(id);
+        if (performanceBlock) {
+            this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: false } };
+            this.message = `${id} stopped by the performance guard. ${performanceBlock}`;
+            this.emit();
+            return;
+        }
         const now = Date.now();
         const openCount = this.trades.filter(trade => trade.botId === id && trade.status === 'OPEN').length;
         if (openCount >= config.maxTrades || this.trades.filter(trade => trade.status === 'OPEN').length >= 4) return;
@@ -565,7 +600,7 @@ export class AssassinSuperBotsEngine {
             market: market.display_name, contractType: signal.type, barrier: signal.barrier,
             score: signal.score, contractId: Number(buy.contract_id), transactionId: buy.transaction_id,
             buyPrice: safeNumber(buy.buy_price, safeNumber(proposal.ask_price)), payout: safeNumber(proposal.payout),
-            status: 'OPEN', purchasedAt: Date.now(),
+            status: 'OPEN', purchasedAt: Date.now(), accountLoginId: authenticatedLogin,
         };
         this.trades = [trade, ...this.trades].slice(0, 500);
         this.lastPurchaseAt.set(id, Date.now());

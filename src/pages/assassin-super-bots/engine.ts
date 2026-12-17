@@ -296,7 +296,7 @@ export class AssassinSuperBotsEngine {
         this.configs = { ...DEFAULT_CONFIGS, ...(stored.configs || {}) };
         IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(90, safeNumber(this.configs[id].minScore, 90)) }; });
         this.trades = (stored.trades || []).slice(0, 500);
-        IDS.forEach(id => { this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), enabled: false }; });
+        IDS.forEach(id => { this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), minScore: Math.max(90, safeNumber(stored.configs?.[id]?.minScore, 90)), enabled: false }; });
     }
     subscribe(listener: (snapshot: EngineSnapshot) => void) {
         this.listeners.add(listener); listener(this.snapshot());

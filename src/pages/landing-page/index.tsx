@@ -25,11 +25,9 @@ const LandingPage = () => {
     useEffect(() => {
         let audio: HTMLAudioElement | null = null;
         let audioReady = false;
-        let userInteracted = false;
         let playbackStarted = false;
         let disposed = false;
         const startPlayback = () => {
-            userInteracted = true;
             if (!audioReady || !audio || playbackStarted || disposed) return;
             audio.play().then(() => { playbackStarted = true; }).catch(() => {
                 // Keep the first-interaction fallback available if playback is still blocked.

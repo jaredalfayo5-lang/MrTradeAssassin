@@ -279,7 +279,7 @@ export class AssassinSuperBotsEngine {
     private reconciledLoginId = '';
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
     private inFlight = new Set<string>();
-    private lastPurchaseAt = new Map<AssassinBotId, number>();
+    private lastSignalKey = new Map<AssassinBotId, string>();
     private tickRequests: Promise<unknown>[] = [];
     private tickSubscriptionIds: string[] = [];
     private accountLoginId = '';
@@ -327,6 +327,15 @@ export class AssassinSuperBotsEngine {
         this.emit();
     }
     setLiveUnlocked(unlocked: boolean) { this.liveUnlocked = unlocked; this.emit(); }
+    resetTradeHistory() {
+        // Keep OPEN contracts so their Deriv settlement events can still be reconciled.
+        const openContracts = this.trades.filter(trade => trade.status === 'OPEN');
+        this.trades = openContracts;
+        this.message = openContracts.length
+            ? `Settled trade history and performance statistics reset to 00. ${openContracts.length} open contract(s) were retained for settlement tracking.`
+            : 'Trade history and performance statistics reset to 00.';
+        this.emit();
+    }
     updateConfig(id: AssassinBotId, patch: Partial<BotConfig>) {
         const next = { ...this.configs[id], ...patch };
         next.stake = Math.max(0.35, Math.min(100, safeNumber(next.stake, 1)));
@@ -544,10 +553,14 @@ export class AssassinSuperBotsEngine {
             if (signal.score >= config.minScore) candidates.push({ market, signal, quotes: allQuotes.slice(-80), score: signal.score });
         }
         if (!candidates.length) return;
-        const lastPurchase = this.lastPurchaseAt.get(id) || 0;
-        if (now - lastPurchase < 60000) return; // At least 60 seconds between entries per bot.
         candidates.sort((a, b) => b.score - a.score);
         const best = candidates[0];
+        const bestBars = this.bars.get(best.market.symbol) || [];
+        const signalCandle = bestBars[bestBars.length - 1]?.epoch || 0;
+        const signalKey = `${best.market.symbol}|${best.signal.type}|${best.signal.barrier ?? ''}|${signalCandle}`;
+        // Prevent duplicate purchases for the same setup in the same M1 candle,
+        // without imposing the old fixed 60-second post-trade delay.
+        if (this.lastSignalKey.get(id) === signalKey) return;
         this.inFlight.add(id);
         try {
             const allowed: Record<AssassinBotId, ContractType[]> = {
@@ -568,7 +581,7 @@ export class AssassinSuperBotsEngine {
             }
             this.message = `Strongest signal found: ${best.signal.type} on ${best.market.display_name} (score ${best.score}). Sending Deriv proposal and purchase…`;
             this.emit(false);
-            await this.executeTrade(id, best.market, best.signal, config.stake);
+            await this.executeTrade(id, best.market, best.signal, config.stake, signalKey);
         } catch (error: any) {
             this.message = `Order failed on ${best.market.display_name}: ${error?.error?.message || error.message || 'Deriv proposal or purchase failed'}`;
         } finally {
@@ -576,7 +589,7 @@ export class AssassinSuperBotsEngine {
             this.emit();
         }
     }
-    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number) {
+    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string) {
         const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');
         if (!authenticatedLogin || authenticatedLogin !== this.accountLoginId) throw new Error('Deriv account changed during execution; order blocked.');
         const isReal = !isDemoAccount(authenticatedLogin);
@@ -603,7 +616,7 @@ export class AssassinSuperBotsEngine {
             status: 'OPEN', purchasedAt: Date.now(), accountLoginId: authenticatedLogin,
         };
         this.trades = [trade, ...this.trades].slice(0, 500);
-        this.lastPurchaseAt.set(id, Date.now());
+        this.lastSignalKey.set(id, signalKey);
         this.message = `Purchased ${signal.type} on ${market.display_name}. Awaiting Deriv settlement.`;
         this.emit();
 

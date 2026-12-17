@@ -43,7 +43,7 @@ const LandingPage = () => {
             })
             .then(encoded => {
                 if (disposed) return;
-                const cleanBase64 = encoded.replace(/\\s/g, '');
+                const cleanBase64 = encoded.replace(/\s/g, '');
                 audio = new Audio('data:audio/mpeg;base64,' + cleanBase64);
                 audio.preload = 'auto';
                 audio.volume = 1;

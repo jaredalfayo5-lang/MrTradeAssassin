@@ -8,13 +8,14 @@ const LandingPage = () => {
     useEffect(() => {
         if (!('speechSynthesis' in window)) return;
         const storageKey = 'mta-welcome-voice-played';
-        let hasStarted = false;
+        let voiceStarted = sessionStorage.getItem(storageKey) === '1';
+        let activeUtterance: SpeechSynthesisUtterance | null = null;
         const speakWelcome = () => {
-            if (hasStarted || sessionStorage.getItem(storageKey) === '1') return;
-            hasStarted = true;
+            if (voiceStarted) return;
             const narration = new SpeechSynthesisUtterance(
                 'Welcome to MrTradeAssassin. The market is your battlefield. Analyze. Strategize. Profit.'
             );
+            activeUtterance = narration;
             narration.lang = 'en-GB';
             narration.rate = 0.82;
             narration.pitch = 0.48;
@@ -22,28 +23,27 @@ const LandingPage = () => {
             const englishVoices = window.speechSynthesis.getVoices().filter(voice => /^en(-|_)/i.test(voice.lang));
             const deepMaleVoice = englishVoices.find(voice => /david|daniel|alex|male|mark/i.test(voice.name));
             if (deepMaleVoice) narration.voice = deepMaleVoice;
-            narration.onstart = () => sessionStorage.setItem(storageKey, '1');
-            narration.onerror = () => { hasStarted = false; };
+            narration.onstart = () => {
+                voiceStarted = true;
+                sessionStorage.setItem(storageKey, '1');
+                window.removeEventListener('pointerdown', startOnFirstInteraction);
+                window.removeEventListener('keydown', startOnFirstInteraction);
+            };
+            narration.onerror = () => { activeUtterance = null; };
             window.speechSynthesis.cancel();
             window.speechSynthesis.speak(narration);
         };
         const startOnFirstInteraction = () => {
-            speakWelcome();
-            if (hasStarted) {
-                window.removeEventListener('pointerdown', startOnFirstInteraction);
-                window.removeEventListener('keydown', startOnFirstInteraction);
-            }
+            // Retry after a normal page interaction if the browser blocked audible autoplay.
+            if (!voiceStarted) speakWelcome();
         };
-        // Attempt automatic narration on entry. Browsers that block audible autoplay
-        // start it on the visitor's first ordinary interaction (no voice button needed).
         speakWelcome();
-        if (!hasStarted) {
-            window.addEventListener('pointerdown', startOnFirstInteraction, { once: true });
-            window.addEventListener('keydown', startOnFirstInteraction, { once: true });
-        }
+        window.addEventListener('pointerdown', startOnFirstInteraction);
+        window.addEventListener('keydown', startOnFirstInteraction);
         return () => {
             window.removeEventListener('pointerdown', startOnFirstInteraction);
             window.removeEventListener('keydown', startOnFirstInteraction);
+            if (activeUtterance && window.speechSynthesis.speaking) window.speechSynthesis.cancel();
         };
     }, []);
 

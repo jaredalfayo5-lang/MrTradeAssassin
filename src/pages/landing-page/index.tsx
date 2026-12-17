@@ -5,45 +5,61 @@ import './landing-page.scss';
 const LandingPage = () => {
     const [isRedirecting, setIsRedirecting] = useState(false);
     const [loginError, setLoginError] = useState('');
+    const [isBooting, setIsBooting] = useState(true);
+    const [bootProgress, setBootProgress] = useState(0);
+
+    useEffect(() => {
+        const startedAt = Date.now();
+        const timer = window.setInterval(() => {
+            const elapsed = Date.now() - startedAt;
+            setBootProgress(Math.min(100, Math.round((elapsed / 2300) * 100)));
+            if (elapsed >= 2800) {
+                window.clearInterval(timer);
+                setBootProgress(100);
+                window.setTimeout(() => setIsBooting(false), 420);
+            }
+        }, 45);
+        return () => window.clearInterval(timer);
+    }, []);
+
     useEffect(() => {
         if (!('speechSynthesis' in window)) return;
-        const storageKey = 'mta-welcome-voice-played';
-        let voiceStarted = sessionStorage.getItem(storageKey) === '1';
-        let activeUtterance: SpeechSynthesisUtterance | null = null;
+        let hasStarted = false;
+        let utterance: SpeechSynthesisUtterance | null = null;
         const speakWelcome = () => {
-            if (voiceStarted) return;
-            const narration = new SpeechSynthesisUtterance(
+            if (hasStarted) return;
+            const availableVoices = window.speechSynthesis.getVoices();
+            const englishVoices = availableVoices.filter(voice => /^en(-|_)/i.test(voice.lang));
+            const preferredVoice = englishVoices.find(voice => /david|daniel|alex|mark|google uk english male|microsoft.*male/i.test(voice.name));
+            utterance = new SpeechSynthesisUtterance(
                 'Welcome to MrTradeAssassin. The market is your battlefield. Analyze. Strategize. Profit.'
             );
-            activeUtterance = narration;
-            narration.lang = 'en-GB';
-            narration.rate = 0.82;
-            narration.pitch = 0.48;
-            narration.volume = 1;
-            const englishVoices = window.speechSynthesis.getVoices().filter(voice => /^en(-|_)/i.test(voice.lang));
-            const deepMaleVoice = englishVoices.find(voice => /david|daniel|alex|male|mark/i.test(voice.name));
-            if (deepMaleVoice) narration.voice = deepMaleVoice;
-            narration.onstart = () => {
-                voiceStarted = true;
-                sessionStorage.setItem(storageKey, '1');
-                window.removeEventListener('pointerdown', startOnFirstInteraction);
-                window.removeEventListener('keydown', startOnFirstInteraction);
-            };
-            narration.onerror = () => { activeUtterance = null; };
+            utterance.lang = 'en-GB';
+            utterance.rate = 0.76;
+            utterance.pitch = 0.32;
+            utterance.volume = 1;
+            if (preferredVoice) utterance.voice = preferredVoice;
+            utterance.onstart = () => { hasStarted = true; };
+            utterance.onerror = () => { hasStarted = false; };
             window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(narration);
+            window.speechSynthesis.speak(utterance);
         };
-        const startOnFirstInteraction = () => {
-            // Retry after a normal page interaction if the browser blocked audible autoplay.
-            if (!voiceStarted) speakWelcome();
+        const onFirstInteraction = () => {
+            if (!hasStarted) speakWelcome();
+        };
+        const onVoicesChanged = () => {
+            // Retry the initial attempt once the device has populated its voice catalogue.
+            if (!hasStarted) speakWelcome();
         };
         speakWelcome();
-        window.addEventListener('pointerdown', startOnFirstInteraction);
-        window.addEventListener('keydown', startOnFirstInteraction);
+        window.speechSynthesis.addEventListener('voiceschanged', onVoicesChanged);
+        window.addEventListener('pointerdown', onFirstInteraction);
+        window.addEventListener('keydown', onFirstInteraction);
         return () => {
-            window.removeEventListener('pointerdown', startOnFirstInteraction);
-            window.removeEventListener('keydown', startOnFirstInteraction);
-            if (activeUtterance && window.speechSynthesis.speaking) window.speechSynthesis.cancel();
+            window.speechSynthesis.removeEventListener('voiceschanged', onVoicesChanged);
+            window.removeEventListener('pointerdown', onFirstInteraction);
+            window.removeEventListener('keydown', onFirstInteraction);
+            if (utterance && window.speechSynthesis.speaking) window.speechSynthesis.cancel();
         };
     }, []);
 
@@ -76,6 +92,27 @@ const LandingPage = () => {
     };
 
     return (
+        <>
+            {isBooting && <div className='mta-boot-screen' role='status' aria-live='polite' aria-label='Loading MrTradeAssassin'>
+                <div className='mta-boot-ambient' />
+                <div className='mta-boot-grid' />
+                <div className='mta-boot-floats' aria-hidden='true'>
+                    <span className='mta-boot-token token-a'>↗</span><span className='mta-boot-token token-b'>✦</span>
+                    <span className='mta-boot-token token-c'>▥</span><span className='mta-boot-token token-d'>↗</span>
+                    <span className='mta-boot-token token-e'>✧</span><span className='mta-boot-token token-f'>▥</span>
+                </div>
+                <section className='mta-boot-panel'>
+                    <div className='mta-boot-brand'>
+                        <div className='mta-boot-logo'><img src='/mrtradeassassin-logo.webp' alt='MrTradeAssassin logo' /></div>
+                        <div><strong>MrTradeAssassin</strong><span>ANALYZE · STRATEGIZE · PROFIT</span><b>THE MARKET IS YOUR BATTLEFIELD</b></div>
+                    </div>
+                    <div className='mta-boot-chart' aria-hidden='true'><svg viewBox='0 0 560 120' preserveAspectRatio='none'><path d='M0 90 L45 84 L82 94 L120 62 L158 74 L196 42 L235 58 L275 35 L315 49 L352 23 L392 38 L432 18 L470 32 L515 10 L560 16' fill='none' stroke='#39ff14' strokeWidth='3'/><path d='M0 90 L45 84 L82 94 L120 62 L158 74 L196 42 L235 58 L275 35 L315 49 L352 23 L392 38 L432 18 L470 32 L515 10 L560 16 L560 120 L0 120Z' fill='url(#mtaBootFill)'/><defs><linearGradient id='mtaBootFill' x1='0' x2='0' y1='0' y2='1'><stop offset='0%' stopColor='#39ff14' stopOpacity='.2'/><stop offset='100%' stopColor='#39ff14' stopOpacity='0'/></linearGradient></defs></svg></div>
+                    <div className='mta-boot-status'><span className='mta-boot-spinner' /> <span>{bootProgress >= 88 ? 'Finalizing your command centre…' : 'Initializing MrTradeAssassin session…'}</span></div>
+                    <div className='mta-boot-progress'><span style={{ width: bootProgress + '%' }} /></div>
+                    <div className='mta-boot-percent'>{bootProgress}%</div>
+                    <small>SECURE DERIV WORKSPACE · {new Date().getFullYear()}</small>
+                </section>
+            </div>}
         <main className='mta-landing'>
             <div className='mta-landing__glow mta-landing__glow--one' />
             <div className='mta-landing__glow mta-landing__glow--two' />
@@ -224,6 +261,7 @@ const LandingPage = () => {
                 <small>MrTradeAssassin is an independent trading interface and is not a financial adviser.</small>
             </footer>
         </main>
+        </>
     );
 };
 

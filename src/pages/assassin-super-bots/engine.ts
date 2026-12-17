@@ -213,6 +213,7 @@ export class AssassinSuperBotsEngine {
     private tickTimes = new Map<string, number[]>();
     private bars = new Map<string, PriceBar[]>();
     private scanTimers = new Map<AssassinBotId, ReturnType<typeof setTimeout>>();
+    private uiEmitTimer: ReturnType<typeof setTimeout> | null = null;
     private configs = { ...DEFAULT_CONFIGS };
     private trades: TradeRecord[] = [];
     private tickSubscription: any = null;
@@ -362,6 +363,7 @@ export class AssassinSuperBotsEngine {
         this.tickSubscriptionIds.forEach(id => { if (api_base.api) void doUntilDone(() => api_base.api!.send({ forget: id }), [], api_base).catch(() => undefined); });
         this.tickSubscriptionIds = [];
         this.scanTimers.forEach(timer => clearTimeout(timer)); this.scanTimers.clear();
+        if (this.uiEmitTimer) { clearTimeout(this.uiEmitTimer); this.uiEmitTimer = null; }
         this.started = false; this.connected = false; this.tickRequests = [];
     }
     private onTick(tick: any) {
@@ -396,7 +398,7 @@ export class AssassinSuperBotsEngine {
         }
         this.bars.set(symbol, bars);
         IDS.forEach(id => { if (this.configs[id].enabled) this.scheduleScan(id); });
-        this.emit(false);
+        if (!this.uiEmitTimer) this.uiEmitTimer = setTimeout(() => { this.uiEmitTimer = null; this.emit(false); }, 250);
     }
     private scheduleScan(id: AssassinBotId) {
         if (this.scanTimers.has(id)) return;

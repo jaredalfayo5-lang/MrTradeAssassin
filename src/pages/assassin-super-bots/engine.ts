@@ -159,8 +159,13 @@ function calculateIndicators(input: PriceBar[]): IndicatorPack | null {
         current >= sar ? 1 : -1,
     ];
     const net = votes.reduce((sum, vote) => sum + vote, 0);
-    const direction = net > 0 ? 'CALL' : net < 0 ? 'PUT' : null;
-    const score = Math.min(97, Math.round(50 + Math.abs(net) * 3.1 + Math.min(8, adx * 0.12)));
+    const bullishStructure = e9[e9.length - 1] > e21[e21.length - 1] && e21[e21.length - 1] > e50[e50.length - 1];
+    const bearishStructure = e9[e9.length - 1] < e21[e21.length - 1] && e21[e21.length - 1] < e50[e50.length - 1];
+    const direction = adx >= 18 && Math.abs(net) >= 6 && bullishStructure && net > 0
+        ? 'CALL'
+        : adx >= 18 && Math.abs(net) >= 6 && bearishStructure && net < 0 ? 'PUT' : null;
+    // The score is a confluence-quality heuristic, not a win probability.
+    const score = Math.min(95, Math.round(50 + Math.abs(net) * 2.5 + Math.min(8, adx * 0.15)));
     const detail = [
         `M1 RSI14 ${round(relativeStrength, 1)}`, `EMA9/21/50 ${round(e9[e9.length - 1], 5)}/${round(e21[e21.length - 1], 5)}/${round(e50[e50.length - 1], 5)}`,
         `SMA20/50 ${round(sma(closes, 20), 5)}/${round(sma(closes, 50), 5)}`, `MACD ${round(macd, 6)}`,
@@ -182,29 +187,79 @@ function calculateIndicators(input: PriceBar[]): IndicatorPack | null {
         parabolicSar: round(sar, 6), detail,
     };
 }
-function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId) {
-    const digits = ticks.slice(-200).map(value => lastDigit(value, decimals));
-    if (digits.length < 20) return null;
+function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId, recentTicks: number[]) {
+    // Compare a broad 240-tick sample with the latest 60 ticks. These are
+    // descriptive filters, not predictions: digit outcomes remain stochastic.
+    const digits = ticks.slice(-240).map(value => lastDigit(value, decimals));
+    const recent = recentTicks.slice(-60).map(value => lastDigit(value, decimals));
+    if (digits.length < 100 || recent.length < 30) return null;
     const counts = Array.from({ length: 10 }, (_, digit) => digits.filter(value => value === digit).length);
-    const even = counts.filter((_, digit) => digit % 2 === 0).reduce((a, b) => a + b, 0) / digits.length;
-    const over = counts.slice(5).reduce((a, b) => a + b, 0) / digits.length;
-    const sorted = counts.map((count, digit) => ({ digit, probability: count / digits.length })).sort((a, b) => a.probability - b.probability);
-    if (botId === 'over-under') {
-        const type: ContractType = over >= 0.5 ? 'DIGITOVER' : 'DIGITUNDER';
-        const probability = type === 'DIGITOVER' ? over : 1 - over;
-        return { type, barrier: type === 'DIGITOVER' ? '4' : '5', score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Over-4 frequency ${round(over * 100, 1)}%; rolling M1 sample (${digits.length} ticks)` };
+    const recentCounts = Array.from({ length: 10 }, (_, digit) => recent.filter(value => value === digit).length);
+    const z = (successes: number, n: number, baseline: number) => {
+        const p = successes / n;
+        return (p - baseline) / Math.sqrt(Math.max(1e-9, baseline * (1 - baseline) / n));
+    };
+    const agreementBonus = 2;
+    if (botId === 'over-under' || botId === 'even-odd') {
+        const predicate = botId === 'over-under' ? (digit: number) => digit >= 5 : (digit: number) => digit % 2 === 0;
+        const broadHits = digits.filter(predicate).length;
+        const recentHits = recent.filter(predicate).length;
+        const broadRate = broadHits / digits.length;
+        const recentRate = recentHits / recent.length;
+        const baseline = 0.5;
+        const broadDirection = broadRate >= baseline ? 1 : -1;
+        const recentDirection = recentRate >= baseline ? 1 : -1;
+        if (broadDirection !== recentDirection) return null;
+        const broadZ = Math.abs(z(broadHits, digits.length, baseline));
+        const recentZ = Math.abs(z(recentHits, recent.length, baseline));
+        const evidence = Math.min(broadZ, recentZ);
+        if (evidence < 1.2) return null;
+        const isHigh = broadDirection > 0;
+        const type: ContractType = botId === 'over-under'
+            ? (isHigh ? 'DIGITOVER' : 'DIGITUNDER')
+            : (isHigh ? 'DIGITEVEN' : 'DIGITODD');
+        const score = Math.min(95, Math.round(72 + evidence * 5 + agreementBonus));
+        return {
+            type,
+            ...(botId === 'over-under' ? { barrier: isHigh ? '4' : '5' } : {}),
+            score,
+            detail: `${botId === 'over-under' ? 'Over-4' : 'Even'} rate broad/recent ${round(broadRate * 100, 1)}%/${round(recentRate * 100, 1)}%; z-evidence ${round(broadZ, 2)}/${round(recentZ, 2)} across ${digits.length}/${recent.length} ticks; windows agree`,
+        };
     }
-    if (botId === 'even-odd') {
-        const type: ContractType = even >= 0.5 ? 'DIGITEVEN' : 'DIGITODD';
-        const probability = type === 'DIGITEVEN' ? even : 1 - even;
-        return { type, score: Math.round(50 + Math.abs(probability - 0.5) * 400), detail: `Even-digit frequency ${round(even * 100, 1)}%; rolling M1 sample (${digits.length} ticks)` };
+
+    const broadOrder = counts.map((count, digit) => ({ digit, count })).sort((a, b) => a.count - b.count);
+    const recentOrder = recentCounts.map((count, digit) => ({ digit, count })).sort((a, b) => a.count - b.count);
+    const commonDigit = broadOrder[9].digit;
+    const rareDigit = broadOrder[0].digit;
+    const recentCommon = recentOrder[9].digit;
+    const recentRare = recentOrder[0].digit;
+    // Match is considered only when the same digit is unusually common in both windows.
+    if (commonDigit === recentCommon) {
+        const broadZ = z(counts[commonDigit], digits.length, 0.1);
+        const recentZ = z(recentCounts[commonDigit], recent.length, 0.1);
+        const evidence = Math.min(broadZ, recentZ);
+        if (evidence >= 1.2) {
+            return {
+                type: 'DIGITMATCH' as ContractType, barrier: String(commonDigit),
+                score: Math.min(95, Math.round(72 + evidence * 5 + agreementBonus)),
+                detail: `Digit ${commonDigit} is elevated in both broad/recent samples; frequency ${round(counts[commonDigit] / digits.length * 100, 1)}%/${round(recentCounts[commonDigit] / recent.length * 100, 1)}%; z-evidence ${round(broadZ, 2)}/${round(recentZ, 2)}`,
+            };
+        }
     }
-    const rare = sorted[0];
-    const common = sorted[9];
-    const match = common.probability >= 0.15;
-    const chosenDigit = match ? common : rare;
-    const score = match ? Math.round(50 + common.probability * 250) : Math.round(50 + (1 - rare.probability) * 50);
-    return { type: match ? 'DIGITMATCH' as ContractType : 'DIGITDIFF' as ContractType, barrier: String(chosenDigit.digit), score: Math.min(95, score), detail: `${match ? 'Most frequent' : 'Least frequent'} digit ${chosenDigit.digit}; rolling M1 distribution (${digits.length} ticks)` };
+    // Differs is considered only when the same digit is unusually rare in both windows.
+    if (rareDigit === recentRare) {
+        const broadZ = z(digits.length - counts[rareDigit], digits.length, 0.9);
+        const recentZ = z(recent.length - recentCounts[rareDigit], recent.length, 0.9);
+        const evidence = Math.min(broadZ, recentZ);
+        if (evidence >= 1.2) {
+            return {
+                type: 'DIGITDIFF' as ContractType, barrier: String(rareDigit),
+                score: Math.min(95, Math.round(72 + evidence * 5 + agreementBonus)),
+                detail: `Digit ${rareDigit} is rare in both broad/recent samples; frequency ${round(counts[rareDigit] / digits.length * 100, 1)}%/${round(recentCounts[rareDigit] / recent.length * 100, 1)}%; z-evidence ${round(broadZ, 2)}/${round(recentZ, 2)}`,
+            };
+        }
+    }
+    return null;
 }
 
 export class AssassinSuperBotsEngine {
@@ -411,17 +466,6 @@ export class AssassinSuperBotsEngine {
         const config = this.configs[id];
         if (!config.enabled || this.inFlight.has(id)) return;
         const now = Date.now();
-        const today = new Date().toDateString();
-        const settledToday = this.trades.filter(trade => trade.settledAt && new Date(trade.settledAt).toDateString() === today);
-        const dailyProfit = settledToday.reduce((sum, trade) => sum + safeNumber(trade.profit), 0);
-        const dailyLossLimit = this.demoAccount ? 10 : Math.max(0.01, Math.min(10, this.balance * 0.02));
-        if (settledToday.length >= 20 || dailyProfit <= -dailyLossLimit) {
-            this.configs = Object.fromEntries(IDS.map(bot => [bot, { ...this.configs[bot], enabled: false }])) as Record<AssassinBotId, BotConfig>;
-            this.message = dailyProfit <= -dailyLossLimit
-                ? `Daily loss limit reached (${round(dailyProfit)} ${this.currency}); all bots stopped.`
-                : 'Daily limit reached (20 settled contracts); all bots stopped.';
-            this.stopMarketFeed(); this.emit(); return;
-        }
         const openCount = this.trades.filter(trade => trade.botId === id && trade.status === 'OPEN').length;
         if (openCount >= config.maxTrades || this.trades.filter(trade => trade.status === 'OPEN').length >= 4) return;
         const candidates: { market: Market; signal: any; quotes: number[]; score: number }[] = [];
@@ -440,7 +484,7 @@ export class AssassinSuperBotsEngine {
                 signal = { type: indicators.direction as ContractType, score: indicators.score, detail: indicators.detail };
             } else {
                 if (oneMinute.length < 20) continue;
-                signal = analyseDigits(oneMinute, market.pip_size, id);
+                signal = analyseDigits(allQuotes, market.pip_size, id, oneMinute);
                 if (!signal) continue;
                 // Price indicators are a market-regime filter, not a claim that price trends predict random last digits.
                 const regimeQuality = indicators.score;

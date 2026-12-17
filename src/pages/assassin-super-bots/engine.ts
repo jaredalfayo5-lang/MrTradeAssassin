@@ -221,7 +221,6 @@ export class AssassinSuperBotsEngine {
     private contractApi: any = null;
     private reconciledLoginId = '';
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
-    private lastAiAt = new Map<AssassinBotId, number>();
     private inFlight = new Set<string>();
     private tickRequests: Promise<unknown>[] = [];
     private tickSubscriptionIds: string[] = [];
@@ -425,7 +424,6 @@ export class AssassinSuperBotsEngine {
         }
         const openCount = this.trades.filter(trade => trade.botId === id && trade.status === 'OPEN').length;
         if (openCount >= config.maxTrades || this.trades.filter(trade => trade.status === 'OPEN').length >= 4) return;
-        if (now - (this.lastAiAt.get(id) || 0) < 4000) return;
         const candidates: { market: Market; signal: any; quotes: number[]; score: number }[] = [];
         for (const market of this.markets) {
             const allQuotes = this.ticks.get(market.symbol) || [];
@@ -454,42 +452,33 @@ export class AssassinSuperBotsEngine {
         if (!candidates.length) return;
         candidates.sort((a, b) => b.score - a.score);
         const best = candidates[0];
-        this.inFlight.add(id); this.lastAiAt.set(id, now);
+        this.inFlight.add(id);
         try {
-            this.message = `Best M1 candidate: ${best.signal.type} on ${best.market.display_name} (score ${best.score}); AI review in progress.`;
-            this.emit(false);
-            const decision = await this.validateWithAI(id, best.market, best.signal, best.quotes);
-            if (!decision.approve || decision.confidence < 55) {
-                this.message = `AI risk filter rejected best M1 signal ${best.signal.type} on ${best.market.display_name}: ${decision.reason}`;
+            const allowed: Record<AssassinBotId, ContractType[]> = {
+                'over-under': ['DIGITOVER', 'DIGITUNDER'],
+                'even-odd': ['DIGITEVEN', 'DIGITODD'],
+                'matches-differs': ['DIGITMATCH', 'DIGITDIFF'],
+                'rise-fall': ['CALL', 'PUT'],
+            };
+            const login = String((api_base.account_info as any)?.loginid || '');
+            const times = this.tickTimes.get(best.market.symbol) || [];
+            const latestTickAt = Math.max(...times.slice(-3));
+            if (!allowed[id].includes(best.signal.type) || best.score < config.minScore || !Number.isFinite(latestTickAt) || Date.now() - latestTickAt > 15000) {
+                this.message = `Best signal on ${best.market.display_name} failed final freshness or strategy validation; waiting for the next tick.`;
                 return;
             }
-            this.message = `Strongest M1 signal approved: ${best.signal.type} on ${best.market.display_name} (AI review ${decision.confidence}/100). Requesting Deriv proposal…`;
+            if (!login || login !== this.accountLoginId || !api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) {
+                throw new Error('Deriv account or connection changed before purchase; order blocked.');
+            }
+            this.message = `Strongest signal found: ${best.signal.type} on ${best.market.display_name} (score ${best.score}). Sending Deriv proposal and purchase…`;
+            this.emit(false);
             await this.executeTrade(id, best.market, best.signal, config.stake);
-        } catch (error: any) { this.message = `No order placed on ${best.market.display_name}: ${error?.error?.message || error.message || 'Deriv or AI request failed'}`; }
-        finally { this.inFlight.delete(id); this.emit(); }
-    }
-    private async validateWithAI(
-        id: AssassinBotId,
-        market: Market,
-        signal: { type: ContractType; barrier?: string; score: number; detail: string },
-        values: number[]
-    ): Promise<{ approve: boolean; confidence: number; reason: string }> {
-        const response = await fetch('/api/assassin-ai', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                botId: id, symbol: market.symbol, market: market.display_name,
-                contractType: signal.type, barrier: signal.barrier, score: signal.score,
-                analysis: signal.detail, recentQuotes: values.slice(-80),
-            }),
-        });
-        const decision: any = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(decision?.message || decision?.error || 'AI risk filter is unavailable; trade blocked.');
-        return {
-            approve: decision.approve === true,
-            confidence: safeNumber(decision.confidence),
-            reason: String(decision.reason || 'No reason provided.'),
-        };
+        } catch (error: any) {
+            this.message = `Order failed on ${best.market.display_name}: ${error?.error?.message || error.message || 'Deriv proposal or purchase failed'}`;
+        } finally {
+            this.inFlight.delete(id);
+            this.emit();
+        }
     }
     private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number) {
         const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');

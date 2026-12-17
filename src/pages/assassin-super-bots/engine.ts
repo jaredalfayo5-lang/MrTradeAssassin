@@ -19,10 +19,10 @@ export type EngineSnapshot = {
 const IDS: AssassinBotId[] = ['over-under', 'even-odd', 'matches-differs', 'rise-fall'];
 const STORAGE_KEY = 'mrta.assassin-super-bots.v3';
 const DEFAULT_CONFIGS: Record<AssassinBotId, BotConfig> = {
-    'over-under': { stake: 1, minScore: 78, maxTrades: 1, enabled: false },
-    'even-odd': { stake: 1, minScore: 78, maxTrades: 1, enabled: false },
-    'matches-differs': { stake: 1, minScore: 78, maxTrades: 1, enabled: false },
-    'rise-fall': { stake: 1, minScore: 78, maxTrades: 1, enabled: false },
+    'over-under': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
+    'even-odd': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
+    'matches-differs': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
+    'rise-fall': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
 };
 const safeNumber = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const round = (value: number, places = 2) => Number(value.toFixed(places));
@@ -161,11 +161,13 @@ function calculateIndicators(input: PriceBar[]): IndicatorPack | null {
     const net = votes.reduce((sum, vote) => sum + vote, 0);
     const bullishStructure = e9[e9.length - 1] > e21[e21.length - 1] && e21[e21.length - 1] > e50[e50.length - 1];
     const bearishStructure = e9[e9.length - 1] < e21[e21.length - 1] && e21[e21.length - 1] < e50[e50.length - 1];
-    const direction = adx >= 18 && Math.abs(net) >= 6 && bullishStructure && net > 0
+    const bullishMomentum = relativeStrength >= 52 && relativeStrength <= 68 && plusDI > minusDI && macd > 0;
+    const bearishMomentum = relativeStrength >= 32 && relativeStrength <= 48 && minusDI > plusDI && macd < 0;
+    const direction = adx >= 25 && Math.abs(net) >= 9 && bullishStructure && net > 0 && bullishMomentum
         ? 'CALL'
-        : adx >= 18 && Math.abs(net) >= 6 && bearishStructure && net < 0 ? 'PUT' : null;
+        : adx >= 25 && Math.abs(net) >= 9 && bearishStructure && net < 0 && bearishMomentum ? 'PUT' : null;
     // The score is a confluence-quality heuristic, not a win probability.
-    const score = Math.min(95, Math.round(50 + Math.abs(net) * 2.5 + Math.min(8, adx * 0.15)));
+    const score = Math.min(99, Math.round(55 + Math.abs(net) * 3.5 + Math.min(10, adx * 0.25)));
     const detail = [
         `M1 RSI14 ${round(relativeStrength, 1)}`, `EMA9/21/50 ${round(e9[e9.length - 1], 5)}/${round(e21[e21.length - 1], 5)}/${round(e50[e50.length - 1], 5)}`,
         `SMA20/50 ${round(sma(closes, 20), 5)}/${round(sma(closes, 50), 5)}`, `MACD ${round(macd, 6)}`,
@@ -213,12 +215,12 @@ function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId, 
         const broadZ = Math.abs(z(broadHits, digits.length, baseline));
         const recentZ = Math.abs(z(recentHits, recent.length, baseline));
         const evidence = Math.min(broadZ, recentZ);
-        if (evidence < 1.2) return null;
+        if (evidence < 2.5) return null;
         const isHigh = broadDirection > 0;
         const type: ContractType = botId === 'over-under'
             ? (isHigh ? 'DIGITOVER' : 'DIGITUNDER')
             : (isHigh ? 'DIGITEVEN' : 'DIGITODD');
-        const score = Math.min(95, Math.round(72 + evidence * 5 + agreementBonus));
+        const score = Math.min(99, Math.round(80 + evidence * 4));
         return {
             type,
             ...(botId === 'over-under' ? { barrier: isHigh ? '4' : '5' } : {}),
@@ -238,10 +240,10 @@ function analyseDigits(ticks: number[], decimals: number, botId: AssassinBotId, 
         const broadZ = z(counts[commonDigit], digits.length, 0.1);
         const recentZ = z(recentCounts[commonDigit], recent.length, 0.1);
         const evidence = Math.min(broadZ, recentZ);
-        if (evidence >= 1.2) {
+        if (evidence >= 3.0) {
             return {
                 type: 'DIGITMATCH' as ContractType, barrier: String(commonDigit),
-                score: Math.min(95, Math.round(72 + evidence * 5 + agreementBonus)),
+                score: Math.min(99, Math.round(80 + evidence * 4)),
                 detail: `Digit ${commonDigit} is elevated in both broad/recent samples; frequency ${round(counts[commonDigit] / digits.length * 100, 1)}%/${round(recentCounts[commonDigit] / recent.length * 100, 1)}%; z-evidence ${round(broadZ, 2)}/${round(recentZ, 2)}`,
             };
         }
@@ -277,6 +279,7 @@ export class AssassinSuperBotsEngine {
     private reconciledLoginId = '';
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
     private inFlight = new Set<string>();
+    private lastPurchaseAt = new Map<AssassinBotId, number>();
     private tickRequests: Promise<unknown>[] = [];
     private tickSubscriptionIds: string[] = [];
     private accountLoginId = '';
@@ -291,6 +294,7 @@ export class AssassinSuperBotsEngine {
     constructor() {
         const stored = readStored();
         this.configs = { ...DEFAULT_CONFIGS, ...(stored.configs || {}) };
+        IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(90, safeNumber(this.configs[id].minScore, 90)) }; });
         this.trades = (stored.trades || []).slice(0, 500);
         IDS.forEach(id => { this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), enabled: false }; });
     }
@@ -326,7 +330,7 @@ export class AssassinSuperBotsEngine {
     updateConfig(id: AssassinBotId, patch: Partial<BotConfig>) {
         const next = { ...this.configs[id], ...patch };
         next.stake = Math.max(0.35, Math.min(100, safeNumber(next.stake, 1)));
-        next.minScore = Math.max(60, Math.min(99, safeNumber(next.minScore, 78)));
+        next.minScore = Math.max(90, Math.min(99, safeNumber(next.minScore, 90)));
         next.maxTrades = Math.max(1, Math.min(3, Math.floor(safeNumber(next.maxTrades, 1))));
         this.configs = { ...this.configs, [id]: next }; this.emit();
     }
@@ -505,6 +509,8 @@ export class AssassinSuperBotsEngine {
             if (signal.score >= config.minScore) candidates.push({ market, signal, quotes: allQuotes.slice(-80), score: signal.score });
         }
         if (!candidates.length) return;
+        const lastPurchase = this.lastPurchaseAt.get(id) || 0;
+        if (now - lastPurchase < 60000) return; // At least 60 seconds between entries per bot.
         candidates.sort((a, b) => b.score - a.score);
         const best = candidates[0];
         this.inFlight.add(id);
@@ -562,6 +568,7 @@ export class AssassinSuperBotsEngine {
             status: 'OPEN', purchasedAt: Date.now(),
         };
         this.trades = [trade, ...this.trades].slice(0, 500);
+        this.lastPurchaseAt.set(id, Date.now());
         this.message = `Purchased ${signal.type} on ${market.display_name}. Awaiting Deriv settlement.`;
         this.emit();
 

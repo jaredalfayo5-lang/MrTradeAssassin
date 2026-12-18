@@ -563,7 +563,7 @@ const AppWrapper = observer(() => {
                                         ref={volatilityProphetFrame}
                                         onLoad={sendSuperAISnapshot}
                                         title='Volatility Prophet — Deriv Market Analyzer'
-                                        src='https://volatilitprophet.vercel.app/'
+                                        src='https://volatilitprophet.vercel.app/central-ai'
                                         style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }}
                                         loading='lazy'
                                         referrerPolicy='strict-origin-when-cross-origin'
@@ -586,7 +586,7 @@ const AppWrapper = observer(() => {
                                         <div><strong>Trade Assassin Pro Analysis Tool</strong><div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Full analysis module hosted by the existing Trade Assassin service.</div></div>
                                         
                                     </div>
-                                    <iframe ref={proAnalysisFrame} onLoad={sendSuperAISnapshot} title='Trade Assassin Pro Analysis Tool' src='https://trade-assasin.vercel.app/' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
+                                    <iframe ref={proAnalysisFrame} onLoad={sendSuperAISnapshot} title='Trade Assassin Pro Analysis Tool' src='https://trade-assasin.vercel.app/central-ai' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
                                 </section>
                             </div>
 

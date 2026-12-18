@@ -109,6 +109,16 @@ const LandingPage = () => {
                     <span className='mta-boot-token token-e'>✧</span><span className='mta-boot-token token-f'>▥</span>
                 </div>
                 <section className='mta-boot-panel'>
+                    <div className='mta-boot-cinematic' aria-hidden='true'>
+                        <div className='mta-boot-stars' />
+                        <div className='mta-boot-energy energy-one' />
+                        <div className='mta-boot-energy energy-two' />
+                        <div className='mta-boot-ring ring-one' />
+                        <div className='mta-boot-ring ring-two' />
+                        <div className='mta-boot-ring ring-three' />
+                        <div className='mta-boot-logo-reveal'><img src='/mrtradeassassin-logo.webp' alt='' /></div>
+                        <div className='mta-boot-flash' />
+                    </div>
                     <div className='mta-boot-brand'>
                         <div className='mta-boot-logo'><img src='/mrtradeassassin-logo.webp' alt='MrTradeAssassin logo' /></div>
                         <div><strong>MrTradeAssassin</strong><span>ANALYZE · STRATEGIZE · PROFIT</span><b>THE MARKET IS YOUR BATTLEFIELD</b></div>

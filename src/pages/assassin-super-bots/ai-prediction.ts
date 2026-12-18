@@ -172,7 +172,7 @@ function getModel(symbol: string, quotes: number[], decimals: number) {
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
     if (!artifact || quotes.length < LOOKBACK + HORIZON + 2) return null;
-    const x = features(quotes, quotes.length - 1, 2);
+    const x = features(quotes, quotes.length - 1, decimals);
     const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
     const brier = Number(artifact.validation_summary?.meanBrier || 1);
     let type: AIPrediction['type'] | null = null;

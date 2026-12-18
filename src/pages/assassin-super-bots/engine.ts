@@ -170,7 +170,7 @@ export class AssassinSuperBotsEngine {
                     const pairs = history.prices.map((price: any, index: number) => ({ quote: safeNumber(price, NaN), time: safeNumber(history.times[index]) * 1000 })).filter((item: any) => Number.isFinite(item.quote) && item.time > 0);
                     const liveQuotes = this.ticks.get(market.symbol) || [];
                     const liveTimes = this.tickTimes.get(market.symbol) || [];
-                    const merged = [...pairs, ...liveQuotes.map((quote, index) => ({ quote, time: liveTimes[index] || Date.now() }))].sort((a, b) => a.time - b.time).slice(-500);
+                    const merged = [...pairs, ...liveQuotes.map((quote, index) => ({ quote, time: liveTimes[index] || Date.now() }))].sort((a, b) => a.time - b.time).slice(-5000);
                     this.ticks.set(market.symbol, merged.map(item => item.quote));
                     this.tickTimes.set(market.symbol, merged.map(item => item.time));
                 }

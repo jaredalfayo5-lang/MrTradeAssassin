@@ -66,8 +66,9 @@ const FormikWrapper: React.FC<TFormikWrapper> = observer(({ children }) => {
             symbol: data?.symbol ?? qs_config().QUICK_STRATEGY.DEFAULT.symbol,
             tradetype: data?.tradetype ?? '',
             type: data?.type ?? '',
-            durationtype: data?.durationtype ?? qs_config().QUICK_STRATEGY.DEFAULT.durationtype,
-            duration: data?.duration ?? '1',
+            // New and previously saved quick strategies always start with a one-tick contract.
+            durationtype: 't',
+            duration: '1',
             stake: data?.stake ?? '1',
             loss: data?.loss ?? '',
             profit: data?.profit ?? '',

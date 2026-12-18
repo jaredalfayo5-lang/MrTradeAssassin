@@ -32,7 +32,7 @@ function createBotXml(bot) {
     '<statement name="SUBMARKET"><block type="trade_definition_tradeoptions" id="' + id + '-options">',
     '<mutation has_first_barrier="false" has_second_barrier="false" has_prediction="' + String(predictionRequired) + '"></mutation>',
     '<field name="DURATIONTYPE_LIST">t</field><field name="CURRENCY_LIST">USD</field>',
-    '<value name="DURATION"><shadow type="math_number" id="' + id + '-duration"><field name="NUM">5</field></shadow></value>',
+    '<value name="DURATION"><shadow type="math_number" id="' + id + '-duration"><field name="NUM">1</field></shadow></value>',
     '<value name="AMOUNT"><shadow type="math_number" id="' + id + '-stake"><field name="NUM">1</field></shadow></value>',
     predictionInput,
     '</block></statement></block>',
@@ -93,7 +93,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
 
     <div className="free-bots-safety">
       MANUAL TEMPLATES ONLY · NO PRESET ENTRY SIGNALS · ADD YOUR OWN CONDITIONS · LOADING NEVER STARTS A BOT
-      <span> DEMO TESTING RECOMMENDED · DEFAULT STAKE 1 USD · 5 TICKS · NO MARTINGALE · NO AUTO-RESTART</span>
+      <span> DEMO TESTING RECOMMENDED · DEFAULT STAKE 1 USD · 1 TICK · NO MARTINGALE · NO AUTO-RESTART</span>
     </div>
 
     <div className="free-bots-filters" aria-label="Filter strategies">

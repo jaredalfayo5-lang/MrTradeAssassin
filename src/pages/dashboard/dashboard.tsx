@@ -37,7 +37,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
   try{
    const tradetype=signal.purchase==='CALL'||signal.purchase==='PUT'?'risefall':signal.purchase==='DIGITOVER'||signal.purchase==='DIGITUNDER'?'overunder':signal.purchase==='DIGITMATCH'||signal.purchase==='DIGITDIFF'?'matchesdiffers':'evenodd';
    quick_strategy.setSelectedStrategy('MARTINGALE');
-   await quick_strategy.onSubmit({...quick_strategy.form_data,symbol:signal.symbol,tradetype,type:signal.purchase,durationtype:'t',duration:'5',stake:'1',last_digit_prediction:signal.prediction===null?1:signal.prediction,action:'EDIT'});
+   await quick_strategy.onSubmit({...quick_strategy.form_data,symbol:signal.symbol,tradetype,type:signal.purchase,durationtype:'t',duration:'1',stake:'1',last_digit_prediction:signal.prediction===null?1:signal.prediction,action:'EDIT'});
    setLoadStatus(watchDraft?`Loaded WATCH-ONLY draft: ${signal.contract} on ${signal.symbol}. This is technical analysis, not an approved model signal. Review manually; it does not authorize automated execution.`:`Loaded validated signal ${signal.contract} on ${signal.symbol} into DBot Builder. Review settings before pressing Run.`);
   }catch(error:any){setLoadStatus(`Could not load this signal: ${error?.message||'DBot Builder is not ready.'}`);}
   finally{setLoadingSignal(false);}

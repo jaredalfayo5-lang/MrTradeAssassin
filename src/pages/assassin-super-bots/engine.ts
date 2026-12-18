@@ -407,8 +407,8 @@ export class AssassinSuperBotsEngine {
         if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization was lost.');
         const request: any = {
             proposal: 1, amount: stake, basis: 'stake', contract_type: signal.type,
-            currency: this.currency, duration: id === 'rise-fall' ? 1 : 1,
-            duration_unit: id === 'rise-fall' ? 'm' : 't', underlying_symbol: market.symbol,
+            currency: this.currency, duration: 1,
+            duration_unit: 't', underlying_symbol: market.symbol,
         };
         if (signal.barrier !== undefined) request.barrier = signal.barrier;
         const proposalRequestedAt = Date.now();

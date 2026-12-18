@@ -29,6 +29,8 @@ const LOOKBACK = 20;
 const HORIZON = 5;
 const STRIDE = 5;
 const MIN_SAMPLES = 400;
+// Minimum live quotes required by the exact feature and forward-label window.
+export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
 const CACHE = new Map<string, CachedModel>();
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
@@ -172,7 +174,7 @@ function getModel(symbol: string, quotes: number[], decimals: number) {
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
     if (!artifact || quotes.length < LOOKBACK + HORIZON + 2) return null;
-    const x = features(quotes, quotes.length - 1, 2);
+    const x = features(quotes, quotes.length - 1, decimals);
     const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
     const brier = Number(artifact.validation_summary?.meanBrier || 1);
     let type: AIPrediction['type'] | null = null;

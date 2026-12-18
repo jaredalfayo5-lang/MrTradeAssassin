@@ -2,7 +2,21 @@
  * Central Super AI market-data registry and prediction gateway.
  * Modules publish one initial history snapshot, then append each live tick.
  */
-import { predictWithAI, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+
+let modelLoadPromise: Promise<void> | null = null;
+export async function loadValidatedSuperAIModels() {
+    if (!modelLoadPromise) {
+        modelLoadPromise = fetch('/api/trained-models', { headers: { Accept: 'application/json' } })
+            .then(async response => {
+                if (!response.ok) throw new Error('Validated AI model registry is unavailable.');
+                const payload = await response.json();
+                setValidatedModels(Array.isArray(payload?.models) ? payload.models : []);
+            })
+            .catch(error => { modelLoadPromise = null; throw error; });
+    }
+    return modelLoadPromise;
+}
 
 type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number; lastQuote: number };
 const liveMarkets = new Map<string, MarketData>();

@@ -5,7 +5,8 @@ const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"];
 const LOOKBACK = 20;
 const HORIZON = 5;
-const VERSION = "walkforward-logistic-v2";
+// Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
+const VERSION = "walkforward-logistic-v3";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {

@@ -22,6 +22,7 @@ export async function loadValidatedSuperAIModels(): Promise<number> {
 
 type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number; lastQuote: number };
 const liveMarkets = new Map<string, MarketData>();
+const recordedForecastKeys = new Set<string>();
 const hybridAnalysisCache = new Map<string, { updatedAt: number; analysis: HybridPredictionAnalysis }>();
 const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
 const validDecimals = (value: unknown): number | null =>
@@ -90,7 +91,23 @@ export function getHybridSignalDecision(symbol: string, botId: AIBotId): HybridS
     const prediction = !marketIsStale && market.quotes.length >= MIN_LIVE_TICKS
         ? predictWithAI(symbol, botId, market.quotes, market.decimals)
         : null;
-    return evaluateHybridSignal(analysis, prediction, botId as HybridBotFamily);
+    const decision = evaluateHybridSignal(analysis, prediction, botId as HybridBotFamily);
+    if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
+        const epoch = Math.floor(market.lastTickAt / 1000);
+        const key = [symbol, botId, prediction.modelVersion, epoch, market.lastQuote].join(':');
+        if (!recordedForecastKeys.has(key)) {
+            recordedForecastKeys.add(key);
+            if (recordedForecastKeys.size > 2000) recordedForecastKeys.clear();
+            void fetch('/api/live-forecasts', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ predictionKey: key, symbol, contractType: botId, modelVersion: prediction.modelVersion,
+                    issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: botId === 'rise-fall' ? 5 : 1,
+                    decimals: market.decimals, predictedClass: prediction.predictedClass, probabilities: prediction.probabilities }),
+            }).then(response => { if (!response.ok) recordedForecastKeys.delete(key); })
+              .catch(() => recordedForecastKeys.delete(key));
+        }
+    }
+    return decision;
 }
 
 export function getHybridPrediction(symbol: string, botId: AIBotId): AIPrediction | null {

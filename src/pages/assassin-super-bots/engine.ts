@@ -205,8 +205,10 @@ export class AssassinSuperBotsEngine {
             }
         });
         try { await Promise.all(this.tickRequests); } catch (error) { this.stopMarketFeed(); throw error; }
-        await Promise.allSettled(historyJobs);
-        this.message = 'Live tick histories loaded. AI models are training and will trade only after out-of-sample validation passes.'; this.emit();
+        // Historical warm-up runs in the background; validated registry models can
+        // score the live stream as soon as the minimum feature window is available.
+        void Promise.allSettled(historyJobs);
+        this.message = 'Live Deriv streams connected. Historical warm-up continues in the background; validated AI signals activate as live data arrives.'; this.emit();
     }
     private stopMarketFeed() {
         this.tickSubscription?.unsubscribe?.(); this.tickSubscription = null;

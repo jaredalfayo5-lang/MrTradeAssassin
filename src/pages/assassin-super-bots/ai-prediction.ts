@@ -31,6 +31,19 @@ const STRIDE = 5;
 const MIN_SAMPLES = 400;
 type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
 const CACHE = new Map<string, CachedModel>();
+type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
+export function setValidatedModels(models: any[]) {
+    VALIDATED_MODELS.clear();
+    for (const model of Array.isArray(models) ? models : []) {
+        const parts = String(model?.model_name || '').split(':');
+        const family = parts[0], symbol = parts[1];
+        const artifact = model?.artifact as ValidatedArtifact | undefined;
+        if (!symbol || !['rise-fall', 'over-under', 'even-odd', 'matches-differs'].includes(family) || !Array.isArray(artifact?.weights)) continue;
+        if (model?.validation_summary?.passed !== true) continue;
+        VALIDATED_MODELS.set(symbol + ':' + family, { ...artifact, validation_summary: model.validation_summary, model_version: model.model_version });
+    }
+}
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-clamp(value, -20, 20)));
 const softmax = (values: number[]) => {
@@ -157,49 +170,31 @@ function getModel(symbol: string, quotes: number[], decimals: number) {
     return model;
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
-    const model = getModel(symbol, quotes, decimals);
-    if (!model) return null;
-    const digitValidated = model.digitAccuracy >= 0.13 && model.digitBrier < 0.086;
-    const directionValidated = model.directionAccuracy >= 0.55 && model.directionBrier < 0.24;
-    const x = features(quotes, quotes.length - 1, decimals);
-    const digits = predictSoftmax(model.digitWeights, x);
-    const up = predictBinary(model.directionWeights, x);
+    const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
+    if (!artifact || quotes.length < LOOKBACK + HORIZON + 2) return null;
+    const x = features(quotes, quotes.length - 1, 2);
+    const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
+    const brier = Number(artifact.validation_summary?.meanBrier || 1);
     let type: AIPrediction['type'] | null = null;
     let barrier: string | undefined;
     let confidence = 0;
-    if (botId === 'rise-fall') {
-        if (!directionValidated) return null;
-        confidence = Math.max(up, 1 - up);
-        if (up >= 0.62) type = 'CALL';
-        else if (up <= 0.38) type = 'PUT';
+    if (botId === 'matches-differs') {
+        const probabilities = predictSoftmax(artifact.weights as number[][], x);
+        const digit = probabilities.indexOf(Math.max(...probabilities));
+        if (probabilities[digit] >= 0.18) { type = 'DIGITMATCH'; barrier = String(digit); confidence = probabilities[digit]; }
+        else if (probabilities[digit] <= 0.05) { type = 'DIGITDIFF'; barrier = String(digit); confidence = 1 - probabilities[digit]; }
     } else {
-        if (!digitValidated) return null;
-        if (botId === 'over-under') {
-            const high = digits.slice(5).reduce((a, b) => a + b, 0);
-            const low = 1 - high;
-            confidence = Math.max(high, low);
-            if (high >= 0.65) { type = 'DIGITOVER'; barrier = '4'; }
-            else if (low >= 0.65) { type = 'DIGITUNDER'; barrier = '5'; }
-        } else if (botId === 'even-odd') {
-            const even = digits.filter((_, digit) => digit % 2 === 0).reduce((a, b) => a + b, 0);
-            const odd = 1 - even;
-            confidence = Math.max(even, odd);
-            if (even >= 0.65) type = 'DIGITEVEN';
-            else if (odd >= 0.65) type = 'DIGITODD';
+        const probability = predictBinary(artifact.weights as number[], x);
+        confidence = Math.max(probability, 1 - probability);
+        if (botId === 'rise-fall') {
+            if (probability >= 0.62) type = 'CALL'; else if (probability <= 0.38) type = 'PUT';
+        } else if (botId === 'over-under') {
+            if (probability >= 0.60) { type = 'DIGITOVER'; barrier = '4'; } else if (probability <= 0.40) { type = 'DIGITUNDER'; barrier = '5'; }
         } else {
-            const mostLikely = digits.indexOf(Math.max(...digits));
-            const probability = digits[mostLikely];
-            if (probability >= 0.22) { type = 'DIGITMATCH'; barrier = String(mostLikely); confidence = probability; }
-            else if (probability <= 0.065) { type = 'DIGITDIFF'; barrier = String(mostLikely); confidence = 1 - probability; }
+            if (probability >= 0.60) type = 'DIGITEVEN'; else if (probability <= 0.40) type = 'DIGITODD';
         }
     }
     if (!type) return null;
     const score = Math.round(confidence * 100);
-    return {
-        type, barrier, score,
-        validationAccuracy: botId === 'rise-fall' ? model.directionAccuracy : model.digitAccuracy,
-        validationBrier: botId === 'rise-fall' ? model.directionBrier : model.digitBrier,
-        detail: `Supervised tick-sequence model · ${model.sampleCount} chronological samples · holdout accuracy ${(100 * (botId === 'rise-fall' ? model.directionAccuracy : model.digitAccuracy)).toFixed(1)}% · holdout Brier ${(botId === 'rise-fall' ? model.directionBrier : model.digitBrier).toFixed(4)} · estimated class confidence ${score}%`,
-    };
+    return { type, barrier, score, validationAccuracy: accuracy, validationBrier: brier, detail: 'Validated registry model ' + (artifact.model_version || 'current') + ' · ' + symbol + ' · ' + botId + ' · walk-forward accuracy ' + (accuracy * 100).toFixed(1) + '% · Brier ' + brier.toFixed(4) + ' · model confidence ' + score + '%' };
 }
-

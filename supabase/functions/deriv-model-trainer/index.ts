@@ -18,15 +18,47 @@ async function rpc(name: string, body: Record<string, unknown>) {
   if (!response.ok) throw new Error(name + " failed (" + response.status + "): " + raw.slice(0, 300));
   return raw ? JSON.parse(raw) : null;
 }
-function inferDecimals(quotes: number[]) {
-  let minStep = Number.POSITIVE_INFINITY;
-  for (let i = 1; i < quotes.length; i++) {
-    const step = Math.abs(quotes[i] - quotes[i - 1]);
-    if (step > 0) minStep = Math.min(minStep, Number(step.toFixed(10)));
-  }
-  if (!Number.isFinite(minStep)) return 2;
-  const normalized = minStep.toFixed(10).replace(/0+$/, "");
-  return Math.max(0, Math.min(10, (normalized.split(".")[1] || "").length));
+const DERIV_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
+
+async function fetchPipSizes(): Promise<Map<string, number>> {
+  return await new Promise((resolve, reject) => {
+    const ws = new WebSocket(DERIV_WS);
+    let settled = false;
+    const finish = (error?: Error, value?: Map<string, number>) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      try { ws.close(); } catch {}
+      if (error) reject(error);
+      else resolve(value || new Map());
+    };
+    const timeout = setTimeout(() => finish(new Error("Deriv active-symbol metadata request timed out.")), 12000);
+    ws.onopen = () => ws.send(JSON.stringify({ active_symbols: "full", req_id: 1 }));
+    ws.onmessage = event => {
+      let message: any;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      if (Number(message.req_id) !== 1) return;
+      if (message.error) return finish(new Error(String(message.error.message || "Deriv metadata request failed.")));
+      if (message.msg_type !== "active_symbols" || !Array.isArray(message.active_symbols)) return;
+      const values = new Map<string, number>();
+      for (const item of message.active_symbols) {
+        const symbol = String(item.underlying_symbol || "");
+        const pipSize = Number(item.pip_size);
+        if (symbol && Number.isFinite(pipSize) && pipSize > 0) values.set(symbol, pipSize);
+      }
+      finish(undefined, values);
+    };
+    ws.onerror = () => finish(new Error("Could not connect to Deriv for authoritative pip-size metadata."));
+    ws.onclose = () => { if (!settled) finish(new Error("Deriv closed the metadata connection before responding.")); };
+  });
+}
+
+function decimalsFromPipSize(pipSize: number): number | null {
+  if (!Number.isFinite(pipSize) || pipSize <= 0) return null;
+  const decimals = Math.round(-Math.log10(pipSize));
+  if (decimals < 0 || decimals > 10) return null;
+  const expected = 10 ** -decimals;
+  return Math.abs(pipSize - expected) <= expected * 1e-8 ? decimals : null;
 }
 function digit(q: number, decimals: number) { const s = q.toFixed(decimals); return Number(s[s.length - 1]); }
 function feature(q: number[], i: number, decimals: number) {
@@ -135,12 +167,15 @@ Deno.serve(async(req:Request)=>{
   const body=await req.json().catch(()=>({}));
   const selected=Array.isArray(body.symbols)?SYMBOLS.filter(s=>body.symbols.includes(s)):SYMBOLS;
   try{
+    const pipSizes = await fetchPipSizes();
     for(const symbol of selected){
       const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:20000});
       const rows=Array.isArray(raw)?raw:[];
       const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
-      const decimals=inferDecimals(quotes);
-      const symbolResult:any={symbol,ticks:quotes.length,decimals,models:[]};
+      const pipSize = pipSizes.get(symbol);
+      const decimals = pipSize === undefined ? null : decimalsFromPipSize(pipSize);
+      const symbolResult:any={symbol,ticks:quotes.length,pip_size:pipSize ?? null,decimals,models:[]};
+      if(decimals === null){symbolResult.status="missing_or_unsupported_precision_metadata";results.push(symbolResult);continue;}
       if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
         const samples=makeSamples(quotes,family,decimals);
@@ -167,7 +202,7 @@ Deno.serve(async(req:Request)=>{
           await rpc("register_validated_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
             p_artifact:{family,weights:artifact,classes:family==="matches-differs"?10:2,trained_samples:finalTrain.length,trained_at:new Date().toISOString()},
-            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:21,labels:family,decimals},
+            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:21,labels:family,decimals,pip_size:pipSize},
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;

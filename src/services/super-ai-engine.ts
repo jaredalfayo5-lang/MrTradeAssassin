@@ -6,14 +6,14 @@ import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type A
 import { analyzeHybridMarket, evaluateHybridSignal, type HybridBotFamily, type HybridPredictionAnalysis, type HybridSignalDecision } from '@/services/hybrid-prediction-engine';
 export { MIN_LIVE_TICKS };
 
-let modelLoadPromise: Promise<void> | null = null;
-export async function loadValidatedSuperAIModels() {
+let modelLoadPromise: Promise<number> | null = null;
+export async function loadValidatedSuperAIModels(): Promise<number> {
     if (!modelLoadPromise) {
         modelLoadPromise = fetch('/api/trained-models', { headers: { Accept: 'application/json' } })
             .then(async response => {
                 if (!response.ok) throw new Error('Validated AI model registry is unavailable.');
                 const payload = await response.json();
-                setValidatedModels(Array.isArray(payload?.models) ? payload.models : []);
+                return setValidatedModels(Array.isArray(payload?.models) ? payload.models : []);
             })
             .catch(error => { modelLoadPromise = null; throw error; });
     }

@@ -61,6 +61,7 @@ export class AssassinSuperBotsEngine {
     private connected = false;
     private started = false;
     private currency = 'USD';
+    private validatedModelCount = 0;
 
     constructor() {
         const stored = readStored();
@@ -143,12 +144,33 @@ export class AssassinSuperBotsEngine {
         this.stopMarketFeed(); this.emit();
     }
     private async startMarketFeed() {
-        this.message = 'Loading validated AI models and Deriv markets…'; this.emit();
-        await loadValidatedSuperAIModels();
-        const active = await api_base.getActiveSymbols();
+        this.message = 'Connecting to the Hybrid Prediction Engine and Deriv markets…'; this.emit();
+        // A slow or unavailable model registry must not block live market scanning.
+        // Only approved models can produce executable predictions.
+        void loadValidatedSuperAIModels().then(count => {
+            this.validatedModelCount = count;
+            if (this.started) {
+                this.message = count > 0
+                    ? `Loaded ${count} approved Hybrid Engine model(s). Live market scanning is active.`
+                    : 'Live market scanning is active, but no model has passed validation yet. Bots remain in HOLD-only mode.';
+                this.emit();
+            }
+        }).catch(error => {
+            if (this.started) {
+                this.message = `Live market scanning is active; approved-model registry unavailable (${error?.message || 'request failed'}). No unvalidated trades will be placed.`;
+                this.emit();
+            }
+        });
+        const activeResponse: any = await doUntilDone(() => api_base.api!.send({ active_symbols: 'brief' }), [], api_base);
+        if (activeResponse?.error) throw new Error(activeResponse.error.message || 'Unable to load Deriv active symbols.');
+        const active = (activeResponse?.active_symbols || []) as any[];
+        const expectedSymbols = new Set(['1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V','R_10','R_25','R_50','R_75','R_100']);
         const unique = new Map<string, any>();
-        active.filter((item: any) => /^volatility\s+\d+/i.test(String(item.display_name || '')) && (item.market === 'synthetic_index' || /synthetic/i.test(String(item.market_display_name || item.market || ''))))
-            .forEach((item: any) => { if (item.symbol && !unique.has(item.symbol)) unique.set(item.symbol, item); });
+        active.forEach((item: any) => {
+            const symbol = String(item.underlying_symbol || item.symbol || '');
+            const displayName = String(item.underlying_symbol_name || item.display_name || symbol);
+            if (expectedSymbols.has(symbol) && !unique.has(symbol)) unique.set(symbol, { ...item, symbol, display_name: displayName });
+        });
         const symbols = Array.from(unique.values()).sort((a: any, b: any) => String(a.display_name).localeCompare(String(b.display_name), undefined, { numeric: true }));
         if (symbols.length !== 13) throw new Error(`Deriv returned ${symbols.length} matching Volatility symbols, not 13. Trading is blocked until the full 13-symbol universe can be verified.`);
         this.markets = symbols.map((item: any) => ({
@@ -216,7 +238,10 @@ export class AssassinSuperBotsEngine {
         // Historical warm-up runs in the background; validated registry models can
         // score the live stream as soon as the minimum feature window is available.
         void Promise.allSettled(historyJobs);
-        this.message = 'Live Deriv streams connected. Historical warm-up continues in the background; validated AI signals activate as live data arrives.'; this.emit();
+        this.message = this.validatedModelCount > 0
+            ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; Hybrid Engine scanning is active.`
+            : 'Live Deriv streams connected. No model has passed validation yet; scanners are active in HOLD-only mode and will not place unvalidated trades.';
+        this.emit();
     }
     private stopMarketFeed() {
         this.tickSubscription?.unsubscribe?.(); this.tickSubscription = null;

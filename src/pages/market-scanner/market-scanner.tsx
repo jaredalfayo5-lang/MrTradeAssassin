@@ -6,7 +6,7 @@ import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
-import { appendSuperAITick, getHybridPrediction, getHybridSignalDecision, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { appendSuperAITick, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 
 type ActiveSymbol = {
@@ -155,6 +155,9 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
         spokenRecommendation.current = '';
         setError('');
         setStatus('Loading available synthetic markets…');
+        void loadValidatedSuperAIModels().catch(modelError => {
+            console.warn('Hybrid model registry is unavailable; scanner will remain advisory-only:', modelError);
+        });
 
         try {
             const symbolsResponse = await doUntilDone(() => api.send({ active_symbols: 'brief' }), [], api_base);
@@ -185,7 +188,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     // Live inference needs only the model feature window, not 2,050 fresh ticks.
                     if (ticks.length < MIN_LIVE_TICKS) return null;
                     const quotes = ticks.map(tick => tick.quote);
-                    const prediction = getHybridPrediction(symbol, 'rise-fall');
+                    const decision = getHybridSignalDecision(symbol, 'rise-fall');
+                    const prediction = decision.prediction || decision.advisory;
                     if (!prediction) return null;
                     const first = quotes[0] || 0;
                     const last = quotes[quotes.length - 1] || 0;
@@ -366,7 +370,38 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         ];
                         for (const [botId, family] of modelFamilies) {
                             const decision = getHybridSignalDecision(symbol, botId);
-                            if (decision.status !== 'SIGNAL' || !decision.prediction) { hybridBlockers.push(decision.reason); continue; }
+                            if (decision.status !== 'SIGNAL' || !decision.prediction) {
+                                hybridBlockers.push(decision.reason);
+                                // Technical WATCH candidates make live analysis visible while no
+                                // supervised artifact is approved. They cannot authorize bot trades.
+                                if (botId === 'rise-fall' && decision.advisory) {
+                                    const advisory = decision.advisory;
+                                    if (!contractData.some(contract => contract.contract_type === advisory.type)) continue;
+                                    nextRecommendations.push({
+                                        symbol,
+                                        displayName: item.display_name || symbol,
+                                        direction: advisory.type === 'CALL' ? 'RISE' : 'FALL',
+                                        strategy: 'TREND',
+                                        qualified: false,
+                                        contractType: advisory.type,
+                                        duration: 1,
+                                        durationUnit: 't',
+                                        score: advisory.score,
+                                        quality: 'MODERATE',
+                                        entryPrice: quotes[quotes.length - 1],
+                                        generatedAt: Date.now(),
+                                        confirmations: [
+                                            'Hybrid Engine technical consensus only — WATCH, not an approved model signal',
+                                            'Adaptive regime: ' + (decision.analysis?.adaptive.regime || 'UNKNOWN'),
+                                            'Technical direction: ' + (decision.analysis?.direction || 'NEUTRAL'),
+                                            advisory.detail,
+                                        ],
+                                        invalidation: decision.reason + ' A validated model must pass before this becomes an entry signal.',
+                                        entryExplanation: advisory.detail + ' This candidate is advisory-only and cannot authorize automated execution.',
+                                    });
+                                }
+                                continue;
+                            }
                             const prediction = decision.prediction;
                             const contractType = prediction.type;
                             if (!contractData.some(contract => contract.contract_type === contractType)) continue;
@@ -412,7 +447,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     const blocker = qualifiedCount > 0
                         ? `${qualifiedCount} qualified recommendation(s) found${watchCount ? ` plus ${watchCount} watch candidate(s)` : ''}. Live ticks will continue to confirm or invalidate them.`
                         : watchCount > 0
-                            ? `${watchCount} contract candidate(s) found, but none clears the current proposal break-even threshold. They are shown as WATCH ONLY, not entry signals.`
+                            ? `${watchCount} technical watch candidate(s) found, but no approved model has validated them. They are WATCH ONLY, not entry signals.`
                         : historyReady < symbols.length
                             ? `Waiting for complete candle history: ${historyReady}/${symbols.length} markets have enough 1m and 15m candles.`
                             : contractsReady === 0

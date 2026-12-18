@@ -66,12 +66,18 @@ export function analyzeDerivTicks(symbol: string, input: number[], updatedAt = D
     if (quotes.length < 60) return { ...base, status: 'INSUFFICIENT_DATA', reasons: ['Waiting for at least 60 valid live ticks.'] };
     const fast = ema(quotes, 9), slow = ema(quotes, 21);
     const rsiValue = rsi(quotes, 14);
-    const macdSeries = quotes.map((_, index) => {
-        const slice = quotes.slice(0, index + 1);
-        const a = ema(slice, 12), b = ema(slice, 26);
-        return a === null || b === null ? null : a - b;
-    }).filter((value): value is number => value !== null);
-    const macd = macdSeries.length ? macdSeries[macdSeries.length - 1] : null;
+    // Build MACD in one pass; recalculating EMA over every growing prefix was quadratic per live tick.
+    const alpha12 = 2 / 13, alpha26 = 2 / 27;
+    let fastEma = mean(quotes.slice(0, 12));
+    for (let i = 12; i < 26; i++) fastEma = alpha12 * quotes[i] + (1 - alpha12) * fastEma;
+    let slowEma = mean(quotes.slice(0, 26));
+    const macdSeries = [fastEma - slowEma];
+    for (let i = 26; i < quotes.length; i++) {
+        fastEma = alpha12 * quotes[i] + (1 - alpha12) * fastEma;
+        slowEma = alpha26 * quotes[i] + (1 - alpha26) * slowEma;
+        macdSeries.push(fastEma - slowEma);
+    }
+    const macd = macdSeries[macdSeries.length - 1] ?? null;
     const macdSignal = macdSeries.length >= 9 ? ema(macdSeries, 9) : null;
     const window = quotes.slice(-20), middle = mean(window), deviation = stdDev(window, middle);
     const returns = quotes.slice(-15).slice(1).map((value, index) => Math.abs(value - quotes.slice(-15)[index]));

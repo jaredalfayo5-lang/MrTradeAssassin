@@ -8,7 +8,7 @@ const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
 const VERSION = "walkforward-logistic-v9";
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
-const RUNTIME_FEATURE_SCHEMA_READY = false;
+const RUNTIME_FEATURE_SCHEMA_READY = true;
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {

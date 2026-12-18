@@ -45,6 +45,7 @@ export function setValidatedModels(models: any[]) {
         if (model?.validation_summary?.passed !== true) continue;
         VALIDATED_MODELS.set(symbol + ':' + family, { ...artifact, validation_summary: model.validation_summary, model_version: model.model_version });
     }
+    return VALIDATED_MODELS.size;
 }
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-clamp(value, -20, 20)));

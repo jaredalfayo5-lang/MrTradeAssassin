@@ -203,6 +203,8 @@ export type HybridModelPrediction = {
 export type HybridSignalDecision = {
     status: 'SIGNAL' | 'HOLD' | 'WAITING';
     prediction: HybridModelPrediction | null;
+    /** Non-executable technical watch candidate; never consumed by bot execution. */
+    advisory?: HybridModelPrediction | null;
     analysis: HybridPredictionAnalysis | null;
     reason: string;
 };
@@ -228,7 +230,23 @@ export function evaluateHybridSignal(
         return { status: 'HOLD', prediction: null, analysis, reason: 'Adaptive regime shift detected. Hybrid engine is holding until market conditions stabilize.' };
     }
     if (!prediction) {
-        return { status: 'HOLD', prediction: null, analysis, reason: 'No approved, validated model currently produces a qualified prediction for this market and contract family.' };
+        const advisory = family === 'rise-fall'
+            && analysis.technical.status === 'READY'
+            && analysis.direction !== 'NEUTRAL'
+            ? {
+                type: analysis.direction === 'BULLISH' ? 'CALL' : 'PUT',
+                score: analysis.advisoryScore,
+                detail: 'WATCH ONLY · Technical consensus ' + analysis.direction
+                    + ' · adaptive regime ' + analysis.adaptive.regime
+                    + ' · no approved supervised model is available; this candidate cannot authorize execution.',
+                validationAccuracy: 0,
+                validationBrier: 1,
+            }
+            : null;
+        return {
+            status: 'HOLD', prediction: null, advisory, analysis,
+            reason: 'No approved, validated model currently produces a qualified prediction for this market and contract family.',
+        };
     }
     if (family === 'rise-fall') {
         const aligned = (prediction.type === 'CALL' && analysis.direction === 'BULLISH')

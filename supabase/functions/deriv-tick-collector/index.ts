@@ -7,7 +7,7 @@ const SYMBOLS = [
   "1HZ10V", "1HZ15V", "1HZ25V", "1HZ30V", "1HZ50V", "1HZ75V", "1HZ90V",
   "1HZ100V", "R_10", "R_25", "R_50", "R_75", "R_100",
 ];
-const PAGE_SIZE = 2000;
+const PAGE_SIZE = 1000;
 const MAX_PAGES = 5;
 const TICKS_PER_SYMBOL = PAGE_SIZE * MAX_PAGES;
 

@@ -31,14 +31,14 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
  const [loadingSignal,setLoadingSignal]=useState(false);
  const loadSignalIntoBotBuilder=async(signal:TMarketSignal)=>{
   if(loadingSignal)return;
-  if(!signal.qualified){setLoadStatus('This is a WATCH ONLY candidate. It cannot be loaded as an approved signal.');return;}
+  const watchDraft=!signal.qualified;
   setLoadingSignal(true);
   setLoadStatus('Preparing native DBot settings…');
   try{
    const tradetype=signal.purchase==='CALL'||signal.purchase==='PUT'?'risefall':signal.purchase==='DIGITOVER'||signal.purchase==='DIGITUNDER'?'overunder':signal.purchase==='DIGITMATCH'||signal.purchase==='DIGITDIFF'?'matchesdiffers':'evenodd';
    quick_strategy.setSelectedStrategy('MARTINGALE');
    await quick_strategy.onSubmit({...quick_strategy.form_data,symbol:signal.symbol,tradetype,type:signal.purchase,durationtype:'t',duration:'5',stake:'1',last_digit_prediction:signal.prediction===null?1:signal.prediction,action:'EDIT'});
-   setLoadStatus(`Loaded ${signal.contract} on ${signal.symbol} into DBot Builder. Review the bot settings before pressing Run.`);
+   setLoadStatus(watchDraft?`Loaded WATCH-ONLY draft: ${signal.contract} on ${signal.symbol}. This is technical analysis, not an approved model signal. Review manually; it does not authorize automated execution.`:`Loaded validated signal ${signal.contract} on ${signal.symbol} into DBot Builder. Review settings before pressing Run.`);
   }catch(error:any){setLoadStatus(`Could not load this signal: ${error?.message||'DBot Builder is not ready.'}`);}
   finally{setLoadingSignal(false);}
  };
@@ -122,7 +122,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
   </div>
   <div className='ta-signal-engine'>
    <div className='ta-signal-engine__heading'><div><h3>Load Signal Into DBot Builder</h3><p>This module finds and validates signals only. It cannot place trades.</p></div><span className='ta-signal-engine__demo'>SIGNAL ONLY · MANUAL REVIEW</span></div>
-   <div className='ta-signal-engine__actions'><button type='button' disabled={!selected||!selected.qualified||loadingSignal} onClick={()=>selected&&void loadSignalIntoBotBuilder(selected)}>{loadingSignal?'LOADING BOT SETTINGS…':selected&&!selected.qualified?'WATCH ONLY — NOT LOADABLE':'LOAD BOT SETTINGS'}</button><strong role='status'>{loadStatus}</strong></div>
+   <div className='ta-signal-engine__actions'><button type='button' disabled={!selected||loadingSignal} onClick={()=>selected&&void loadSignalIntoBotBuilder(selected)}>{loadingSignal?'LOADING BOT SETTINGS…':selected&&!selected.qualified?'LOAD WATCH DRAFT':'LOAD BOT SETTINGS'}</button><strong role='status'>{loadStatus}</strong></div>
   </div>
  </section>;
 };

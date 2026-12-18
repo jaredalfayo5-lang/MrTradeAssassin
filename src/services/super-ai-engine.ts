@@ -4,7 +4,7 @@
  */
 import { predictWithAI, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 
-type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number };
+type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number; lastQuote: number };
 const liveMarkets = new Map<string, MarketData>();
 const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
 
@@ -20,6 +20,7 @@ export function updateSuperAIMarketData(symbol: string, quotes: number[], decima
         decimals: cleanDecimals(decimals),
         updatedAt: Date.now(),
         lastTickAt: previous?.lastTickAt || 0,
+        lastQuote: previous?.lastQuote ?? clean[clean.length - 1],
     });
 }
 
@@ -27,15 +28,17 @@ export function appendSuperAITick(symbol: string, quote: number, decimals: numbe
     if (!symbol || !Number.isFinite(quote) || quote <= 0) return;
     const previous = liveMarkets.get(symbol);
     if (!previous) {
-        liveMarkets.set(symbol, { quotes: [quote], decimals: cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime });
+        liveMarkets.set(symbol, { quotes: [quote], decimals: cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime, lastQuote: quote });
         return;
     }
+    if (tickTime < previous.lastTickAt || (tickTime === previous.lastTickAt && quote === previous.lastQuote)) return;
     const quotes = previous.quotes;
     quotes.push(quote);
     if (quotes.length > 5000) quotes.shift();
     previous.decimals = cleanDecimals(decimals);
     previous.updatedAt = Date.now();
-    previous.lastTickAt = Math.max(previous.lastTickAt, tickTime);
+    previous.lastTickAt = tickTime;
+    previous.lastQuote = quote;
 }
 
 export function getSuperAIMarketData(symbol: string) {

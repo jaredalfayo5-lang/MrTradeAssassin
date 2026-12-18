@@ -6,7 +6,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v5";
+const VERSION = "walkforward-logistic-v6";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -70,10 +70,16 @@ function feature(q: number[], i: number, decimals: number) {
   const recent = r.slice(-10);
   const mean = recent.reduce((a,b)=>a+b,0)/Math.max(1,recent.length);
   const variance = recent.reduce((a,b)=>a+(b-mean)*(b-mean),0)/Math.max(1,recent.length);
-  const dh = w.slice(-6,-1).map(v=>digit(v, decimals)/9);
-  while(dh.length<5) dh.unshift(0);
+  // Treat digits as categorical states, not ordinal numbers. Include the current
+  // digit in lag features and rolling empirical frequencies for all ten digits.
+  const lagDigits = w.slice(-5).map(v=>digit(v, decimals));
+  while(lagDigits.length<5) lagDigits.unshift(0);
+  const digitOneHot = lagDigits.flatMap(d=>Array.from({length:10},(_,k)=>d===k?1:0));
+  const digitCounts = Array(10).fill(0);
+  for (const value of w) digitCounts[digit(value, decimals)]++;
+  const digitFrequencies = digitCounts.map(n=>n/w.length);
   const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
-  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...dh,(w[w.length-1]-w[0])/scale*1000];
+  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
 }
 function makeSamples(q: number[], family: string, decimals: number) {
   const out: {x:number[],y:number}[]=[];

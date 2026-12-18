@@ -530,7 +530,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
         }
     };
 
-    const rankedSetups = rankMarketSetups(setups);
+    const rankedSetups = setups;
     const updatedLabel = lastUpdated ? new Date(lastUpdated).toLocaleTimeString() : '—';
     const renderFloatingAssistant = () => (
         <div className='market-scanner__floating-root'>

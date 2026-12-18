@@ -1,7 +1,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isDemoAccount } from '@/utils/account-helpers';
-import { predictWithAI } from './ai-prediction';
+import { predictWithAI } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';

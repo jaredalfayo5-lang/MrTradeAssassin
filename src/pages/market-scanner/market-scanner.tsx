@@ -5,7 +5,8 @@ import { useStore } from '@/hooks/useStore';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { analyzeMarketWindow, MarketSetup, MarketTick, rankMarketSetups } from '@/services/market-scanner.service';
-import { analyzeDigitOverOpportunity, analyzeTradeOpportunity, ContractAvailability, DigitTick, MarketCandle, rankTradeOpportunities, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
+import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
+import { predictWithAI, AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 
 type ActiveSymbol = {
@@ -86,7 +87,6 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
     const recommendationRefreshRunning = useRef<number | null>(null);
     const contractAvailabilityCache = useRef<Map<string, { available: ContractAvailability[]; expiresAt: number }>>(new Map());
     const marketCandleCache = useRef<Map<string, { minute: MarketCandle[]; fifteen: MarketCandle[]; contracts: ContractAvailability[] }>>(new Map());
-    const digitProposalCache = useRef<Map<string, { proposal: { ask_price?: number; payout?: number }; expiresAt: number }>>(new Map());
     const lastRecommendationAnalysis = useRef(0);
     const lastRankingUpdate = useRef(0);
     const subscriptionIds = useRef<string[]>([]);
@@ -143,7 +143,6 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
         setIsScanning(true);
         tickWindows.current.clear();
         digitTickWindows.current.clear();
-        digitProposalCache.current.clear();
         marketCandleCache.current.clear();
         lastRecommendationAnalysis.current = 0;
         lastRankingUpdate.current = 0;
@@ -345,9 +344,10 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         const contractsPromise = cachedContracts && cachedContracts.expiresAt > Date.now()
                             ? Promise.resolve({ contracts_for: { available: cachedContracts.available } })
                             : doUntilDone(() => api.send({ contracts_for: symbol }), [], api_base);
+                        const candleCache = marketCandleCache.current.get(symbol);
                         const responses = await Promise.all([
-                            doUntilDone(() => api.send({ ticks_history: symbol, count: 500, end: 'latest', style: 'candles', granularity: 60 }), [], api_base),
-                            doUntilDone(() => api.send({ ticks_history: symbol, count: 120, end: 'latest', style: 'candles', granularity: 900 }), [], api_base),
+                            candleCache ? Promise.resolve({ candles: candleCache.minute }) : doUntilDone(() => api.send({ ticks_history: symbol, count: 500, end: 'latest', style: 'candles', granularity: 60 }), [], api_base),
+                            candleCache ? Promise.resolve({ candles: candleCache.fifteen }) : doUntilDone(() => api.send({ ticks_history: symbol, count: 120, end: 'latest', style: 'candles', granularity: 900 }), [], api_base),
                             contractsPromise,
                         ]);
                         const [oneMinuteResponse, fifteenMinuteResponse, contractsResponse] = responses;
@@ -360,42 +360,57 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                             epoch: Number(candle.epoch), open: Number(candle.open), high: Number(candle.high),
                             low: Number(candle.low), close: Number(candle.close),
                         }));
-                        const available = contractData;
-                        const minuteCandles = toCandles(oneMinuteResponse?.candles);
-                        const fifteenCandles = toCandles(fifteenMinuteResponse?.candles);
-                        marketCandleCache.current.set(symbol, { minute: minuteCandles, fifteen: fifteenCandles, contracts: available });
+                        const minuteCandles = candleCache?.minute || toCandles(oneMinuteResponse?.candles);
+                        const fifteenCandles = candleCache?.fifteen || toCandles(fifteenMinuteResponse?.candles);
+                        if (!candleCache) marketCandleCache.current.set(symbol, { minute: minuteCandles, fifteen: fifteenCandles, contracts: contractData });
                         setDiagnostics(current => ({ ...current,
                             candleHistories: current.candleHistories + (minuteCandles.length >= 60 && fifteenCandles.length >= 55 ? 1 : 0),
                             contractsChecked: current.contractsChecked + 1,
-                            blocker: 'Comparing 1-minute, 5-minute and 15-minute evidence with available Deriv contracts…',
+                            blocker: 'Central Super AI is validating live tick sequences against Deriv contract availability…',
                         }));
-                        const recommendation = analyzeTradeOpportunity(
-                            symbol, item.display_name || symbol, minuteCandles, available,
-                            Date.now(), fifteenCandles,
-                            (tickWindows.current.get(symbol) || []).map(tick => tick.quote)
-                        );
-                        if (recommendation) nextRecommendations.push(recommendation);
-                        if (available.some(contract => contract.contract_type === 'DIGITOVER')) {
-                            const proposalResponse = await doUntilDone(() => api.send({
-                                proposal: 1, amount: 1, basis: 'stake', contract_type: 'DIGITOVER',
-                                currency: proposalCurrency, duration: 1, duration_unit: 't', barrier: '3',
-                                underlying_symbol: symbol,
-                            }), [], api_base);
-                            if (!proposalResponse?.error && proposalResponse?.proposal) {
-                                digitProposalCache.current.set(symbol, { proposal: proposalResponse.proposal, expiresAt: Date.now() + 60_000 });
-                                const digitRecommendation = analyzeDigitOverOpportunity(
-                                    symbol, item.display_name || symbol, digitTickWindows.current.get(symbol) || [],
-                                    available, proposalResponse.proposal, Date.now(), 3
-                                );
-                                if (digitRecommendation) nextRecommendations.push(digitRecommendation);
-                            }
+                        const liveTicks = tickWindows.current.get(symbol) || [];
+                        if (liveTicks.length < 2050) continue;
+                        const quotes = liveTicks.map(tick => tick.quote);
+                        const modelFamilies: [AIBotId, string][] = [
+                            ['rise-fall', 'RISE_FALL'], ['over-under', 'OVER_UNDER'],
+                            ['even-odd', 'EVEN_ODD'], ['matches-differs', 'MATCHES_DIFFERS'],
+                        ];
+                        for (const [botId, family] of modelFamilies) {
+                            const prediction = predictWithAI(symbol, botId, quotes, Number(item.pip_size ?? 2));
+                            if (!prediction) continue;
+                            const contractType = prediction.type;
+                            if (!contractData.some(contract => contract.contract_type === contractType)) continue;
+                            nextRecommendations.push({
+                                symbol,
+                                displayName: item.display_name || symbol,
+                                direction: contractType === 'CALL' ? 'RISE' : contractType === 'PUT' ? 'FALL' : 'OVER',
+                                strategy: family === 'RISE_FALL' ? 'TREND' : 'DIGIT_OVER',
+                                qualified: true,
+                                barrier: prediction.barrier,
+                                contractType,
+                                duration: 1,
+                                durationUnit: 't',
+                                score: prediction.score,
+                                quality: prediction.score >= 75 ? 'HIGH' : 'MODERATE',
+                                entryPrice: quotes[quotes.length - 1],
+                                generatedAt: Date.now(),
+                                confirmations: [
+                                    'Signal generated by the shared Super AI Engine',
+                                    'Chronological holdout accuracy: ' + (prediction.validationAccuracy * 100).toFixed(1) + '%',
+                                    'Holdout Brier score: ' + prediction.validationBrier.toFixed(4),
+                                    'Deriv confirms this contract type is available',
+                                    prediction.detail,
+                                ],
+                                invalidation: 'Invalidate when a fresh model evaluation no longer produces this contract or the Deriv market feed becomes stale.',
+                                entryExplanation: prediction.detail + ' This model score is not a guaranteed win probability.',
+                            });
                         }
                     } catch (analysisError) {
                         console.warn('AI market analysis unavailable for ' + item.symbol + ':', analysisError);
                     }
                 }
                 if (currentSession === session.current) {
-                    const ranked = rankTradeOpportunities(nextRecommendations);
+                    const ranked = nextRecommendations.sort((a, b) => b.score - a.score || b.generatedAt - a.generatedAt);
                     const historyReady = [...marketCandleCache.current.values()].filter(cache => cache.minute.length >= 60 && cache.fifteen.length >= 55).length;
                     const contractsReady = [...marketCandleCache.current.values()].filter(cache => cache.contracts.some(contract => ['CALL', 'PUT', 'DIGITOVER'].includes(String(contract.contract_type)))).length;
                     const liveReady = [...tickWindows.current.values()].filter(ticks => ticks.length >= 20).length;
@@ -421,7 +436,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             void refreshRecommendations();
             if (currentSession !== session.current) return;
             if (recommendationTimer.current) clearInterval(recommendationTimer.current);
-            recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 60_000);
+            recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 1_000);
 
             setStatus(`Live analysis active across ${successfulSubscriptions} of ${symbols.length} synthetic markets. Recommendations require multi-timeframe and live-tick confirmation.`);
         } catch (scanError) {
@@ -594,7 +609,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
 
             <section className='market-scanner__recommendations' aria-live='polite'>
                 <div className='market-scanner__recommendations-heading'>
-                    <div><h3>Continuous AI recommendations</h3><p>Multi-timeframe indicators are recalculated from live ticks; candle history is refreshed every 60 seconds.</p></div>
+                    <div><h3>Continuous AI recommendations</h3><p>All contract recommendations originate from the shared Super AI Engine; live ticks are re-evaluated every second.</p></div>
                     <button type='button' className='market-scanner__voice-button' onClick={toggleVoice}>{voiceEnabled ? 'Disable voice' : 'Enable female English voice'}</button>
                 </div>
                 <p className='market-scanner__voice-status'>{voiceStatus}</p>

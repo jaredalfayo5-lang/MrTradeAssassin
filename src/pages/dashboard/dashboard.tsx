@@ -11,7 +11,7 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-import { getSuperAIMarketData, getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { getSuperAIMarketData, getHybridPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { api_base } from '@/external/bot-skeleton';
@@ -90,7 +90,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
     totalSamples+=market.quotes.length;
     if(market.quotes.length<2050)return;
     families.forEach(([botId,family])=>{
-     const prediction=getSuperAIPrediction(symbol,botId);
+     const prediction=getHybridPrediction(symbol,botId);
      if(!prediction||prediction.score<60)return;
      const contract=prediction.type==='CALL'?'RISE':prediction.type==='PUT'?'FALL':prediction.type==='DIGITOVER'?'OVER '+prediction.barrier:prediction.type==='DIGITUNDER'?'UNDER '+prediction.barrier:prediction.type==='DIGITEVEN'?'EVEN':prediction.type==='DIGITODD'?'ODD':prediction.type==='DIGITMATCH'?'MATCH '+prediction.barrier:'DIFFERS '+prediction.barrier;
      results.push({symbol,family,contract,score:prediction.score,sample:market.quotes.length,detail:prediction.detail,prediction:prediction.barrier===undefined?null:Number(prediction.barrier),purchase:prediction.type});

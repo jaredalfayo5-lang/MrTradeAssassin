@@ -1,7 +1,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isDemoAccount } from '@/utils/account-helpers';
-import { getSuperAIPrediction, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { appendSuperAITick, getSuperAIPrediction, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -170,8 +170,11 @@ export class AssassinSuperBotsEngine {
                     const liveQuotes = this.ticks.get(market.symbol) || [];
                     const liveTimes = this.tickTimes.get(market.symbol) || [];
                     const merged = [...pairs, ...liveQuotes.map((quote, index) => ({ quote, time: liveTimes[index] || Date.now() }))].sort((a, b) => a.time - b.time).slice(-5000);
-                    this.ticks.set(market.symbol, merged.map(item => item.quote));
-                    this.tickTimes.set(market.symbol, merged.map(item => item.time));
+                    const mergedQuotes = merged.map(item => item.quote);
+                    const mergedTimes = merged.map(item => item.time);
+                    this.ticks.set(market.symbol, mergedQuotes);
+                    this.tickTimes.set(market.symbol, mergedTimes);
+                    updateSuperAIMarketData(market.symbol, mergedQuotes, market.pip_size);
                 }
             } catch (error: any) {
                 this.message = `History warm-up unavailable for ${market.display_name}; live feed will warm indicators: ${error?.error?.message || error.message || 'history request failed'}`;
@@ -231,6 +234,7 @@ export class AssassinSuperBotsEngine {
         values.push(quote); times.push(epochMs);
         if (values.length > 5000) { values.shift(); times.shift(); }
         this.ticks.set(symbol, values); this.tickTimes.set(symbol, times);
+        appendSuperAITick(symbol, quote, market.pip_size, epochMs);
         const minute = Math.floor(epochMs / 60000) * 60000;
         const bars = this.bars.get(symbol) || [];
         const currentBar = bars[bars.length - 1];
@@ -304,7 +308,6 @@ export class AssassinSuperBotsEngine {
             // All four specialists now consume the same supervised AI tick-sequence
             // model. No indicator voting or rolling-frequency heuristic can authorize
             // an order. The model must first pass chronological holdout validation.
-            updateSuperAIMarketData(market.symbol, allQuotes, market.pip_size);
             const prediction = getSuperAIPrediction(market.symbol, id);
             if (!prediction || prediction.score < config.minScore) continue;
             const signal = {

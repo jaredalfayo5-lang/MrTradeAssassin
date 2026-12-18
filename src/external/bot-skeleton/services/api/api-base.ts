@@ -329,6 +329,9 @@ class APIBase {
                 balance: balance?.balance,
                 currency: balance?.currency,
                 loginid: balance?.loginid,
+                // Super Bots perform a fail-closed demo check against api_base.account_info.
+                // Preserve Deriv's virtual-account classification on this internal object too.
+                is_virtual: isDemoAccount(String(balance?.loginid || '')) ? 1 : 0,
             };
             this.token = balance?.loginid;
 

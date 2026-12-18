@@ -143,7 +143,7 @@ function trainAndValidate(samples: Sample[]): Model | null {
     };
 }
 function getModel(symbol: string, quotes: number[], decimals: number) {
-    if (quotes.length < 1400) return null;
+    if (quotes.length < 2050) return null;
     const cached = CACHE.get(symbol);
     const shouldTrain = !cached || quotes.length - cached.trainedLength >= 120 || Date.now() - cached.model.trainedAt > 30000;
     if (!shouldTrain && cached) return cached.model;

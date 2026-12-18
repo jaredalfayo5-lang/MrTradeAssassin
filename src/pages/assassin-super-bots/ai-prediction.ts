@@ -145,7 +145,9 @@ function trainAndValidate(samples: Sample[]): Model | null {
 function getModel(symbol: string, quotes: number[], decimals: number) {
     if (quotes.length < 2050) return null;
     const cached = CACHE.get(symbol);
-    const shouldTrain = !cached || quotes.length - cached.trainedLength >= 120 || Date.now() - cached.model.trainedAt > 30000;
+    // Keep inference cheap on every tick. Retrain on a time cadence rather than
+    // a length delta: the 5,000-tick ring buffer stops growing once full.
+    const shouldTrain = !cached || Date.now() - cached.model.trainedAt >= 60000;
     if (!shouldTrain && cached) return cached.model;
     const samples = buildSamples(quotes, decimals);
     const model = trainAndValidate(samples);
@@ -156,8 +158,8 @@ function getModel(symbol: string, quotes: number[], decimals: number) {
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const model = getModel(symbol, quotes, decimals);
     if (!model) return null;
-    const digitValidated = model.digitAccuracy >= 0.12 && model.digitBrier < 0.088;
-    const directionValidated = model.directionAccuracy >= 0.54 && model.directionBrier < 0.245;
+    const digitValidated = model.digitAccuracy >= 0.13 && model.digitBrier < 0.086;
+    const directionValidated = model.directionAccuracy >= 0.55 && model.directionBrier < 0.24;
     const x = features(quotes, quotes.length - 1, decimals);
     const digits = predictSoftmax(model.digitWeights, x);
     const up = predictBinary(model.directionWeights, x);
@@ -167,27 +169,27 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
     if (botId === 'rise-fall') {
         if (!directionValidated) return null;
         confidence = Math.max(up, 1 - up);
-        if (up >= 0.58) type = 'CALL';
-        else if (up <= 0.42) type = 'PUT';
+        if (up >= 0.62) type = 'CALL';
+        else if (up <= 0.38) type = 'PUT';
     } else {
         if (!digitValidated) return null;
         if (botId === 'over-under') {
             const high = digits.slice(5).reduce((a, b) => a + b, 0);
             const low = 1 - high;
             confidence = Math.max(high, low);
-            if (high >= 0.60) { type = 'DIGITOVER'; barrier = '4'; }
-            else if (low >= 0.60) { type = 'DIGITUNDER'; barrier = '5'; }
+            if (high >= 0.65) { type = 'DIGITOVER'; barrier = '4'; }
+            else if (low >= 0.65) { type = 'DIGITUNDER'; barrier = '5'; }
         } else if (botId === 'even-odd') {
             const even = digits.filter((_, digit) => digit % 2 === 0).reduce((a, b) => a + b, 0);
             const odd = 1 - even;
             confidence = Math.max(even, odd);
-            if (even >= 0.60) type = 'DIGITEVEN';
-            else if (odd >= 0.60) type = 'DIGITODD';
+            if (even >= 0.65) type = 'DIGITEVEN';
+            else if (odd >= 0.65) type = 'DIGITODD';
         } else {
             const mostLikely = digits.indexOf(Math.max(...digits));
             const probability = digits[mostLikely];
-            if (probability >= 0.20) { type = 'DIGITMATCH'; barrier = String(mostLikely); confidence = probability; }
-            else if (probability <= 0.075) { type = 'DIGITDIFF'; barrier = String(mostLikely); confidence = 1 - probability; }
+            if (probability >= 0.22) { type = 'DIGITMATCH'; barrier = String(mostLikely); confidence = probability; }
+            else if (probability <= 0.065) { type = 'DIGITDIFF'; barrier = String(mostLikely); confidence = 1 - probability; }
         }
     }
     if (!type) return null;

@@ -7,6 +7,7 @@ const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
 const VERSION = "walkforward-logistic-v9";
+const TRAINING_TICK_LIMIT = 6000;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
 const RUNTIME_FEATURE_SCHEMA_READY = true;
 
@@ -217,7 +218,7 @@ Deno.serve(async(req:Request)=>{
   try{
     const pipSizes = await fetchPipSizes();
     for(const symbol of selected){
-      const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:20000});
+      const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:TRAINING_TICK_LIMIT});
       const rows=Array.isArray(raw)?raw:[];
       // fetch_training_ticks intentionally returns newest-first rows. Reverse them before
       // constructing features and chronological walk-forward folds; otherwise the model

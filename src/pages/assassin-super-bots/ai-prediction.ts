@@ -183,8 +183,12 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
     if (botId === 'matches-differs') {
         const probabilities = predictSoftmax(artifact.weights as number[][], x);
         const digit = probabilities.indexOf(Math.max(...probabilities));
+        // The most likely digit's probability cannot be below 10% across ten classes.
+        // Therefore a <=5% threshold made DIGITDIFF mathematically unreachable.
+        // When no sufficiently strong exact-match edge exists, evaluate the complementary
+        // differs probability; the proposal payout gate still decides whether to buy.
         if (probabilities[digit] >= 0.18) { type = 'DIGITMATCH'; barrier = String(digit); confidence = probabilities[digit]; }
-        else if (probabilities[digit] <= 0.05) { type = 'DIGITDIFF'; barrier = String(digit); confidence = 1 - probabilities[digit]; }
+        else { type = 'DIGITDIFF'; barrier = String(digit); confidence = 1 - probabilities[digit]; }
     } else {
         const probability = predictBinary(artifact.weights as number[], x);
         confidence = Math.max(probability, 1 - probability);

@@ -251,7 +251,7 @@ export class AssassinSuperBotsEngine {
         const timer = setTimeout(() => {
             this.scanTimers.delete(id);
             void this.evaluateBest(id);
-        }, 120);
+        }, 50);
         this.scanTimers.set(id, timer);
     }
     private performanceBlockReason(id: AssassinBotId): string | null {
@@ -367,14 +367,23 @@ export class AssassinSuperBotsEngine {
         const proposalResponse: any = await doUntilDone(() => api_base.api!.send(request), [], api_base);
         const proposal = proposalResponse?.proposal;
         if (!proposal?.id || !Number.isFinite(Number(proposal.ask_price))) throw new Error(proposalResponse?.error?.message || 'Deriv did not return a valid proposal.');
-        const buyResponse: any = await doUntilDone(() => api_base.api!.send({ buy: proposal.id, price: Number(proposal.ask_price) }), [], api_base);
+        const askPrice = safeNumber(proposal.ask_price);
+        const expectedPayout = safeNumber(proposal.payout);
+        if (!(askPrice > 0) || !(expectedPayout > askPrice)) throw new Error('Proposal payout is unavailable or invalid; the AI edge check blocked this trade.');
+        const payoutBreakEven = askPrice / expectedPayout;
+        const modelProbability = signal.score / 100;
+        const requiredProbability = payoutBreakEven + 0.03;
+        if (modelProbability < requiredProbability) {
+            throw new Error(`AI edge filter rejected ${signal.type}: estimated confidence ${(modelProbability * 100).toFixed(1)}% does not clear payout break-even ${(payoutBreakEven * 100).toFixed(1)}% plus the 3% safety margin.`);
+        }
+        const buyResponse: any = await doUntilDone(() => api_base.api!.send({ buy: proposal.id, price: askPrice }), [], api_base);
         const buy = buyResponse?.buy;
         if (!buy?.contract_id) throw new Error(buyResponse?.error?.message || 'Deriv did not confirm the purchase.');
         const trade: TradeRecord = {
             id: `${buy.contract_id}-${Date.now()}`, botId: id, symbol: market.symbol,
             market: market.display_name, contractType: signal.type, barrier: signal.barrier,
             score: signal.score, contractId: Number(buy.contract_id), transactionId: buy.transaction_id,
-            buyPrice: safeNumber(buy.buy_price, safeNumber(proposal.ask_price)), payout: safeNumber(proposal.payout),
+            buyPrice: safeNumber(buy.buy_price, askPrice), payout: expectedPayout,
             status: 'OPEN', purchasedAt: Date.now(), accountLoginId: authenticatedLogin,
         };
         this.trades = [trade, ...this.trades].slice(0, 500);

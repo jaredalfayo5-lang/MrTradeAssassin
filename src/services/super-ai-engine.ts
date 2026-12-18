@@ -3,6 +3,7 @@
  * Modules publish one initial history snapshot, then append each live tick.
  */
 import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { analyzeDerivTicks, type TechnicalAnalysis } from '@/services/technical-prediction-engine';
 export { MIN_LIVE_TICKS };
 
 let modelLoadPromise: Promise<void> | null = null;
@@ -58,6 +59,13 @@ export function appendSuperAITick(symbol: string, quote: number, decimals: numbe
 
 export function getSuperAIMarketData(symbol: string) {
     return liveMarkets.get(symbol) || null;
+}
+
+/** Advisory analysis from the same live tick registry; never authorizes execution. */
+export function getSuperAITechnicalAnalysis(symbol: string): TechnicalAnalysis | null {
+    const market = liveMarkets.get(symbol);
+    if (!market) return null;
+    return analyzeDerivTicks(symbol, market.quotes, market.updatedAt);
 }
 
 export function getSuperAIPrediction(symbol: string, botId: AIBotId): AIPrediction | null {

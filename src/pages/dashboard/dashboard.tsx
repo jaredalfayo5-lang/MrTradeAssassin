@@ -11,12 +11,17 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-import { getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { getSuperAIMarketData, getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { useApiBase } from '@/hooks/useApiBase';
+import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { api_base } from '@/external/bot-skeleton';
+import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type TMarketSignal = { symbol:string; family:string; contract:string; score:number; sample:number; detail:string; prediction:number|null; purchase:string };
 const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
+ const { connectionStatus }=useApiBase();
  const [feed,setFeed]=useState('CONNECTING'); const [tickCount,setTickCount]=useState(0);
  const [signals,setSignals]=useState<TMarketSignal[]>([]); const [selected,setSelected]=useState<TMarketSignal|null>(null);
  const [updated,setUpdated]=useState('Waiting for live ticks');
@@ -35,6 +40,43 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
   }catch(error:any){setLoadStatus(`Could not load this signal: ${error?.message||'DBot Builder is not ready.'}`);}
   finally{setLoadingSignal(false);}
  };
+ useEffect(()=>{
+  if(connectionStatus!==CONNECTION_STATUS.OPENED)return;
+  const api=api_base.api;
+  if(!api)return;
+  let active=true;
+  const ids:string[]=[];
+  const windows:Record<string,number[]>={};
+  const subscription=api.onMessage?.()?.subscribe(({data}:any)=>{
+   if(!active||data?.msg_type!=='tick'||!data.tick?.symbol)return;
+   const symbol=String(data.tick.symbol);
+   if(!TA_SYMBOLS.includes(symbol))return;
+   const quote=Number(data.tick.quote);
+   if(!Number.isFinite(quote))return;
+   const values=windows[symbol]||(windows[symbol]=[]);
+   values.push(quote);
+   if(values.length>5000)values.splice(0,values.length-5000);
+   updateSuperAIMarketData(symbol,values,Number(data.tick.pip_size??2));
+  });
+  setFeed('WARMING 13 DERIV MARKETS');
+  void Promise.all(TA_SYMBOLS.map(async symbol=>{
+   try{
+    const response:any=await doUntilDone(()=>api.send({ticks_history:symbol,count:5000,end:'latest',style:'ticks',subscribe:1}),[],api_base);
+    if(!active)return;
+    const prices=Array.isArray(response?.history?.prices)?response.history.prices.map(Number).filter(Number.isFinite):[];
+    windows[symbol]=prices.slice(-5000);
+    updateSuperAIMarketData(symbol,windows[symbol],Number(response?.pip_size??2));
+    const id=response?.subscription?.id||response?.data?.subscription?.id;
+    if(id)ids.push(String(id));
+   }catch(error){console.warn('[Signal Center] Market warm-up failed for '+symbol,error);}
+  })).then(()=>{if(active)setFeed('CENTRAL SUPER AI LIVE');});
+  return()=>{
+   active=false;
+   subscription?.unsubscribe?.();
+   ids.forEach(id=>{try{void api.forget(id);}catch(error){console.warn('[Signal Center] Subscription cleanup failed',error);}});
+  };
+ },[connectionStatus]);
+
  useEffect(()=>{
   const scan=()=>{
    const results:TMarketSignal[]=[];

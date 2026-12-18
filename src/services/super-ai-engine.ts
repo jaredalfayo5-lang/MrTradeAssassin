@@ -62,7 +62,7 @@ export function getSuperAIMarketData(symbol: string) {
 
 export function getSuperAIPrediction(symbol: string, botId: AIBotId): AIPrediction | null {
     const market = liveMarkets.get(symbol);
-    if (!market || market.quotes.length < 22 || Date.now() - market.updatedAt > 15_000) return null;
+    if (!market || market.quotes.length < MIN_LIVE_TICKS || Date.now() - market.updatedAt > 15_000) return null;
     return predictWithAI(symbol, botId, market.quotes, market.decimals);
 }
 

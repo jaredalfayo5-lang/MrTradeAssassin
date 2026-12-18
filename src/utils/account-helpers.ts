@@ -25,6 +25,15 @@ export const isDemoAccount = (loginid: string): boolean => {
     );
 };
 
+/** Fail-closed: require Deriv's virtual flag as well as a recognized demo login ID. */
+export const isConfirmedDemoAccount = (
+    account: { loginid?: unknown; is_virtual?: unknown } | null | undefined,
+): boolean => {
+    const loginid = String(account?.loginid || '');
+    const virtualFlag = account?.is_virtual === true || Number(account?.is_virtual) === 1;
+    return !!loginid && isDemoAccount(loginid) && virtualFlag;
+};
+
 /**
  * Get account type based on loginid and localStorage
  * This is the centralized function for determining account type

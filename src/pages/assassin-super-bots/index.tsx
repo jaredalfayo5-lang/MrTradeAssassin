@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
-import { isDemoAccount } from '@/utils/account-helpers';
+import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Supervised ten-class tick-sequence model predicts next-digit probabilities; requires walk-forward holdout accuracy and Brier-score validation before Over/Under signals.' },
@@ -18,11 +18,9 @@ export default function AssassinSuperBots() {
     const [snapshot, setSnapshot] = React.useState<EngineSnapshot>(() => engine.snapshot());
     const [selected, setSelected] = React.useState<AssassinBotId>('over-under');
     const [error, setError] = React.useState('');
-    const [liveAck, setLiveAck] = React.useState(false);
-    const [liveUnlocked, setLiveUnlocked] = React.useState(false);
     const [showMarkets, setShowMarkets] = React.useState(false);
     const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
-    const isDemo = authData?.loginid ? isDemoAccount(authData.loginid) : authData?.is_virtual === 1;
+    const isDemo = !!isAuthorized && isConfirmedDemoAccount(authData);
     const isReal = !!isAuthorized && !isDemo;
     const trades = snapshot.trades;
     const wins = trades.filter(trade => trade.status === 'WON').length;
@@ -34,7 +32,6 @@ export default function AssassinSuperBots() {
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
     React.useEffect(() => { engine.setAccount(authData); }, [engine, authData]);
-    React.useEffect(() => { setLiveAck(false); setLiveUnlocked(false); engine.setLiveUnlocked(false); }, [engine, authData?.loginid]);
 
     const start = async (id: AssassinBotId) => {
         setError('');
@@ -83,7 +80,7 @@ export default function AssassinSuperBots() {
                             <div className="as-card-head"><span className="as-code">SPECIALIST 0{index + 1}</span><span className={`as-state ${config.enabled ? 'on' : ''}`}>{config.enabled ? 'SCANNING' : 'STANDBY'}</span></div>
                             <h3>{bot.name}</h3><p>{bot.subtitle}. {bot.analysis}</p><div className="as-contract">{bot.contracts}</div>
                             <div className="as-card-foot"><span className="as-mini">W {botWins} · L {botLosses} · {botTrades.length} trades</span>
-                                {config.enabled ? <button className="as-button danger" onClick={event => { event.stopPropagation(); stop(bot.id); }}>STOP BOT</button> : <button className="as-button gold" disabled={!isAuthorized || (isReal && !liveUnlocked)} onClick={event => { event.stopPropagation(); void start(bot.id); }}>START BOT</button>}
+                                {config.enabled ? <button className="as-button danger" onClick={event => { event.stopPropagation(); stop(bot.id); }}>STOP BOT</button> : <button className="as-button gold" disabled={!isDemo} onClick={event => { event.stopPropagation(); void start(bot.id); }}>START BOT</button>}
                             </div>
                         </article>;
                     })}
@@ -98,10 +95,9 @@ export default function AssassinSuperBots() {
                     </div>
                     <button className="as-market-toggle" onClick={() => setShowMarkets(!showMarkets)}>LIVE DERIV VOLATILITY MARKET FEED <span>{showMarkets ? '−' : '+'}</span></button>
                     {showMarkets && <div className="as-market-list">{snapshot.markets.length ? snapshot.markets.map(market => <div className="as-market" key={market.symbol}>{market.display_name}<span className="as-tick">{snapshot.ticks[market.symbol] !== undefined ? snapshot.ticks[market.symbol].toFixed(market.pip_size) : 'Waiting for tick'}</span></div>) : <div className="as-market">Market list loads when a bot is started.</div>}</div>}
-                    {isReal && <div className="as-safety"><strong>REAL-MONEY MODE IS LOCKED BY DEFAULT.</strong> To unlock, confirm that you understand trades can lose the full stake, no strategy guarantees profit, and you are authorizing this app to place real Deriv contracts.</div>}
-                    {isReal && <label className="as-live"><input type="checkbox" checked={liveAck} onChange={event => { setLiveAck(event.target.checked); setLiveUnlocked(false); engine.setLiveUnlocked(false); }} /> I explicitly authorize real-money automated trading on the currently selected Deriv account and accept the risk of losing each stake.</label>}
-                    {isReal && <div style={{ marginTop: 9 }}><button className="as-button danger" disabled={!liveAck} onClick={() => { engine.setLiveUnlocked(true); setLiveUnlocked(true); setError(''); }}>UNLOCK LIVE TRADING FOR THIS SESSION</button></div>}
-                    <div className="as-safety"><strong>AI prediction and safety:</strong> All four specialists now use a supervised machine-learning model trained on raw Deriv tick sequences. The model learns next-digit probabilities for Over/Under, Even/Odd and Matches/Differs, and short-horizon price direction for Rise/Fall. It uses a chronological training/holdout split and refuses to issue a signal unless minimum out-of-sample accuracy and Brier-score checks pass. A fresh 27-tick feature window is required for inference; a market must also have an approved server-trained model. Model training requires at least 1,500 historical ticks and chronological holdout checks; Deriv history warm-up requests up to 5,000 ticks. The displayed AI confidence is a model estimate, not a guaranteed win probability. Synthetic-index digit outcomes may be unpredictable; when the model cannot demonstrate holdout skill, the bot abstains. No indicator-voting or simple frequency heuristic authorizes trades. AI predictions are not yet independently proven profitable; validate on demo and review settlement performance before considering live use. Existing safeguards remain: configurable concurrent-contract limits, four-open-contract system cap, fixed stakes, live-account authorization and 2% per-trade live stake cap. Real-account purchases remain subject to Deriv OAuth trade-scope and account-match checks. The scanner runs in the browser session: keep the app tab open and connected; closing the tab stops new scans, although already-purchased Deriv contracts continue to settle.</div>
+                    <div className="as-safety"><strong>DEMO-ONLY TEST MODE.</strong> Automated purchases require Deriv's virtual-account flag and a recognized demo login ID. The account is checked before scanning, before requesting a proposal, and again immediately before purchase. Real-money accounts are rejected; there is no live-trading unlock in this build.</div>
+                    {isReal && <div className="as-error">This is a real Deriv account. Automated trading is disabled. Switch to a verified demo account to run tests.</div>}
+                    <div className="as-safety"><strong>AI prediction and safety:</strong> All four specialists now use a supervised machine-learning model trained on raw Deriv tick sequences. The model learns next-digit probabilities for Over/Under, Even/Odd and Matches/Differs, and short-horizon price direction for Rise/Fall. It uses a chronological training/holdout split and refuses to issue a signal unless minimum out-of-sample accuracy and Brier-score checks pass. A fresh 27-tick feature window is required for inference; a market must also have an approved server-trained model. Model training requires at least 1,500 historical ticks and chronological holdout checks; Deriv history warm-up requests up to 5,000 ticks. The displayed AI confidence is a model estimate, not a guaranteed win probability. Synthetic-index digit outcomes may be unpredictable; when the model cannot demonstrate holdout skill, the bot abstains. No indicator-voting or simple frequency heuristic authorizes trades. AI predictions are not yet independently proven profitable; validate on demo and review settlement performance before considering live use. Demo test safeguards remain active: configurable concurrent-contract limits, four-open-contract system cap, fixed stakes, account-match checks and proposal payout validation. Live trading is disabled in this release. The scanner runs in the browser session: keep the app tab open and connected; closing the tab stops new scans, although already-purchased Deriv contracts continue to settle.</div>
                     <div className="as-status">Connection: {String(connectionStatus)} · {snapshot.message}</div>
                     {!isAuthorized && <div className="as-error">Authorize a Deriv account in the main app before starting scanners. No orders can be sent while disconnected.</div>}
                     {error && <div className="as-error">{error}</div>}

@@ -1,6 +1,6 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
-import { isDemoAccount } from '@/utils/account-helpers';
+import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { appendSuperAITick, getSuperAIPrediction, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
@@ -60,9 +60,7 @@ export class AssassinSuperBotsEngine {
     private message = 'Connect and authorize a Deriv account to start.';
     private connected = false;
     private started = false;
-    private liveUnlocked = false;
     private currency = 'USD';
-    private balance = 0;
 
     constructor() {
         const stored = readStored();
@@ -88,17 +86,25 @@ export class AssassinSuperBotsEngine {
         const nextLoginId = String((account as any)?.loginid || '');
         if (nextLoginId !== this.accountLoginId) {
             if (this.accountLoginId && IDS.some(id => this.configs[id].enabled)) this.emergencyStop();
-            this.liveUnlocked = false;
             this.reconciledLoginId = ''; 
         }
         this.accountLoginId = nextLoginId;
         this.currency = account?.currency || 'USD';
-        this.balance = safeNumber(account?.balance);
         this.connected = !!api_base.api && api_base.api.connection.readyState === 1 && api_base.is_authorized;
         if (this.connected) this.ensureContractListener();
         this.emit();
     }
-    setLiveUnlocked(unlocked: boolean) { this.liveUnlocked = unlocked; this.emit(); }
+    private assertDemoAccount(expectedLogin = this.accountLoginId): string {
+        const account = api_base.account_info as any;
+        const login = String(account?.loginid || '');
+        if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) {
+            throw new Error('Deriv authorization is unavailable. Reconnect before testing.');
+        }
+        if (!login || login !== expectedLogin || !isConfirmedDemoAccount(account)) {
+            throw new Error('DEMO-ONLY MODE: select a verified Deriv demo account. Real-money accounts are blocked.');
+        }
+        return login;
+    }
     resetTradeHistory() {
         // Keep OPEN contracts so their Deriv settlement events can still be reconciled.
         const openContracts = this.trades.filter(trade => trade.status === 'OPEN');
@@ -117,13 +123,10 @@ export class AssassinSuperBotsEngine {
     }
     async startBot(id: AssassinBotId) {
         if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) throw new Error('Deriv is not authorized. Log in and wait for the account connection.');
-        const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');
-        if (!authenticatedLogin) throw new Error('No authenticated Deriv account was found.');
-        if (authenticatedLogin !== this.accountLoginId) throw new Error('The selected Deriv account changed. Reopen Assassin Super Bots and arm the scanner again.');
-        const real = !isDemoAccount(authenticatedLogin);
-        if (real && !this.liveUnlocked) throw new Error('Live trading is locked. Explicitly unlock live trading and confirm the risk notice first.');
-        if (real && !this.balance) throw new Error('Live account balance is unavailable; trading is blocked.');
+        const authenticatedLogin = this.assertDemoAccount();
         if (!this.started) await this.startMarketFeed();
+        // Re-check after asynchronous market/model initialization to close account-switch races.
+        this.assertDemoAccount(authenticatedLogin);
         this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: true } };
         this.message = `${id} scanner armed on ${this.markets.length} verified Volatility symbols.`;
         this.emit();
@@ -225,9 +228,8 @@ export class AssassinSuperBotsEngine {
     }
     private onTick(tick: any) {
         const currentLogin = String((api_base.account_info as any)?.loginid || '');
-        if (!currentLogin || currentLogin !== this.accountLoginId) {
+        if (!currentLogin || currentLogin !== this.accountLoginId || !isConfirmedDemoAccount(api_base.account_info as any)) {
             if (IDS.some(id => this.configs[id].enabled)) this.emergencyStop();
-            this.liveUnlocked = false;
             this.message = 'Deriv account changed or disconnected. All bots are stopped; re-authorize and re-arm.';
             this.emit(); return;
         }
@@ -355,7 +357,7 @@ export class AssassinSuperBotsEngine {
                 this.message = `Best signal on ${best.market.display_name} failed final freshness or strategy validation; waiting for the next tick.`;
                 return;
             }
-            if (!login || login !== this.accountLoginId || !api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) {
+            if (!login || login !== this.accountLoginId || !isConfirmedDemoAccount(api_base.account_info as any) || !api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) {
                 throw new Error('Deriv account or connection changed before purchase; order blocked.');
             }
             this.message = `Strongest signal found: ${best.signal.type} on ${best.market.display_name} (score ${best.score}). Sending Deriv proposal and purchase…`;
@@ -369,11 +371,7 @@ export class AssassinSuperBotsEngine {
         }
     }
     private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
-        const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');
-        if (!authenticatedLogin || authenticatedLogin !== this.accountLoginId) throw new Error('Deriv account changed during execution; order blocked.');
-        const isReal = !isDemoAccount(authenticatedLogin);
-        if (isReal && !this.liveUnlocked) throw new Error('Live trading is locked.');
-        if (isReal && stake > this.balance * 0.02) throw new Error('Stake exceeds the 2% per-trade live risk cap for this account balance.');
+        const authenticatedLogin = this.assertDemoAccount();
         if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization was lost.');
         const request: any = {
             proposal: 1, amount: stake, basis: 'stake', contract_type: signal.type,
@@ -395,6 +393,8 @@ export class AssassinSuperBotsEngine {
         if (modelProbability < requiredProbability) {
             throw new Error(`AI edge filter rejected ${signal.type}: estimated confidence ${(modelProbability * 100).toFixed(1)}% does not clear payout break-even ${(payoutBreakEven * 100).toFixed(1)}% plus the 3% safety margin.`);
         }
+        // Proposal calls are asynchronous: re-validate the exact account immediately before purchase.
+        this.assertDemoAccount(authenticatedLogin);
         const buyRequestedAt = Date.now();
         const buyResponse: any = await doUntilDone(() => api_base.api!.send({ buy: proposal.id, price: askPrice }), [], api_base);
         const purchasedAt = Date.now();

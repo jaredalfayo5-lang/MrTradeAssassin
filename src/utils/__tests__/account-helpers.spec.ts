@@ -1,11 +1,12 @@
 // Comprehensive unit tests for account-helpers.ts
-// Covers all 6 exported functions with edge cases per PR review requirements
+// Covers exported account helpers with edge cases per PR review requirements
 import {
     ACCOUNT_TYPE_KEY,
     getAccountId,
     getAccountType,
     getDeviceType,
     isDemoAccount,
+    isConfirmedDemoAccount,
     isVirtualAccount,
     MAX_MOBILE_WIDTH,
     removeUrlParameter,
@@ -281,5 +282,27 @@ describe('account-helpers', () => {
         it('should export ACCOUNT_TYPE_KEY constant', () => {
             expect(ACCOUNT_TYPE_KEY).toBe('account_type');
         });
+    });
+});
+
+
+describe('isConfirmedDemoAccount', () => {
+    it('accepts a recognized Deriv demo login only when Deriv confirms virtual status', () => {
+        expect(isConfirmedDemoAccount({ loginid: 'VRTC1234567', is_virtual: 1 })).toBe(true);
+        expect(isConfirmedDemoAccount({ loginid: 'VRW1234567', is_virtual: true })).toBe(true);
+    });
+
+    it('rejects real accounts even if the virtual flag is set', () => {
+        expect(isConfirmedDemoAccount({ loginid: 'CR1234567', is_virtual: 1 })).toBe(false);
+    });
+
+    it('rejects demo-looking IDs without Deriv virtual-account confirmation', () => {
+        expect(isConfirmedDemoAccount({ loginid: 'VRTC1234567', is_virtual: 0 })).toBe(false);
+        expect(isConfirmedDemoAccount({ loginid: 'VRTC1234567' })).toBe(false);
+    });
+
+    it('fails closed for missing or incomplete account data', () => {
+        expect(isConfirmedDemoAccount(null)).toBe(false);
+        expect(isConfirmedDemoAccount({ is_virtual: 1 })).toBe(false);
     });
 });

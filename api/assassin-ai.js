@@ -32,7 +32,7 @@ module.exports = async function handler(req, res) {
         typeof symbol !== 'string' || !/^[A-Z0-9_]{2,20}$/.test(symbol) ||
         !Number.isFinite(Number(score)) || Number(score) < 0 || Number(score) > 100 ||
         typeof analysis !== 'string' || analysis.length > 1200 ||
-        !Array.isArray(recentQuotes) || recentQuotes.length < 30 || recentQuotes.length > 80 ||
+        !Array.isArray(recentQuotes) || recentQuotes.length < 20 || recentQuotes.length > 80 ||
         !recentQuotes.every(value => Number.isFinite(Number(value)))) {
         return res.status(400).json({ error: 'invalid_signal_payload' });
     }

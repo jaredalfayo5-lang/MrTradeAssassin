@@ -181,7 +181,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 const currentSetups = symbols.map(item => {
                     const symbol = String(item.symbol);
                     const ticks = tickWindows.current.get(symbol) || [];
-                    // The Super AI registry model is already trained and validated offline.
+                    // The Hybrid Prediction Engine uses only approved registry models and live technical/regime confirmation.
                     // Live inference needs only the model feature window, not 2,050 fresh ticks.
                     if (ticks.length < MIN_LIVE_TICKS) return null;
                     const quotes = ticks.map(tick => tick.quote);
@@ -355,7 +355,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         setDiagnostics(current => ({ ...current,
                             candleHistories: current.candleHistories + (minuteCandles.length >= 60 && fifteenCandles.length >= 55 ? 1 : 0),
                             contractsChecked: current.contractsChecked + 1,
-                            blocker: 'Central Super AI is validating live tick sequences against Deriv contract availability…',
+                            blocker: 'Hybrid Prediction Engine is validating live ticks and Deriv contract availability…',
                         }));
                         const liveTicks = tickWindows.current.get(symbol) || [];
                         if (liveTicks.length < MIN_LIVE_TICKS) continue;
@@ -604,7 +604,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
 
             <section className='market-scanner__recommendations' aria-live='polite'>
                 <div className='market-scanner__recommendations-heading'>
-                    <div><h3>Continuous AI recommendations</h3><p>All contract recommendations originate from the shared Super AI Engine; live ticks are re-evaluated every second.</p></div>
+                    <div><h3>Continuous AI recommendations</h3><p>All contract recommendations originate exclusively from the Hybrid Prediction Engine; live ticks are re-evaluated every second.</p></div>
                     <button type='button' className='market-scanner__voice-button' onClick={toggleVoice}>{voiceEnabled ? 'Disable voice' : 'Enable female English voice'}</button>
                 </div>
                 <p className='market-scanner__voice-status'>{voiceStatus}</p>

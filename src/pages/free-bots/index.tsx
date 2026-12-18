@@ -13,8 +13,7 @@ function createBotXml(bot) {
     : "";
   // Manual template only: no independent SMA, RSI, parity or digit-frequency
   // rule is preloaded. The user defines entry conditions in native DBot.
-  const beforePurchase =
-    '<block type="purchase" id="' + id + '-purchase"><field name="PURCHASE_LIST">' + bot.direction + '</field></block>';
+  const beforePurchase = "";
 
   return [
     '<xml xmlns="http://www.w3.org/1999/xhtml" collection="false" is_dbot="true">',
@@ -49,19 +48,19 @@ function createBotXml(bot) {
 
 const BOTS = [
   ...[5, 8, 10, 14, 20].flatMap(period => [
-    { id: "sma-" + period + "-rise", name: "SMA " + period + " Trend Rise", group: "Rise / Fall", risk: "Moderate", description: "Rise when the latest tick is above the " + period + "-period simple moving average.", kind: "sma", tradeType: "callput", period, direction: "CALL", operator: "GT" },
-    { id: "sma-" + period + "-fall", name: "SMA " + period + " Trend Fall", group: "Rise / Fall", risk: "Moderate", description: "Fall when the latest tick is below the " + period + "-period simple moving average.", kind: "sma", tradeType: "callput", period, direction: "PUT", operator: "LT" }
+    { id: "sma-" + period + "-rise", name: "SMA " + period + " Trend Rise", group: "Rise / Fall", risk: "Moderate", description: "Manual Rise contract template for a " + period + "-period SMA study. No indicator entry condition is preloaded.", kind: "sma", tradeType: "callput", period, direction: "CALL", operator: "GT" },
+    { id: "sma-" + period + "-fall", name: "SMA " + period + " Trend Fall", group: "Rise / Fall", risk: "Moderate", description: "Manual Fall contract template for a " + period + "-period SMA study. No indicator entry condition is preloaded.", kind: "sma", tradeType: "callput", period, direction: "PUT", operator: "LT" }
   ]),
-  { id: "digit-even", name: "Last Digit Even", group: "Even / Odd", risk: "High", description: "Even contract when the last digit is even.", kind: "digit", tradeType: "evenodd", direction: "DIGITEVEN", property: "EVEN" },
-  { id: "digit-odd", name: "Last Digit Odd", group: "Even / Odd", risk: "High", description: "Odd contract when the last digit is odd.", kind: "digit", tradeType: "evenodd", direction: "DIGITODD", property: "ODD" },
-  { id: "over-4", name: "Last Digit Over 4", group: "Over / Under", risk: "High", description: "Over 4 contract when the last digit is greater than 4.", kind: "digit", tradeType: "overunder", direction: "DIGITOVER", operator: "GT", prediction: 4 },
-  { id: "under-5", name: "Last Digit Under 5", group: "Over / Under", risk: "High", description: "Under 5 contract when the last digit is below 5.", kind: "digit", tradeType: "overunder", direction: "DIGITUNDER", operator: "LT", prediction: 5 },
-  { id: "over-6", name: "Last Digit Over 6", group: "Over / Under", risk: "High", description: "Over 6 contract when the last digit is greater than 6.", kind: "digit", tradeType: "overunder", direction: "DIGITOVER", operator: "GT", prediction: 6 },
-  { id: "under-3", name: "Last Digit Under 3", group: "Over / Under", risk: "High", description: "Under 3 contract when the last digit is below 3.", kind: "digit", tradeType: "overunder", direction: "DIGITUNDER", operator: "LT", prediction: 3 },
-  { id: "matches-0", name: "Last Digit Matches 0", group: "Matches / Differs", risk: "High", description: "Matches 0 contract when the last digit equals 0.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITMATCH", operator: "EQ", prediction: 0 },
-  { id: "differs-0", name: "Last Digit Differs 0", group: "Matches / Differs", risk: "High", description: "Differs 0 contract when the last digit is not 0.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 0 },
-  { id: "matches-7", name: "Last Digit Matches 7", group: "Matches / Differs", risk: "High", description: "Matches 7 contract when the last digit equals 7.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITMATCH", operator: "EQ", prediction: 7 },
-  { id: "differs-7", name: "Last Digit Differs 7", group: "Matches / Differs", risk: "High", description: "Differs 7 contract when the last digit is not 7.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 7 }
+  { id: "digit-even", name: "Last Digit Even", group: "Even / Odd", risk: "High", description: "Manual Even contract template. No parity trigger or automated signal is preloaded.", kind: "digit", tradeType: "evenodd", direction: "DIGITEVEN", property: "EVEN" },
+  { id: "digit-odd", name: "Last Digit Odd", group: "Even / Odd", risk: "High", description: "Manual Odd contract template. No parity trigger or automated signal is preloaded.", kind: "digit", tradeType: "evenodd", direction: "DIGITODD", property: "ODD" },
+  { id: "over-4", name: "Last Digit Over 4", group: "Over / Under", risk: "High", description: "Manual Over 4 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITOVER", operator: "GT", prediction: 4 },
+  { id: "under-5", name: "Last Digit Under 5", group: "Over / Under", risk: "High", description: "Manual Under 5 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITUNDER", operator: "LT", prediction: 5 },
+  { id: "over-6", name: "Last Digit Over 6", group: "Over / Under", risk: "High", description: "Manual Over 6 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITOVER", operator: "GT", prediction: 6 },
+  { id: "under-3", name: "Last Digit Under 3", group: "Over / Under", risk: "High", description: "Manual Under 3 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITUNDER", operator: "LT", prediction: 3 },
+  { id: "matches-0", name: "Last Digit Matches 0", group: "Matches / Differs", risk: "High", description: "Manual Matches 0 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITMATCH", operator: "EQ", prediction: 0 },
+  { id: "differs-0", name: "Last Digit Differs 0", group: "Matches / Differs", risk: "High", description: "Manual Differs 0 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 0 },
+  { id: "matches-7", name: "Last Digit Matches 7", group: "Matches / Differs", risk: "High", description: "Manual Matches 7 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITMATCH", operator: "EQ", prediction: 7 },
+  { id: "differs-7", name: "Last Digit Differs 7", group: "Matches / Differs", risk: "High", description: "Manual Differs 7 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 7 }
 ];
 
 export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = () => {} }) {

@@ -29,7 +29,21 @@ const LOOKBACK = 20;
 const HORIZON = 5;
 const STRIDE = 5;
 const MIN_SAMPLES = 400;
-const CACHE = new Map<string, { model: Model; trainedLength: number; lastQuote: number }>();
+type CachedModel = { model: Model; trainedLength: number; lastQuote: number; manual?: boolean };
+const CACHE = new Map<string, CachedModel>();
+const MODEL_STORAGE_PREFIX = 'mrta.super-ai-model.v1:';
+
+function loadManualModel(symbol: string): CachedModel | null {
+    try {
+        if (typeof localStorage === 'undefined') return null;
+        const parsed = JSON.parse(localStorage.getItem(MODEL_STORAGE_PREFIX + symbol) || 'null');
+        const model = parsed?.model as Model | undefined;
+        if (!parsed?.manual || !model || !Array.isArray(model.digitWeights) || !Array.isArray(model.directionWeights) ||
+            !Number.isFinite(model.digitAccuracy) || !Number.isFinite(model.directionAccuracy) ||
+            !Number.isFinite(model.digitBrier) || !Number.isFinite(model.directionBrier)) return null;
+        return { model, trainedLength: Number(parsed.trainedLength) || model.sampleCount, lastQuote: Number(parsed.lastQuote) || 0, manual: true };
+    } catch { return null; }
+}
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-clamp(value, -20, 20)));
 const softmax = (values: number[]) => {
@@ -144,7 +158,8 @@ function trainAndValidate(samples: Sample[]): Model | null {
 }
 function getModel(symbol: string, quotes: number[], decimals: number) {
     if (quotes.length < 2050) return null;
-    const cached = CACHE.get(symbol);
+    const cached = CACHE.get(symbol) || loadManualModel(symbol);
+    if (cached?.manual) { CACHE.set(symbol, cached); return cached.model; }
     // Keep inference cheap on every tick. Retrain on a time cadence rather than
     // a length delta: the 5,000-tick ring buffer stops growing once full.
     const shouldTrain = !cached || Date.now() - cached.model.trainedAt >= 60000;
@@ -152,7 +167,7 @@ function getModel(symbol: string, quotes: number[], decimals: number) {
     const samples = buildSamples(quotes, decimals);
     const model = trainAndValidate(samples);
     if (!model) return null;
-    CACHE.set(symbol, { model, trainedLength: quotes.length, lastQuote: quotes[quotes.length - 1] });
+    CACHE.set(symbol, { model, trainedLength: quotes.length, lastQuote: quotes[quotes.length - 1], manual: false });
     return model;
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
@@ -200,4 +215,36 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
         validationBrier: botId === 'rise-fall' ? model.directionBrier : model.digitBrier,
         detail: `Supervised tick-sequence model · ${model.sampleCount} chronological samples · holdout accuracy ${(100 * (botId === 'rise-fall' ? model.directionAccuracy : model.digitAccuracy)).toFixed(1)}% · holdout Brier ${(botId === 'rise-fall' ? model.directionBrier : model.digitBrier).toFixed(4)} · estimated class confidence ${score}%`,
     };
+}
+
+
+/** Train and persist the shared per-market model from a user-supplied historical tick dataset. */
+export function trainSuperAIFromQuotes(symbol: string, quotes: number[], decimals: number) {
+    const clean = quotes.filter(value => Number.isFinite(value) && value > 0);
+    if (clean.length < 2050) throw new Error('At least 2,050 valid historical quotes are required to train and validate this market model.');
+    const model = trainAndValidate(buildSamples(clean, decimals));
+    if (!model) throw new Error('The dataset did not produce enough independent training and holdout samples.');
+    const digitValid = model.digitAccuracy >= 0.13 && model.digitBrier < 0.086;
+    const directionValid = model.directionAccuracy >= 0.55 && model.directionBrier < 0.24;
+    if (!digitValid || !directionValid) {
+        throw new Error('Model rejected by holdout validation. Digit accuracy/Brier: ' + (model.digitAccuracy * 100).toFixed(1) + '% / ' + model.digitBrier.toFixed(4) + '; direction accuracy/Brier: ' + (model.directionAccuracy * 100).toFixed(1) + '% / ' + model.directionBrier.toFixed(4) + '. Improve the dataset rather than lowering the validation gates.');
+    }
+    const cached: CachedModel = { model, trainedLength: clean.length, lastQuote: clean[clean.length - 1], manual: true };
+    CACHE.set(symbol, cached);
+    try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(MODEL_STORAGE_PREFIX + symbol, JSON.stringify(cached));
+    } catch {
+        throw new Error('The model trained successfully but could not be saved in this browser. Check available local storage.');
+    }
+    return {
+        symbol, quoteCount: clean.length, sampleCount: model.sampleCount,
+        digitAccuracy: model.digitAccuracy, digitBrier: model.digitBrier,
+        directionAccuracy: model.directionAccuracy, directionBrier: model.directionBrier,
+        trainedAt: model.trainedAt,
+    };
+}
+
+export function resetSuperAIModel(symbol: string) {
+    CACHE.delete(symbol);
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(MODEL_STORAGE_PREFIX + symbol); } catch { /* browser storage may be unavailable */ }
 }

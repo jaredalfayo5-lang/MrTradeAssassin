@@ -18,7 +18,7 @@ import { predictWithAI, type AIBotId } from '@/services/super-ai-engine';
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type TMarketSignal = { symbol:string; family:string; contract:string; score:number; sample:number; detail:string; prediction:number|null; purchase:string };
-const SignalCenter = () => {
+const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
  const [feed,setFeed]=useState('CONNECTING'); const [tickCount,setTickCount]=useState(0);
  const [signals,setSignals]=useState<TMarketSignal[]>([]); const [selected,setSelected]=useState<TMarketSignal|null>(null);
  const [updated,setUpdated]=useState('Waiting for live ticks');
@@ -157,7 +157,7 @@ const DashboardComponent = observer(({ handleTabChange }: TMobileIconGuide) => {
                 })}
             >
                 <div className='tab__dashboard__content'>
-                    <div className='ta-dashboard-upgrade'><SignalCenter/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['Volatility Prophet',DBOT_TABS.VOLATILITY_PROPHET],['Pro Analysis Tool',DBOT_TABS.PRO_ANALYSIS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
+                    <div className='ta-dashboard-upgrade'><SignalCenter onLoaded={() => handleTabChange(DBOT_TABS.BOT_BUILDER)}/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['Volatility Prophet',DBOT_TABS.VOLATILITY_PROPHET],['Pro Analysis Tool',DBOT_TABS.PRO_ANALYSIS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
                     {client.is_logged_in && (
                         <Announcements is_mobile={!isDesktop} is_tablet={isTablet} handleTabChange={handleTabChange} />
                     )}

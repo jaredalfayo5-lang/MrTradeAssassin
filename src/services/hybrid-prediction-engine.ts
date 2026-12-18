@@ -66,7 +66,7 @@ function adaptiveStats(quotes: number[]): AdaptiveMarketAnalysis {
     const deltas = quotes.slice(1).map((quote, index) => Math.abs(quote - quotes[index]));
     if (deltas.length < 60) {
         return {
-            regime: 'UNKNOWN', latestAbsoluteMove: deltas.at(-1) ?? null,
+            regime: 'UNKNOWN', latestAbsoluteMove: deltas.length ? deltas[deltas.length - 1] : null,
             rollingMeanMove: null, rollingStdDevMove: null,
             ewmaMeanMove: null, ewmaStdDevMove: null, adaptiveThreshold: null,
             thresholdBreaches: 0, cusumUp: false, cusumDown: false,
@@ -116,11 +116,11 @@ function adaptiveStats(quotes: number[]): AdaptiveMarketAnalysis {
             bandwidths.push(stats.stdDev / Math.max(stats.mean, Number.EPSILON));
         }
     }
-    const currentBandwidth = bandwidths.at(-1) ?? Infinity;
+    const currentBandwidth = bandwidths.length ? bandwidths[bandwidths.length - 1] : Infinity;
     const priorBandwidths = bandwidths.slice(0, -1);
     const squeeze = priorBandwidths.length >= 10
         && currentBandwidth <= Math.min(...priorBandwidths) * 1.2;
-    const latest = deltas.at(-1) ?? 0;
+    const latest = deltas.length ? deltas[deltas.length - 1] : 0;
     const breaches = deltas.slice(-20).filter(move => move > threshold).length;
     const shifting = cusumUp || cusumDown;
     const expanding = latest > threshold || breaches >= 3;

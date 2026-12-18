@@ -11,8 +11,6 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-import { api_base } from '@/external/bot-skeleton/services/api/api-base';
-import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 
 
@@ -25,8 +23,6 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
  const { quick_strategy }=useStore();
  const [loadStatus,setLoadStatus]=useState('Select a validated signal to load its settings into Bot Builder.');
  const [loadingSignal,setLoadingSignal]=useState(false);
- const lastAnalysisAt=useRef(0);
- const pipSizes=useRef<Record<string,number>>({});
  const loadSignalIntoBotBuilder=async(signal:TMarketSignal)=>{
   if(loadingSignal)return;
   setLoadingSignal(true);
@@ -40,104 +36,34 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
   finally{setLoadingSignal(false);}
  };
  useEffect(()=>{
-  const prices:Record<string,number[]>={};
-  let total=0;
-  let active=false;
-  let disposed=false;
-  let messageSubscription:{unsubscribe:()=>void}|null=null;
-  let statusSubscription:{unsubscribe:()=>void}|null=null;
-  let connectedApi:any=null;
-  const subscriptionIds=new Set<string>();
-  const stopScan=()=>{
-   active=false;
-   messageSubscription?.unsubscribe();
-   messageSubscription=null;
-   if(connectedApi&&connectedApi.connection?.readyState===1){
-    subscriptionIds.forEach(id=>connectedApi.send({forget:id}));
-   }
-   subscriptionIds.clear();
-   connectedApi=null;
-  };
   const scan=()=>{
-   const now=Date.now();if(now-lastAnalysisAt.current<1000)return;lastAnalysisAt.current=now;
    const results:TMarketSignal[]=[];
+   let totalSamples=0;
+   let liveMarkets=0;
    const families:[AIBotId,string][]=[['rise-fall','Rise / Fall'],['over-under','Over / Under'],['even-odd','Even / Odd'],['matches-differs','Matches / Differs']];
-   TA_SYMBOLS.forEach(symbol=>{const quotes=prices[symbol]||[];if(quotes.length<2050)return;families.forEach(([botId,family])=>{
-    updateSuperAIMarketData(symbol,quotes,pipSizes.current[symbol]??2);
-     const prediction=getSuperAIPrediction(symbol,botId);if(!prediction||prediction.score<60)return;
-    const contract=prediction.type==='CALL'?'RISE':prediction.type==='PUT'?'FALL':prediction.type==='DIGITOVER'?'OVER '+prediction.barrier:prediction.type==='DIGITUNDER'?'UNDER '+prediction.barrier:prediction.type==='DIGITEVEN'?'EVEN':prediction.type==='DIGITODD'?'ODD':prediction.type==='DIGITMATCH'?'MATCH '+prediction.barrier:'DIFFERS '+prediction.barrier;
-    results.push({symbol,family,contract,score:prediction.score,sample:quotes.length,detail:prediction.detail,prediction:prediction.barrier===undefined?null:Number(prediction.barrier),purchase:prediction.type});
-   });});
-   results.sort((a,b)=>b.score-a.score||b.sample-a.sample);setSignals(results.slice(0,8));
-   setSelected(current=>current?results.find(x=>x.symbol===current.symbol&&x.contract===current.contract)||results[0]||null:results[0]||null);
-   setTickCount(total);setUpdated(new Date().toLocaleTimeString());
-  };
-  const startScan=async()=>{
-   if(disposed||active)return;
-   const api:any=api_base.api;
-   if(!api||api.connection?.readyState!==1){setFeed('WAITING FOR DERIV CONNECTION');return;}
-   active=true;
-   connectedApi=api;
-   setFeed('SUBSCRIBING TO MARKETS');
-   messageSubscription=api.onMessage().subscribe((message:any)=>{
-    const data=message?.data||message;
-    if(data?.error){setFeed('STREAM ERROR: '+(data.error.message||data.error.code||'Deriv rejected request'));return;}
-    if(data?.subscription?.id)subscriptionIds.add(data.subscription.id);
-    if(data?.msg_type==='tick'&&data.tick){
-     const q=Number(data.tick.quote);
-     const symbol=data.tick.symbol;
-     if(!Number.isFinite(q)||!TA_SYMBOLS.includes(symbol))return;
-     const priceList=prices[symbol]||(prices[symbol]=[]);
-     priceList.push(q);
-     if(priceList.length>5000)priceList.shift();
-      const pip=Number(data.tick.pip_size??2);
-      pipSizes.current[symbol]=Math.max(0,Math.min(10,pip));
-      updateSuperAIMarketData(symbol,priceList,pipSizes.current[symbol]);
-     total++;
-     setFeed('LIVE SCANNING');
-     scan();
-    }
+   TA_SYMBOLS.forEach(symbol=>{
+    const market=getSuperAIMarketData(symbol);
+    if(!market||Date.now()-market.updatedAt>15000)return;
+    liveMarkets++;
+    totalSamples+=market.quotes.length;
+    if(market.quotes.length<2050)return;
+    families.forEach(([botId,family])=>{
+     const prediction=getSuperAIPrediction(symbol,botId);
+     if(!prediction||prediction.score<60)return;
+     const contract=prediction.type==='CALL'?'RISE':prediction.type==='PUT'?'FALL':prediction.type==='DIGITOVER'?'OVER '+prediction.barrier:prediction.type==='DIGITUNDER'?'UNDER '+prediction.barrier:prediction.type==='DIGITEVEN'?'EVEN':prediction.type==='DIGITODD'?'ODD':prediction.type==='DIGITMATCH'?'MATCH '+prediction.barrier:'DIFFERS '+prediction.barrier;
+     results.push({symbol,family,contract,score:prediction.score,sample:market.quotes.length,detail:prediction.detail,prediction:prediction.barrier===undefined?null:Number(prediction.barrier),purchase:prediction.type});
+    });
    });
-   try{
-    const warmupResults=await Promise.all(TA_SYMBOLS.map(async symbol=>{
-     try{
-      const response=await api.send({ticks_history:symbol,count:5000,end:'latest',style:'ticks',subscribe:1});
-      const history=response?.history||response?.data?.history;
-      const historical=Array.isArray(history?.prices)?history.prices.map(Number).filter(Number.isFinite):[];
-      const subscriptionId=response?.subscription?.id||response?.data?.subscription?.id;
-      if(subscriptionId)subscriptionIds.add(String(subscriptionId));
-      const live=prices[symbol]||[];
-      const merged=[...historical,...live].slice(-5000);
-      prices[symbol]=merged;
-      const pip=Number(response?.pip_size??response?.data?.pip_size??2);
-      pipSizes.current[symbol]=Math.max(0,Math.min(10,pip));
-      if(merged.length)updateSuperAIMarketData(symbol,merged,pipSizes.current[symbol]);
-      return {symbol,count:merged.length};
-     }catch(error){console.warn('[Trade Assassin Signal Center] History warmup failed for '+symbol,error);return {symbol,count:0};}
-    }));
-    if(disposed||!active)return;
-    const ready=warmupResults.filter(item=>item.count>=2050).length;
-    setFeed(ready?'LIVE SCANNING · HISTORICAL DATA READY':'LIVE SCANNING · COLLECTING HISTORY');
-    scan();
-    if(total===0&&ready===0)setFeed('SUBSCRIBED — COLLECTING LIVE TICKS');
-   }catch(error:any){
-    setFeed('SUBSCRIPTION ERROR');
-    console.error('[Trade Assassin Signal Center] Subscription failed:',error);
-   }
+   results.sort((a,b)=>b.score-a.score||b.sample-a.sample);
+   setSignals(results.slice(0,8));
+   setSelected(current=>current?results.find(x=>x.symbol===current.symbol&&x.contract===current.contract)||results[0]||null:results[0]||null);
+   setTickCount(totalSamples);
+   setFeed(liveMarkets?'CENTRAL SUPER AI LIVE':'WAITING FOR CENTRAL MARKET FEED');
+   setUpdated(liveMarkets?new Date().toLocaleTimeString():'Waiting for live data');
   };
-  statusSubscription=connectionStatus$.subscribe((status:string)=>{
-   if(status==='opened')startScan();
-   else if(status==='closed'){
-    stopScan();
-    if(!disposed)setFeed('DERIV CONNECTION CLOSED');
-   }
-  });
-  if(connectionStatus$.getValue()==='opened')startScan();
-  return()=>{
-   disposed=true;
-   statusSubscription?.unsubscribe();
-   stopScan();
-  };
+  scan();
+  const timer=window.setInterval(scan,1000);
+  return()=>window.clearInterval(timer);
  },[]);
 
 

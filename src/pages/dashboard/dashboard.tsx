@@ -11,12 +11,11 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-import { getSuperAIMarketData, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { appendSuperAITick, getSuperAIMarketData, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
-import { appendSuperAITick } from '@/services/super-ai-engine';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
 
 

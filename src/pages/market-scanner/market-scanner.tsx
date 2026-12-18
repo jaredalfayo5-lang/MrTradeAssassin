@@ -6,10 +6,9 @@ import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
-import { appendSuperAITick, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { appendSuperAITick, getHybridSignalDecision, getSuperAIMarketData, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
-import { getSuperAIMarketData } from '@/services/super-ai-engine';
 
 type ActiveSymbol = {
     // Current public API response fields.

@@ -8,6 +8,8 @@ import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
 import { appendSuperAITick, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
+import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
+import { getSuperAIMarketData } from '@/services/super-ai-engine';
 
 type ActiveSymbol = {
     // Current public API response fields.
@@ -250,7 +252,9 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 current.push({ epoch, quote });
                 if (current.length > HISTORY_COUNT) current.splice(0, current.length - HISTORY_COUNT);
                 tickWindows.current.set(symbol, current);
-                appendSuperAITick(symbol, quote, Number(data.tick.pip_size ?? symbols.find(item => String(item.symbol) === symbol)?.pip_size ?? 2), epoch * 1000);
+                const knownPipSize = data.tick.pip_size ?? symbols.find(item => String(item.symbol) === symbol)?.pip_size;
+                const decimals = knownPipSize !== undefined ? derivPipSizeToDecimals(knownPipSize) : getSuperAIMarketData(symbol)?.decimals;
+                appendSuperAITick(symbol, quote, decimals, epoch * 1000);
                 const digitTicks = digitTickWindows.current.get(symbol) || [];
                 const symbolInfo = symbols.find(item => String(item.symbol) === symbol);
                 const pipSize = Number(data.tick.pip_size ?? symbolInfo?.pip_size ?? 2);
@@ -304,7 +308,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 [...historicalTicks, ...liveTicks].forEach(tick => merged.set(tick.epoch, tick));
                 const mergedTicks = [...merged.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_COUNT);
                 tickWindows.current.set(symbol, mergedTicks);
-                updateSuperAIMarketData(symbol, mergedTicks.map(tick => tick.quote), pipSize);
+                updateSuperAIMarketData(symbol, mergedTicks.map(tick => tick.quote), derivPipSizeToDecimals(pipSize));
                 const subscriptionId = response?.subscription?.id;
                 if (subscriptionId) {
                     subscriptionIds.current.push(String(subscriptionId));

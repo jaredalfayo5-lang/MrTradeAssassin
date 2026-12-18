@@ -16,6 +16,8 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
+import { appendSuperAITick } from '@/services/super-ai-engine';
+import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -57,7 +59,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
    const values=windows[symbol]||(windows[symbol]=[]);
    values.push(quote);
    if(values.length>5000)values.splice(0,values.length-5000);
-   updateSuperAIMarketData(symbol,values,Number(data.tick.pip_size??2));
+   appendSuperAITick(symbol,quote,getSuperAIMarketData(symbol)?.decimals);
   });
   setFeed('WARMING 13 DERIV MARKETS');
   void loadValidatedSuperAIModels().catch(error=>console.warn('[Signal Center] Approved model registry unavailable:',error));
@@ -67,7 +69,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
     if(!active)return;
     const prices=Array.isArray(response?.history?.prices)?response.history.prices.map(Number).filter(Number.isFinite):[];
     windows[symbol]=prices.slice(-5000);
-    updateSuperAIMarketData(symbol,windows[symbol],Number(response?.pip_size??2));
+    updateSuperAIMarketData(symbol,windows[symbol],response?.pip_size != null ? derivPipSizeToDecimals(response.pip_size) : getSuperAIMarketData(symbol)?.decimals ?? 2);
     const id=response?.subscription?.id||response?.data?.subscription?.id;
     if(id)ids.push(String(id));
    }catch(error){console.warn('[Signal Center] Market warm-up failed for '+symbol,error);}

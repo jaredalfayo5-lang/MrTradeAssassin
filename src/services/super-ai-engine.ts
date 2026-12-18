@@ -24,35 +24,42 @@ type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastT
 const liveMarkets = new Map<string, MarketData>();
 const hybridAnalysisCache = new Map<string, { updatedAt: number; analysis: HybridPredictionAnalysis }>();
 const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
+const validDecimals = (value: unknown): number | null =>
+    Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10 ? Number(value) : null;
 
 export function updateSuperAIMarketData(symbol: string, quotes: number[], decimals: number) {
     if (!symbol || !Array.isArray(quotes)) return;
     const clean = quotes.filter(Number.isFinite).slice(-5000);
     if (clean.length < 20) return;
     const previous = liveMarkets.get(symbol);
-    // Do not let a late history response replace a more recent live ring buffer.
-    if (previous && previous.updatedAt > Date.now() - 3000 && clean.length <= previous.quotes.length) return;
+    const suppliedDecimals = validDecimals(decimals);
+    // Even when a late history snapshot is too old to replace the live ring buffer,
+    // its authoritative pip_size-derived precision must still correct the market.
+    if (previous && previous.updatedAt > Date.now() - 3000 && clean.length <= previous.quotes.length) {
+        if (suppliedDecimals !== null) previous.decimals = suppliedDecimals;
+        return;
+    }
     liveMarkets.set(symbol, {
         quotes: clean,
-        decimals: cleanDecimals(decimals),
+        decimals: suppliedDecimals ?? previous?.decimals ?? cleanDecimals(decimals),
         updatedAt: Date.now(),
         lastTickAt: previous?.lastTickAt || 0,
         lastQuote: previous?.lastQuote ?? clean[clean.length - 1],
     });
 }
 
-export function appendSuperAITick(symbol: string, quote: number, decimals: number, tickTime = Date.now()) {
+export function appendSuperAITick(symbol: string, quote: number, decimals?: number, tickTime = Date.now()) {
     if (!symbol || !Number.isFinite(quote) || quote <= 0) return;
     const previous = liveMarkets.get(symbol);
     if (!previous) {
-        liveMarkets.set(symbol, { quotes: [quote], decimals: cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime, lastQuote: quote });
+        liveMarkets.set(symbol, { quotes: [quote], decimals: decimals === undefined ? 2 : cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime, lastQuote: quote });
         return;
     }
     if (tickTime < previous.lastTickAt || (tickTime === previous.lastTickAt && quote === previous.lastQuote)) return;
     const quotes = previous.quotes;
     quotes.push(quote);
     if (quotes.length > 5000) quotes.shift();
-    previous.decimals = cleanDecimals(decimals);
+    if (decimals !== undefined && validDecimals(decimals) !== null) previous.decimals = cleanDecimals(decimals);
     previous.updatedAt = Date.now();
     previous.lastTickAt = tickTime;
     previous.lastQuote = quote;

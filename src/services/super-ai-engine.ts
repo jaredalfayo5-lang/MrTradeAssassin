@@ -3,9 +3,11 @@
  * Modules publish one initial history snapshot, then append each live tick.
  */
 import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { analyzeHybridMarket, evaluateHybridSignal, type HybridBotFamily, type HybridPredictionAnalysis, type HybridSignalDecision } from '@/services/hybrid-prediction-engine';
 export { MIN_LIVE_TICKS };
 
+const SUPABASE_FUNCTION_URL = 'https://calcoydizouivldqlvpn.supabase.co/functions/v1/live-forecast-recorder';
 let modelLoadPromise: Promise<number> | null = null;
 export async function loadValidatedSuperAIModels(): Promise<number> {
     if (!modelLoadPromise) {
@@ -34,8 +36,6 @@ export function updateSuperAIMarketData(symbol: string, quotes: number[], decima
     if (clean.length < 20) return;
     const previous = liveMarkets.get(symbol);
     const suppliedDecimals = validDecimals(decimals);
-    // Even when a late history snapshot is too old to replace the live ring buffer,
-    // its authoritative pip_size-derived precision must still correct the market.
     if (previous && previous.updatedAt > Date.now() - 3000 && clean.length <= previous.quotes.length) {
         if (suppliedDecimals !== null) previous.decimals = suppliedDecimals;
         return;
@@ -93,16 +93,22 @@ export function getHybridSignalDecision(symbol: string, botId: AIBotId): HybridS
         : null;
     const decision = evaluateHybridSignal(analysis, prediction, botId as HybridBotFamily);
     if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
+        const accessToken = OAuthTokenExchangeService.getAccessToken();
         const epoch = Math.floor(market.lastTickAt / 1000);
         const key = [symbol, botId, prediction.modelVersion, epoch, market.lastQuote].join(':');
-        if (!recordedForecastKeys.has(key)) {
+        if (accessToken && !recordedForecastKeys.has(key)) {
             recordedForecastKeys.add(key);
             if (recordedForecastKeys.size > 2000) recordedForecastKeys.clear();
-            void fetch('/api/live-forecasts', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ predictionKey: key, symbol, contractType: botId, modelVersion: prediction.modelVersion,
+            void fetch(SUPABASE_FUNCTION_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+                body: JSON.stringify({
+                    predictionKey: key, symbol, contractType: botId, modelVersion: prediction.modelVersion,
                     issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: botId === 'rise-fall' ? 5 : 1,
-                    decimals: market.decimals, predictedClass: prediction.predictedClass, probabilities: prediction.probabilities }),
+                    decimals: market.decimals, predictedClass: prediction.predictedClass,
+                    probabilities: prediction.probabilities,
+                    accountId: localStorage.getItem('active_loginid') || '',
+                }),
             }).then(response => { if (!response.ok) recordedForecastKeys.delete(key); })
               .catch(() => recordedForecastKeys.delete(key));
         }

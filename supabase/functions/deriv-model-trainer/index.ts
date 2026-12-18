@@ -186,9 +186,13 @@ function walkForward(samples:{x:number[],y:number}[],family:string){
     const train=samples.slice(0,Math.max(0,end-HORIZON));
     const test=samples.slice(end,testEnd);
     if(train.length<300||test.length<100)continue;
-    const fitEnd=Math.floor(train.length*0.85);\n    const fitSamples=train.slice(0,fitEnd),calibrationSamples=train.slice(fitEnd);\n    if(calibrationSamples.length<100)continue;\n    const scaler=fitScaler(fitSamples);
+    const fitEnd=Math.floor(train.length*0.85);
+    const fitSamples=train.slice(0,fitEnd),calibrationSamples=train.slice(fitEnd);
+    if(calibrationSamples.length<100)continue;
+    const scaler=fitScaler(fitSamples);
     const normalizedTrain=applyScaler(fitSamples,scaler),normalizedCalibration=applyScaler(calibrationSamples,scaler),normalizedTest=applyScaler(test,scaler);
-    const model=multi?fitMulti(normalizedTrain):fitBinary(normalizedTrain);\n    const temperature=calibrationTemperature(normalizedCalibration,model,family);
+    const model=multi?fitMulti(normalizedTrain):fitBinary(normalizedTrain);
+    const temperature=calibrationTemperature(normalizedCalibration,model,family);
     const baselineCounts=Array(multi?10:2).fill(0);for(const sample of train)baselineCounts[sample.y]++;
     const baselineRates=baselineCounts.map(v=>v/train.length);
     const metrics=evaluate(normalizedTest,model,family,baselineRates,temperature);
@@ -227,9 +231,12 @@ Deno.serve(async(req:Request)=>{
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
-        const fitEnd=Math.floor(finalTrain.length*0.85);\n        const fitSamples=finalTrain.slice(0,fitEnd),calibrationSamples=finalTrain.slice(fitEnd);\n        const normalization=fitScaler(fitSamples);
+        const fitEnd=Math.floor(finalTrain.length*0.85);
+        const fitSamples=finalTrain.slice(0,fitEnd),calibrationSamples=finalTrain.slice(fitEnd);
+        const normalization=fitScaler(fitSamples);
         const normalizedFinalTrain=applyScaler(fitSamples,normalization),normalizedCalibration=applyScaler(calibrationSamples,normalization);
-        const artifact=family==="matches-differs"?fitMulti(normalizedFinalTrain):fitBinary(normalizedFinalTrain);\n        const temperature=calibrationTemperature(normalizedCalibration,artifact,family);
+        const artifact=family==="matches-differs"?fitMulti(normalizedFinalTrain):fitBinary(normalizedFinalTrain);
+        const temperature=calibrationTemperature(normalizedCalibration,artifact,family);
         const metrics=validation.folds.length?{
           accuracy:validation.meanAccuracy,baselineAccuracy:validation.meanBaselineAccuracy,
           brier:validation.meanBrier,baselineBrier:validation.meanBaselineBrier,

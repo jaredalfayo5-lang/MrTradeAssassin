@@ -5,7 +5,7 @@ const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"];
 const LOOKBACK = 20;
 const HORIZON = 5;
-const VERSION = "walkforward-logistic-v1";
+const VERSION = "walkforward-logistic-v2";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -67,11 +67,10 @@ function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=10) {
 }
 function probBinary(w:number[],x:number[]){return sigmoid(w[0]+x.reduce((a,v,i)=>a+v*w[i+1],0));}
 function probMulti(w:number[][],x:number[]){return softmax(w.map(row=>row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0)));}
-function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
+function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],family:string,baselineRates:number[]){
   const multi=family==="matches-differs",n=samples.length;
   let correct=0,brier=0,loss=0;
-  const counts=Array(multi?10:2).fill(0);for(const s of samples)counts[s.y]++;
-  const base=counts.map(v=>v/n);
+  const base=baselineRates;
   for(const s of samples){
     if(multi){
       const p=probMulti(model as number[][],s.x),guess=p.indexOf(Math.max(...p));
@@ -106,7 +105,9 @@ function walkForward(samples:{x:number[],y:number}[],family:string){
     const test=samples.slice(end,testEnd);
     if(train.length<300||test.length<100)continue;
     const model=multi?fitMulti(train):fitBinary(train);
-    const metrics=evaluate(test,model,family);
+    const baselineCounts=Array(multi?10:2).fill(0);for(const sample of train)baselineCounts[sample.y]++;
+    const baselineRates=baselineCounts.map(v=>v/train.length);
+    const metrics=evaluate(test,model,family,baselineRates);
     folds.push({...metrics,trainCount:train.length});
   }
   if(folds.length!==3)return {passed:false,folds,reason:"insufficient_walk_forward_folds"};

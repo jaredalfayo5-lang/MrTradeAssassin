@@ -12,6 +12,9 @@ export type TradeRecord = {
     barrier?: string; score: number; contractId: number; transactionId?: number;
     buyPrice: number; payout?: number; profit?: number; status: 'OPEN' | 'WON' | 'LOST' | 'UNKNOWN';
     purchasedAt: number; settledAt?: number; accountLoginId?: string;
+    signalDetectedAt?: number; lastTickReceivedAt?: number;
+    proposalLatencyMs?: number; buyLatencyMs?: number;
+    signalToPurchaseMs?: number; tickToPurchaseMs?: number; settlementDurationMs?: number;
 };
 export type EngineSnapshot = {
     markets: Market[]; ticks: Record<string, number>; configs: Record<AssassinBotId, BotConfig>;
@@ -38,6 +41,7 @@ export class AssassinSuperBotsEngine {
     private markets: Market[] = [];
     private ticks = new Map<string, number[]>();
     private tickTimes = new Map<string, number[]>();
+    private tickReceivedAt = new Map<string, number>();
     private bars = new Map<string, PriceBar[]>();
     private scanTimers = new Map<AssassinBotId, ReturnType<typeof setTimeout>>();
     private uiEmitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -150,6 +154,7 @@ export class AssassinSuperBotsEngine {
         }));
         this.ticks = new Map(this.markets.map(market => [market.symbol, []]));
         this.tickTimes = new Map(this.markets.map(market => [market.symbol, []]));
+        this.tickReceivedAt = new Map();
         this.bars = new Map(this.markets.map(market => [market.symbol, []]));
         this.tickSubscription = api_base.api!.onMessage().subscribe(({ data }: any) => {
             if (data?.msg_type === 'tick' && data.tick?.symbol) this.onTick(data.tick);
@@ -232,6 +237,7 @@ export class AssassinSuperBotsEngine {
         const quote = safeNumber(tick.quote, NaN);
         if (!Number.isFinite(quote)) return;
         const epochMs = safeNumber(tick.epoch, Date.now() / 1000) * 1000;
+        this.tickReceivedAt.set(symbol, Date.now());
         const values = this.ticks.get(symbol) || [];
         const times = this.tickTimes.get(symbol) || [];
         values.push(quote); times.push(epochMs);
@@ -332,6 +338,8 @@ export class AssassinSuperBotsEngine {
         // Prevent duplicate purchases for the same setup in the same M1 candle,
         // without imposing the old fixed 60-second post-trade delay.
         if (this.lastSignalKey.get(id) === signalKey) return;
+        const signalDetectedAt = Date.now();
+        const lastTickReceivedAt = this.tickReceivedAt.get(best.market.symbol) || signalDetectedAt;
         this.inFlight.add(id);
         try {
             const allowed: Record<AssassinBotId, ContractType[]> = {
@@ -352,7 +360,7 @@ export class AssassinSuperBotsEngine {
             }
             this.message = `Strongest signal found: ${best.signal.type} on ${best.market.display_name} (score ${best.score}). Sending Deriv proposal and purchase…`;
             this.emit(false);
-            await this.executeTrade(id, best.market, best.signal, config.stake, signalKey);
+            await this.executeTrade(id, best.market, best.signal, config.stake, signalKey, signalDetectedAt, lastTickReceivedAt);
         } catch (error: any) {
             this.message = `Order failed on ${best.market.display_name}: ${error?.error?.message || error.message || 'Deriv proposal or purchase failed'}`;
         } finally {
@@ -360,7 +368,7 @@ export class AssassinSuperBotsEngine {
             this.emit();
         }
     }
-    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string) {
+    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
         const authenticatedLogin = String((api_base.account_info as any)?.loginid || '');
         if (!authenticatedLogin || authenticatedLogin !== this.accountLoginId) throw new Error('Deriv account changed during execution; order blocked.');
         const isReal = !isDemoAccount(authenticatedLogin);
@@ -373,7 +381,9 @@ export class AssassinSuperBotsEngine {
             duration_unit: id === 'rise-fall' ? 'm' : 't', underlying_symbol: market.symbol,
         };
         if (signal.barrier !== undefined) request.barrier = signal.barrier;
+        const proposalRequestedAt = Date.now();
         const proposalResponse: any = await doUntilDone(() => api_base.api!.send(request), [], api_base);
+        const proposalReceivedAt = Date.now();
         const proposal = proposalResponse?.proposal;
         if (!proposal?.id || !Number.isFinite(Number(proposal.ask_price))) throw new Error(proposalResponse?.error?.message || 'Deriv did not return a valid proposal.');
         const askPrice = safeNumber(proposal.ask_price);
@@ -385,15 +395,22 @@ export class AssassinSuperBotsEngine {
         if (modelProbability < requiredProbability) {
             throw new Error(`AI edge filter rejected ${signal.type}: estimated confidence ${(modelProbability * 100).toFixed(1)}% does not clear payout break-even ${(payoutBreakEven * 100).toFixed(1)}% plus the 3% safety margin.`);
         }
+        const buyRequestedAt = Date.now();
         const buyResponse: any = await doUntilDone(() => api_base.api!.send({ buy: proposal.id, price: askPrice }), [], api_base);
+        const purchasedAt = Date.now();
         const buy = buyResponse?.buy;
         if (!buy?.contract_id) throw new Error(buyResponse?.error?.message || 'Deriv did not confirm the purchase.');
         const trade: TradeRecord = {
-            id: `${buy.contract_id}-${Date.now()}`, botId: id, symbol: market.symbol,
+            id: `${buy.contract_id}-${purchasedAt}`, botId: id, symbol: market.symbol,
             market: market.display_name, contractType: signal.type, barrier: signal.barrier,
             score: signal.score, contractId: Number(buy.contract_id), transactionId: buy.transaction_id,
             buyPrice: safeNumber(buy.buy_price, askPrice), payout: expectedPayout,
-            status: 'OPEN', purchasedAt: Date.now(), accountLoginId: authenticatedLogin,
+            status: 'OPEN', purchasedAt, accountLoginId: authenticatedLogin,
+            signalDetectedAt, lastTickReceivedAt,
+            proposalLatencyMs: Math.max(0, proposalReceivedAt - proposalRequestedAt),
+            buyLatencyMs: Math.max(0, purchasedAt - buyRequestedAt),
+            signalToPurchaseMs: Math.max(0, purchasedAt - signalDetectedAt),
+            tickToPurchaseMs: Math.max(0, purchasedAt - lastTickReceivedAt),
         };
         this.trades = [trade, ...this.trades].slice(0, 500);
         this.lastSignalKey.set(id, signalKey);
@@ -431,6 +448,7 @@ export class AssassinSuperBotsEngine {
             const profit = safeNumber(contract.profit, 0);
             updated.status = profit > 0 ? 'WON' : profit < 0 ? 'LOST' : 'UNKNOWN';
             updated.settledAt = Date.now();
+            updated.settlementDurationMs = Math.max(0, updated.settledAt - current.purchasedAt);
             this.message = `Settled ${current.market}: ${updated.status} (${profit >= 0 ? '+' : ''}${round(profit)} ${this.currency}).`;
         }
         this.trades = [...this.trades]; this.trades[index] = updated;

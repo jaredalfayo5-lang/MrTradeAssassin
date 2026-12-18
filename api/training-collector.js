@@ -1,7 +1,7 @@
 // Daily server-side collection of Deriv historical ticks for offline AI training.
-export const config = { maxDuration: 60 };
+module.exports.config = { maxDuration: 60 };
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
@@ -39,4 +39,4 @@ export default async function handler(req, res) {
       message: String(error).slice(0, 300),
     });
   }
-}
+};

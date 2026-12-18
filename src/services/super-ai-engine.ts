@@ -23,6 +23,7 @@ export async function loadValidatedSuperAIModels() {
 
 type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number; lastQuote: number };
 const liveMarkets = new Map<string, MarketData>();
+const hybridAnalysisCache = new Map<string, { updatedAt: number; analysis: HybridPredictionAnalysis }>();
 const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
 
 export function updateSuperAIMarketData(symbol: string, quotes: number[], decimals: number) {

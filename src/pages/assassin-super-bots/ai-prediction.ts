@@ -33,7 +33,7 @@ const MIN_SAMPLES = 400;
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
 const CACHE = new Map<string, CachedModel>();
-type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
 export function setValidatedModels(models: any[]) {
     VALIDATED_MODELS.clear();
@@ -74,9 +74,13 @@ function features(quotes: number[], index: number, decimals: number) {
     const digitCounts = Array(10).fill(0);
     for (const value of window) digitCounts[getDigit(value, decimals)]++;
     const digitFrequencies = digitCounts.map(count => count / window.length);
+    const lastPair = window.slice(-2).map(value => getDigit(value, decimals));
+    while (lastPair.length < 2) lastPair.unshift(0);
+    const pairCode = lastPair[0] * 10 + lastPair[1];
+    const pairOneHot = Array.from({ length: 100 }, (_, value) => value === pairCode ? 1 : 0);
     const high = Math.max(...window), low = Math.min(...window);
     const range = Math.max(1e-12, high - low);
-    return [...result, mean, Math.sqrt(variance), (window[window.length - 1] - low) / range, ...digitOneHot, ...digitFrequencies, (window[window.length - 1] - window[0]) / scale * 1000];
+    return [...result, mean, Math.sqrt(variance), (window[window.length - 1] - low) / range, ...digitOneHot, ...digitFrequencies, ...pairOneHot, (window[window.length - 1] - window[0]) / scale * 1000];
 }
 function buildSamples(quotes: number[], decimals: number): Sample[] {
     const samples: Sample[] = [];
@@ -127,11 +131,11 @@ function trainBinary(samples: Sample[], epochs = 55) {
     }
     return weights;
 }
-function predictSoftmax(weights: number[][], x: number[]) {
-    return softmax(weights.map(row => row[0] + x.reduce((sum, value, i) => sum + value * row[i + 1], 0)));
+function predictSoftmax(weights: number[][], x: number[], temperature = 1) {
+    return softmax(weights.map(row => (row[0] + x.reduce((sum, value, i) => sum + value * row[i + 1], 0)) / temperature));
 }
-function predictBinary(weights: number[], x: number[]) {
-    return sigmoid(weights[0] + x.reduce((sum, value, i) => sum + value * weights[i + 1], 0));
+function predictBinary(weights: number[], x: number[], temperature = 1) {
+    return sigmoid((weights[0] + x.reduce((sum, value, i) => sum + value * weights[i + 1], 0)) / temperature);
 }
 function trainAndValidate(samples: Sample[]): Model | null {
     if (samples.length < MIN_SAMPLES) return null;
@@ -185,12 +189,12 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
         ? rawFeatures.map((value, index) => clamp((value - normalization.mean[index]) / Math.max(1e-6, normalization.scale[index]), -5, 5))
         : rawFeatures;
     const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
-    const brier = Number(artifact.validation_summary?.meanBrier || 1);
+    const brier = Number(artifact.validation_summary?.meanBrier || 1);\n    const temperature = clamp(Number(artifact.temperature || 1), 0.5, 3);
     let type: AIPrediction['type'] | null = null;
     let barrier: string | undefined;
     let confidence = 0;
     if (botId === 'matches-differs') {
-        const probabilities = predictSoftmax(artifact.weights as number[][], x);
+        const probabilities = predictSoftmax(artifact.weights as number[][], x, temperature);
         const digit = probabilities.indexOf(Math.max(...probabilities));
         // The most likely digit's probability cannot be below 10% across ten classes.
         // Therefore a <=5% threshold made DIGITDIFF mathematically unreachable.
@@ -199,7 +203,7 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
         if (probabilities[digit] >= 0.18) { type = 'DIGITMATCH'; barrier = String(digit); confidence = probabilities[digit]; }
         else { type = 'DIGITDIFF'; barrier = String(digit); confidence = 1 - probabilities[digit]; }
     } else {
-        const probability = predictBinary(artifact.weights as number[], x);
+        const probability = predictBinary(artifact.weights as number[], x, temperature);
         confidence = Math.max(probability, 1 - probability);
         if (botId === 'rise-fall') {
             if (probability >= 0.62) type = 'CALL'; else if (probability <= 0.38) type = 'PUT';

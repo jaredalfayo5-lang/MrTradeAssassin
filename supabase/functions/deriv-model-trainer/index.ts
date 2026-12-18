@@ -18,7 +18,17 @@ async function rpc(name: string, body: Record<string, unknown>) {
   if (!response.ok) throw new Error(name + " failed (" + response.status + "): " + raw.slice(0, 300));
   return raw ? JSON.parse(raw) : null;
 }
-function inferDecimals(quotes: number[]) {\n  let minStep = Number.POSITIVE_INFINITY;\n  for (let i = 1; i < quotes.length; i++) {\n    const step = Math.abs(quotes[i] - quotes[i - 1]);\n    if (step > 0) minStep = Math.min(minStep, Number(step.toFixed(10)));\n  }\n  if (!Number.isFinite(minStep)) return 2;\n  const normalized = minStep.toFixed(10).replace(/0+$/, "");\n  return Math.max(0, Math.min(10, (normalized.split(".")[1] || "").length));\n}\nfunction digit(q: number, decimals: number) { const s = q.toFixed(decimals); return Number(s[s.length - 1]); }
+function inferDecimals(quotes: number[]) {
+  let minStep = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < quotes.length; i++) {
+    const step = Math.abs(quotes[i] - quotes[i - 1]);
+    if (step > 0) minStep = Math.min(minStep, Number(step.toFixed(10)));
+  }
+  if (!Number.isFinite(minStep)) return 2;
+  const normalized = minStep.toFixed(10).replace(/0+$/, "");
+  return Math.max(0, Math.min(10, (normalized.split(".")[1] || "").length));
+}
+function digit(q: number, decimals: number) { const s = q.toFixed(decimals); return Number(s[s.length - 1]); }
 function feature(q: number[], i: number, decimals: number) {
   const w = q.slice(i - LOOKBACK, i + 1);
   const scale = Math.max(1e-12, Math.abs(w[w.length - 1]));

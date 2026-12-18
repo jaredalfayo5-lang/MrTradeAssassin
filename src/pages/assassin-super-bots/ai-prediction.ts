@@ -27,8 +27,8 @@ type Model = {
 };
 const LOOKBACK = 20;
 const HORIZON = 5;
-const STRIDE = 2;
-const MIN_SAMPLES = 600;
+const STRIDE = 5;
+const MIN_SAMPLES = 400;
 const CACHE = new Map<string, { model: Model; trainedLength: number; lastQuote: number }>();
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const sigmoid = (value: number) => 1 / (1 + Math.exp(-clamp(value, -20, 20)));
@@ -66,7 +66,7 @@ function buildSamples(quotes: number[], decimals: number): Sample[] {
     }
     return samples;
 }
-function trainSoftmax(samples: Sample[], classes: number, epochs = 55) {
+function trainSoftmax(samples: Sample[], classes: number, epochs = 20) {
     const dimensions = samples[0]?.x.length || 0;
     const weights = Array.from({ length: classes }, () => Array(dimensions + 1).fill(0));
     const rate = 0.035;
@@ -145,7 +145,7 @@ function trainAndValidate(samples: Sample[]): Model | null {
 function getModel(symbol: string, quotes: number[], decimals: number) {
     if (quotes.length < 1400) return null;
     const cached = CACHE.get(symbol);
-    const shouldTrain = !cached || quotes.length - cached.trainedLength >= 120 || cached.lastQuote !== quotes[quotes.length - 1] && quotes.length < 1500;
+    const shouldTrain = !cached || quotes.length - cached.trainedLength >= 120 || Date.now() - cached.model.trainedAt > 30000;
     if (!shouldTrain && cached) return cached.model;
     const samples = buildSamples(quotes, decimals);
     const model = trainAndValidate(samples);

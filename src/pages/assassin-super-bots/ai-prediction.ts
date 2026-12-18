@@ -189,7 +189,8 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
         ? rawFeatures.map((value, index) => clamp((value - normalization.mean[index]) / Math.max(1e-6, normalization.scale[index]), -5, 5))
         : rawFeatures;
     const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
-    const brier = Number(artifact.validation_summary?.meanBrier || 1);\n    const temperature = clamp(Number(artifact.temperature || 1), 0.5, 3);
+    const brier = Number(artifact.validation_summary?.meanBrier || 1);
+    const temperature = clamp(Number(artifact.temperature || 1), 0.5, 3);
     let type: AIPrediction['type'] | null = null;
     let barrier: string | undefined;
     let confidence = 0;

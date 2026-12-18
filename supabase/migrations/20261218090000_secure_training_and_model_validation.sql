@@ -16,16 +16,10 @@ $$;
 revoke all on function public.authorize_training_collector(text) from public, anon, authenticated;
 grant execute on function public.authorize_training_collector(text) to service_role;
 
-do $
-begin
-  if not exists (select 1 from vault.decrypted_secrets where name='training_project_url') then
-    perform vault.create_secret('https://calcoydizouivldqlvpn.supabase.co','training_project_url');
-  end if;
-  if not exists (select 1 from vault.decrypted_secrets where name='training_collector_cron_token') then
-    perform vault.create_secret(encode(gen_random_bytes(32),'hex'),'training_collector_cron_token');
-  end if;
-end
-$;
+select vault.create_secret('https://calcoydizouivldqlvpn.supabase.co','training_project_url')
+where not exists (select 1 from vault.decrypted_secrets where name='training_project_url');
+select vault.create_secret(encode(gen_random_bytes(32),'hex'),'training_collector_cron_token')
+where not exists (select 1 from vault.decrypted_secrets where name='training_collector_cron_token');
 
 create or replace function public.fetch_training_ticks(p_symbol text,p_limit integer default 10000)
 returns jsonb language sql security definer set search_path=''

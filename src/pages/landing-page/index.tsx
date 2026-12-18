@@ -24,23 +24,54 @@ const LandingPage = () => {
 
     useEffect(() => {
         let audio: HTMLAudioElement | null = null;
+        let objectUrl = '';
         let audioReady = false;
         let playbackStarted = false;
+        let playPending = false;
         let disposed = false;
-        let userHasInteracted = false;
-        const startPlayback = () => {
-            if (!audioReady || !audio || playbackStarted || disposed) return;
-            const playAttempt = audio.play();
-            if (playAttempt) playAttempt.then(() => { playbackStarted = true; }).catch(() => {
-                // Keep listening for another direct user gesture if the browser blocks playback.
+        let userGestureSeen = false;
+
+        const removeGestureListeners = () => {
+            window.removeEventListener('pointerdown', onUserGesture, true);
+            window.removeEventListener('touchend', onUserGesture, true);
+            window.removeEventListener('keydown', onUserGesture, true);
+            window.removeEventListener('click', onUserGesture, true);
+        };
+
+        const attemptPlayback = () => {
+            if (!audioReady || !audio || playbackStarted || playPending || disposed || !userGestureSeen) return;
+            playPending = true;
+            // play() is invoked directly from the captured user gesture to satisfy
+            // mobile browser autoplay policies.
+            const result = audio.play();
+            if (!result) {
+                playPending = false;
+                return;
+            }
+            result.then(() => {
+                playbackStarted = true;
+                playPending = false;
+                removeGestureListeners();
+            }).catch(error => {
+                playPending = false;
+                // Keep listening: Android may reject a gesture if media decoding
+                // has not completed yet. A later tap/key press retries playback.
+                console.warn('MrTradeAssassin welcome audio playback was blocked:', error);
             });
         };
-        const onFirstInteraction = () => {
-            userHasInteracted = true;
-            startPlayback();
-        };
-        window.addEventListener('pointerdown', onFirstInteraction);
-        window.addEventListener('keydown', onFirstInteraction);
+
+        function onUserGesture() {
+            userGestureSeen = true;
+            attemptPlayback();
+        }
+
+        // Capture phase ensures the first tap is seen even when it targets a
+        // nested React control or an element that stops event propagation.
+        window.addEventListener('pointerdown', onUserGesture, true);
+        window.addEventListener('touchend', onUserGesture, { capture: true, passive: true });
+        window.addEventListener('keydown', onUserGesture, true);
+        window.addEventListener('click', onUserGesture, true);
+
         fetch('/mta-welcome.mp3.b64', { cache: 'force-cache' })
             .then(response => {
                 if (!response.ok) throw new Error('Welcome audio asset unavailable');
@@ -48,25 +79,42 @@ const LandingPage = () => {
             })
             .then(encoded => {
                 if (disposed) return;
-                const cleanBase64 = encoded.replace(/\s/g, '');
-                audio = new Audio('data:audio/mpeg;base64,' + cleanBase64);
+                const cleanBase64 = encoded.replace(/\\s/g, '');
+                const binary = window.atob(cleanBase64);
+                const bytes = new Uint8Array(binary.length);
+                for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+                const audioBlob = new Blob([bytes], { type: 'audio/mpeg' });
+                objectUrl = URL.createObjectURL(audioBlob);
+                audio = new Audio();
                 audio.preload = 'auto';
                 audio.volume = 1;
-                audioReady = true;
+                audio.src = objectUrl;
+                audio.addEventListener('canplay', () => {
+                    audioReady = true;
+                    // Do not call play() asynchronously after an earlier tap:
+                    // wait for a fresh gesture so mobile browsers accept it.
+                    if (userGestureSeen) {
+                        userGestureSeen = false;
+                    }
+                }, { once: true });
+                audio.addEventListener('error', () => {
+                    console.error('MrTradeAssassin welcome audio could not be decoded.');
+                });
                 audio.load();
-                // If the visitor tapped while the audio file was still loading, retry now.
-                // Browsers may still require a fresh gesture; listeners remain active for that case.
-                if (userHasInteracted) startPlayback();
-                else startPlayback();
             })
-            .catch(() => {
-                // Do not block landing-page rendering if audio cannot be fetched.
+            .catch(error => {
+                console.error('MrTradeAssassin welcome audio failed to load:', error);
             });
+
         return () => {
             disposed = true;
-            window.removeEventListener('pointerdown', onFirstInteraction);
-            window.removeEventListener('keydown', onFirstInteraction);
-            if (audio) { audio.pause(); audio.src = ''; }
+            removeGestureListeners();
+            if (audio) {
+                audio.pause();
+                audio.removeAttribute('src');
+                audio.load();
+            }
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
     }, []);
 

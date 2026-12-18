@@ -139,7 +139,8 @@ Deno.serve(async(req:Request)=>{
       const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:20000});
       const rows=Array.isArray(raw)?raw:[];
       const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
-      const decimals=inferDecimals(quotes);\n      const symbolResult:any={symbol,ticks:quotes.length,decimals,models:[]};
+      const decimals=inferDecimals(quotes);
+      const symbolResult:any={symbol,ticks:quotes.length,decimals,models:[]};
       if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
         const samples=makeSamples(quotes,family,decimals);

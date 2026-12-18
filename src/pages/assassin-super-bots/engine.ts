@@ -1,7 +1,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isDemoAccount } from '@/utils/account-helpers';
-import { appendSuperAITick, getSuperAIPrediction, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { appendSuperAITick, getSuperAIPrediction, loadValidatedSuperAIModels, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -136,7 +136,8 @@ export class AssassinSuperBotsEngine {
         this.stopMarketFeed(); this.emit();
     }
     private async startMarketFeed() {
-        this.message = 'Loading Deriv markets and warming the supervised AI prediction models…'; this.emit();
+        this.message = 'Loading validated AI models and Deriv markets…'; this.emit();
+        await loadValidatedSuperAIModels();
         const active = await api_base.getActiveSymbols();
         const unique = new Map<string, any>();
         active.filter((item: any) => /^volatility\s+\d+/i.test(String(item.display_name || '')) && (item.market === 'synthetic_index' || /synthetic/i.test(String(item.market_display_name || item.market || ''))))

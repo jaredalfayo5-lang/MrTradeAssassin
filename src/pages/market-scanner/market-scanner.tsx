@@ -181,7 +181,9 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 const currentSetups = symbols.map(item => {
                     const symbol = String(item.symbol);
                     const ticks = tickWindows.current.get(symbol) || [];
-                    if (ticks.length < 2050) return null;
+                    // The Super AI registry model is already trained and validated offline.
+                    // Live inference needs only the model feature window, not 2,050 fresh ticks.
+                    if (ticks.length < 22) return null;
                     const quotes = ticks.map(tick => tick.quote);
                     const prediction = getSuperAIPrediction(symbol, 'rise-fall');
                     if (!prediction) return null;
@@ -264,61 +266,52 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             setStatus(`Connecting to ${symbols.length} synthetic markets…`);
             let successfulSubscriptions = 0;
 
-            for (const item of symbols) {
-                if (currentSession !== session.current) break;
+            // Subscribe to every selected market concurrently. Sequential requests
+            // made startup latency grow with the number of markets.
+            const subscriptionResults = await Promise.allSettled(symbols.map(async item => {
+                if (currentSession !== session.current) return;
                 const symbol = String(item.symbol);
-                try {
-                    const response = await doUntilDone(() => api.send({
-                        ticks_history: symbol,
-                        count: HISTORY_COUNT,
-                        end: 'latest',
-                        style: 'ticks',
-                        subscribe: 1,
-                    }), [], api_base);
-                    if (currentSession !== session.current) {
-                        const lateId = response?.subscription?.id;
-                        if (lateId) void api.forget(lateId);
-                        break;
-                    }
-                    if (response?.error) {
-                        console.warn(`Market scanner could not load ${symbol}:`, response.error.message);
-                        continue;
-                    }
-
-                    const history = response?.history;
-                    const prices = Array.isArray(history?.prices) ? history.prices : [];
-                    const times = Array.isArray(history?.times) ? history.times : [];
-                    const historicalTicks = prices.map((quote: number, index: number) => ({
-                        quote: Number(quote),
-                        epoch: Number(times[index]),
-                    })).filter((tick: MarketTick) => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
-                    const pipSize = Number(response?.pip_size ?? item.pip_size ?? 2);
-                    const liveDigitTicks = digitTickWindows.current.get(symbol) || [];
-                    const historicalDigitTicks = prices.map((quote: number, index: number) => ({ quote: Number(quote), pipSize, epoch: Number(times[index]) }));
-                    const mergedDigitTicks = new Map<number, DigitTick>();
-                    [...historicalDigitTicks, ...liveDigitTicks].forEach(tick => {
-                        if (Number.isFinite(tick.epoch)) mergedDigitTicks.set(Number(tick.epoch), tick);
-                    });
-                    digitTickWindows.current.set([...mergedDigitTicks.values()].sort((a, b) => Number(a.epoch) - Number(b.epoch)).slice(-HISTORY_COUNT));
-
-                    // Preserve any live ticks received while the history request was in flight.
-                    const liveTicks = tickWindows.current.get(symbol) || [];
-                    const merged = new Map<number, MarketTick>();
-                    [...historicalTicks, ...liveTicks].forEach(tick => merged.set(tick.epoch, tick));
-                    const mergedTicks = [...merged.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_COUNT);
-                    tickWindows.current.set(symbol, mergedTicks);
-                    updateSuperAIMarketData(symbol, mergedTicks.map(tick => tick.quote), pipSize);
-
-                    const subscriptionId = response?.subscription?.id;
-                    if (subscriptionId) {
-                        subscriptionIds.current.push(String(subscriptionId));
-                        successfulSubscriptions += 1;
-                        setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions, blocker: `Live stream active on ${successfulSubscriptions} markets. Loading indicator history and checking contracts…` }));
-                    }
-                } catch (marketError) {
-                    console.warn(`Market scanner could not subscribe to ${symbol}:`, marketError);
+                const response = await doUntilDone(() => api.send({
+                    ticks_history: symbol,
+                    count: HISTORY_COUNT,
+                    end: 'latest',
+                    style: 'ticks',
+                    subscribe: 1,
+                }), [], api_base);
+                if (currentSession !== session.current) {
+                    const lateId = response?.subscription?.id;
+                    if (lateId) void api.forget(lateId);
+                    return;
                 }
-            }
+                if (response?.error) throw new Error(response.error.message || 'History request failed.');
+                const history = response?.history;
+                const prices = Array.isArray(history?.prices) ? history.prices : [];
+                const times = Array.isArray(history?.times) ? history.times : [];
+                const historicalTicks = prices.map((quote: number, index: number) => ({ quote: Number(quote), epoch: Number(times[index]) }))
+                    .filter((tick: MarketTick) => Number.isFinite(tick.quote) && Number.isFinite(tick.epoch));
+                const pipSize = Number(response?.pip_size ?? item.pip_size ?? 2);
+                const liveDigitTicks = digitTickWindows.current.get(symbol) || [];
+                const historicalDigitTicks = prices.map((quote: number, index: number) => ({ quote: Number(quote), pipSize, epoch: Number(times[index]) }));
+                const mergedDigitTicks = new Map<number, DigitTick>();
+                [...historicalDigitTicks, ...liveDigitTicks].forEach(tick => { if (Number.isFinite(tick.epoch)) mergedDigitTicks.set(Number(tick.epoch), tick); });
+                digitTickWindows.current.set([...mergedDigitTicks.values()].sort((a, b) => Number(a.epoch) - Number(b.epoch)).slice(-HISTORY_COUNT));
+                const liveTicks = tickWindows.current.get(symbol) || [];
+                const merged = new Map<number, MarketTick>();
+                [...historicalTicks, ...liveTicks].forEach(tick => merged.set(tick.epoch, tick));
+                const mergedTicks = [...merged.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_COUNT);
+                tickWindows.current.set(symbol, mergedTicks);
+                updateSuperAIMarketData(symbol, mergedTicks.map(tick => tick.quote), pipSize);
+                const subscriptionId = response?.subscription?.id;
+                if (subscriptionId) {
+                    subscriptionIds.current.push(String(subscriptionId));
+                    successfulSubscriptions++;
+                }
+            }));
+            subscriptionResults.forEach((result, index) => {
+                if (result.status === 'rejected') console.warn(`Market scanner could not subscribe to ${symbols[index]?.symbol}:`, result.reason);
+            });
+            setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions,
+                blocker: `Live stream active on ${successfulSubscriptions} markets. Loading indicator history and checking contracts…` }));
 
             if (currentSession !== session.current) return;
             updateRankings();

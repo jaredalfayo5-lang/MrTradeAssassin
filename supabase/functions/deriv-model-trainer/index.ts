@@ -96,7 +96,7 @@ function makeSamples(q: number[], family: string, decimals: number) {
 }
 const sigmoid=(z:number)=>1/(1+Math.exp(-Math.max(-20,Math.min(20,z))));
 function softmax(a:number[]) { const m=Math.max(...a),e=a.map(v=>Math.exp(Math.max(-30,Math.min(0,v-m)))),s=e.reduce((x,y)=>x+y,0)||1;return e.map(v=>v/s); }
-function fitBinary(samples:{x:number[],y:number}[],epochs=12) {
+function fitBinary(samples:{x:number[],y:number}[],epochs=30) {
   const w=Array(samples[0].x.length+1).fill(0),rate=0.035;
   for(let ep=0;ep<epochs;ep++){
     const g=Array(w.length).fill(0);
@@ -105,7 +105,7 @@ function fitBinary(samples:{x:number[],y:number}[],epochs=12) {
   }
   return w;
 }
-function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=10) {
+function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=24) {
   const dim=samples[0].x.length,w=Array.from({length:classes},()=>Array(dim+1).fill(0)),rate=0.025;
   for(let ep=0;ep<epochs;ep++){
     const g=w.map(row=>Array(row.length).fill(0));

@@ -6,7 +6,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v3";
+const VERSION = "walkforward-logistic-v4";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -18,8 +18,8 @@ async function rpc(name: string, body: Record<string, unknown>) {
   if (!response.ok) throw new Error(name + " failed (" + response.status + "): " + raw.slice(0, 300));
   return raw ? JSON.parse(raw) : null;
 }
-function digit(q: number) { const s = q.toFixed(2); return Number(s[s.length - 1]); }
-function feature(q: number[], i: number) {
+function inferDecimals(quotes: number[]) {\n  let minStep = Number.POSITIVE_INFINITY;\n  for (let i = 1; i < quotes.length; i++) {\n    const step = Math.abs(quotes[i] - quotes[i - 1]);\n    if (step > 0) minStep = Math.min(minStep, Number(step.toFixed(10)));\n  }\n  if (!Number.isFinite(minStep)) return 2;\n  const normalized = minStep.toFixed(10).replace(/0+$/, "");\n  return Math.max(0, Math.min(10, (normalized.split(".")[1] || "").length));\n}\nfunction digit(q: number, decimals: number) { const s = q.toFixed(decimals); return Number(s[s.length - 1]); }
+function feature(q: number[], i: number, decimals: number) {
   const w = q.slice(i - LOOKBACK, i + 1);
   const scale = Math.max(1e-12, Math.abs(w[w.length - 1]));
   const r = w.slice(1).map((v,j) => Math.max(-8,Math.min(8,(v-w[j])/scale*10000)));
@@ -28,21 +28,21 @@ function feature(q: number[], i: number) {
   const recent = r.slice(-10);
   const mean = recent.reduce((a,b)=>a+b,0)/Math.max(1,recent.length);
   const variance = recent.reduce((a,b)=>a+(b-mean)*(b-mean),0)/Math.max(1,recent.length);
-  const dh = w.slice(-6,-1).map(v=>digit(v)/9);
+  const dh = w.slice(-6,-1).map(v=>digit(v, decimals)/9);
   while(dh.length<5) dh.unshift(0);
   const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
   return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...dh,(w[w.length-1]-w[0])/scale*1000];
 }
-function makeSamples(q: number[], family: string) {
+function makeSamples(q: number[], family: string, decimals: number) {
   const out: {x:number[],y:number}[]=[];
   for(let i=LOOKBACK;i+HORIZON<q.length-1;i++){
-    const d=digit(q[i+1]);
+    const d=digit(q[i+1], decimals);
     let y=0;
     if(family==="rise-fall") { if(q[i+HORIZON]===q[i]) continue; y=q[i+HORIZON]>q[i]?1:0; }
     else if(family==="over-under") y=d>4?1:0;
     else if(family==="even-odd") y=d%2===0?1:0;
     else y=d;
-    out.push({x:feature(q,i),y});
+    out.push({x:feature(q,i,decimals),y});
   }
   return out;
 }
@@ -129,10 +129,10 @@ Deno.serve(async(req:Request)=>{
       const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:20000});
       const rows=Array.isArray(raw)?raw:[];
       const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
-      const symbolResult:any={symbol,ticks:quotes.length,models:[]};
+      const decimals=inferDecimals(quotes);\n      const symbolResult:any={symbol,ticks:quotes.length,decimals,models:[]};
       if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
-        const samples=makeSamples(quotes,family);
+        const samples=makeSamples(quotes,family,decimals);
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
@@ -156,7 +156,7 @@ Deno.serve(async(req:Request)=>{
           await rpc("register_validated_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
             p_artifact:{family,weights:artifact,classes:family==="matches-differs"?10:2,trained_samples:finalTrain.length,trained_at:new Date().toISOString()},
-            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:21,labels:family},
+            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:21,labels:family,decimals},
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;

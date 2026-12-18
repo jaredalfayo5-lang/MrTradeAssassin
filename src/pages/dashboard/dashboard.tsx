@@ -11,7 +11,7 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-import { getSuperAIMarketData, getHybridPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { getSuperAIMarketData, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { api_base } from '@/external/bot-skeleton';
@@ -19,7 +19,7 @@ import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
-type TMarketSignal = { symbol:string; family:string; contract:string; score:number; sample:number; detail:string; prediction:number|null; purchase:string };
+type TMarketSignal = { symbol:string; family:string; contract:string; score:number; sample:number; detail:string; prediction:number|null; purchase:string; qualified:boolean };
 const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
  const { connectionStatus }=useApiBase();
  const [feed,setFeed]=useState('CONNECTING'); const [tickCount,setTickCount]=useState(0);
@@ -30,6 +30,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
  const [loadingSignal,setLoadingSignal]=useState(false);
  const loadSignalIntoBotBuilder=async(signal:TMarketSignal)=>{
   if(loadingSignal)return;
+  if(!signal.qualified){setLoadStatus('This is a WATCH ONLY candidate. It cannot be loaded as an approved signal.');return;}
   setLoadingSignal(true);
   setLoadStatus('Preparing native DBot settings…');
   try{
@@ -59,9 +60,10 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
    updateSuperAIMarketData(symbol,values,Number(data.tick.pip_size??2));
   });
   setFeed('WARMING 13 DERIV MARKETS');
+  void loadValidatedSuperAIModels().catch(error=>console.warn('[Signal Center] Approved model registry unavailable:',error));
   void Promise.all(TA_SYMBOLS.map(async symbol=>{
    try{
-    const response:any=await doUntilDone(()=>api.send({ticks_history:symbol,count:5000,end:'latest',style:'ticks',subscribe:1}),[],api_base);
+    const response:any=await doUntilDone(()=>api.send({ticks_history:symbol,count:1000,end:'latest',style:'ticks',subscribe:1}),[],api_base);
     if(!active)return;
     const prices=Array.isArray(response?.history?.prices)?response.history.prices.map(Number).filter(Number.isFinite):[];
     windows[symbol]=prices.slice(-5000);
@@ -88,15 +90,17 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
     if(!market||Date.now()-market.updatedAt>15000)return;
     liveMarkets++;
     totalSamples+=market.quotes.length;
-    if(market.quotes.length<2050)return;
+    if(market.quotes.length<MIN_LIVE_TICKS)return;
     families.forEach(([botId,family])=>{
-     const prediction=getHybridPrediction(symbol,botId);
+     const decision=getHybridSignalDecision(symbol,botId);
+     const prediction=decision.prediction||(botId==='rise-fall'?decision.advisory:null);
      if(!prediction||prediction.score<60)return;
+     const qualified=decision.status==='SIGNAL'&&!!decision.prediction;
      const contract=prediction.type==='CALL'?'RISE':prediction.type==='PUT'?'FALL':prediction.type==='DIGITOVER'?'OVER '+prediction.barrier:prediction.type==='DIGITUNDER'?'UNDER '+prediction.barrier:prediction.type==='DIGITEVEN'?'EVEN':prediction.type==='DIGITODD'?'ODD':prediction.type==='DIGITMATCH'?'MATCH '+prediction.barrier:'DIFFERS '+prediction.barrier;
-     results.push({symbol,family,contract,score:prediction.score,sample:market.quotes.length,detail:prediction.detail,prediction:prediction.barrier===undefined?null:Number(prediction.barrier),purchase:prediction.type});
+     results.push({symbol,family,contract,score:prediction.score,sample:market.quotes.length,detail:prediction.detail,prediction:prediction.barrier===undefined?null:Number(prediction.barrier),purchase:prediction.type,qualified});
     });
    });
-   results.sort((a,b)=>b.score-a.score||b.sample-a.sample);
+   results.sort((a,b)=>Number(b.qualified)-Number(a.qualified)||b.score-a.score||b.sample-a.sample);
    setSignals(results.slice(0,8));
    setSelected(current=>current?results.find(x=>x.symbol===current.symbol&&x.contract===current.contract)||results[0]||null:results[0]||null);
    setTickCount(totalSamples);
@@ -110,14 +114,14 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
 
 
  return <section className='ta-signal-center'>
-  <div className='ta-signal-center__heading'><div><span className='ta-signal-center__eyebrow'>TRADE ASSASSIN INTELLIGENCE</span><h2>TRADE ASSASSIN SIGNAL CENTER</h2><p>Live 13-market scan powered by the shared supervised AI prediction model. Signals require out-of-sample validation.</p></div><span className='ta-signal-center__status'>{feed}</span></div>
+  <div className='ta-signal-center__heading'><div><span className='ta-signal-center__eyebrow'>TRADE ASSASSIN INTELLIGENCE</span><h2>TRADE ASSASSIN SIGNAL CENTER</h2><p>Live 13-market scan powered by the Hybrid Prediction Engine. Validated signals are separated from technical WATCH-only candidates.</p></div><span className='ta-signal-center__status'>{feed}</span></div>
   <div className='ta-signal-center__stats'><div><strong>13</strong><span>Markets</span></div><div><strong>{tickCount}</strong><span>Live ticks</span></div><div><strong>{signals.length}</strong><span>Current setups</span></div><div><strong>{updated}</strong><span>Last scan</span></div></div>
-  <div className='ta-signal-center__body'><div className='ta-signal-center__list'><h3>Highest-ranked strategy setups</h3>{signals.length?signals.map((v,i)=><button key={v.symbol+v.family+v.contract} className={'ta-signal-center__signal '+(selected===v?'is-selected':'')} onClick={()=>setSelected(v)}><span className='ta-signal-center__rank'>#{i+1}</span><span className='ta-signal-center__signal-main'><strong>{v.symbol}</strong><small>{v.family} · {v.contract}</small></span><span className='ta-signal-center__score'>{v.score}%<small>evidence score</small></span></button>):<p className='ta-signal-center__empty'>Collecting live samples. The shared AI model requires at least 2,050 ticks per market before it can validate a signal.</p>}</div>
-   <div className='ta-signal-center__detail'><h3>Signal details</h3>{selected?<><strong className='ta-signal-center__contract'>{selected.contract}</strong><p>{selected.symbol} · {selected.family}</p><p>{selected.detail}</p><p className='ta-signal-center__note'>AI confidence is a model score, not a guaranteed probability of winning. Review the loaded contract and settings before running the bot.</p></>:<p className='ta-signal-center__empty'>No qualified setup yet.</p>}</div>
+  <div className='ta-signal-center__body'><div className='ta-signal-center__list'><h3>Highest-ranked strategy setups</h3>{signals.length?signals.map((v,i)=><button key={v.symbol+v.family+v.contract} className={'ta-signal-center__signal '+(selected===v?'is-selected':'')} onClick={()=>setSelected(v)}><span className='ta-signal-center__rank'>#{i+1}</span><span className='ta-signal-center__signal-main'><strong>{v.symbol}</strong><small>{v.qualified?'VALIDATED SIGNAL':'WATCH ONLY'} · {v.family} · {v.contract}</small></span><span className='ta-signal-center__score'>{v.score}%<small>evidence score</small></span></button>):<p className='ta-signal-center__empty'>Collecting fresh market data. The Hybrid Engine will show technical WATCH candidates while waiting for an approved model.</p>}</div>
+   <div className='ta-signal-center__detail'><h3>Signal details</h3>{selected?<><strong className='ta-signal-center__contract'>{selected.contract}</strong><p>{selected.symbol} · {selected.family}</p><p>{selected.detail}</p><p className='ta-signal-center__note'>{selected.qualified?'This is a validated model signal, not a guaranteed probability of winning. Review the loaded contract and settings before running the bot.':'WATCH ONLY: this is technical analysis, not an approved model signal. It cannot authorize automated execution or be loaded into a bot.'}</p></>:<p className='ta-signal-center__empty'>No qualified setup yet.</p>}</div>
   </div>
   <div className='ta-signal-engine'>
    <div className='ta-signal-engine__heading'><div><h3>Load Signal Into DBot Builder</h3><p>This module finds and validates signals only. It cannot place trades.</p></div><span className='ta-signal-engine__demo'>SIGNAL ONLY · MANUAL REVIEW</span></div>
-   <div className='ta-signal-engine__actions'><button type='button' disabled={!selected||loadingSignal} onClick={()=>selected&&void loadSignalIntoBotBuilder(selected)}>{loadingSignal?'LOADING BOT SETTINGS…':'LOAD BOT SETTINGS'}</button><strong role='status'>{loadStatus}</strong></div>
+   <div className='ta-signal-engine__actions'><button type='button' disabled={!selected||!selected.qualified||loadingSignal} onClick={()=>selected&&void loadSignalIntoBotBuilder(selected)}>{loadingSignal?'LOADING BOT SETTINGS…':selected&&!selected.qualified?'WATCH ONLY — NOT LOADABLE':'LOAD BOT SETTINGS'}</button><strong role='status'>{loadStatus}</strong></div>
   </div>
  </section>;
 };

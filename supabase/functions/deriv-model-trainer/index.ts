@@ -7,7 +7,7 @@ const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
 const VERSION = "walkforward-logistic-v10-compact-chronological";
-const TRAINING_TICK_LIMIT = 8000;
+const TRAINING_TICK_LIMIT = 20000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
 const RUNTIME_FEATURE_SCHEMA_READY = true;

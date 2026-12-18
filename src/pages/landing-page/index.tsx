@@ -12,8 +12,8 @@ const LandingPage = () => {
         const startedAt = Date.now();
         const timer = window.setInterval(() => {
             const elapsed = Date.now() - startedAt;
-            setBootProgress(Math.min(100, Math.round((elapsed / 2300) * 100)));
-            if (elapsed >= 2800) {
+            setBootProgress(Math.min(100, Math.round((elapsed / 4200) * 100)));
+            if (elapsed >= 4600) {
                 window.clearInterval(timer);
                 setBootProgress(100);
                 window.setTimeout(() => setIsBooting(false), 420);
@@ -27,13 +27,18 @@ const LandingPage = () => {
         let audioReady = false;
         let playbackStarted = false;
         let disposed = false;
+        let userHasInteracted = false;
         const startPlayback = () => {
             if (!audioReady || !audio || playbackStarted || disposed) return;
-            audio.play().then(() => { playbackStarted = true; }).catch(() => {
-                // Keep the first-interaction fallback available if playback is still blocked.
+            const playAttempt = audio.play();
+            if (playAttempt) playAttempt.then(() => { playbackStarted = true; }).catch(() => {
+                // Keep listening for another direct user gesture if the browser blocks playback.
             });
         };
-        const onFirstInteraction = () => startPlayback();
+        const onFirstInteraction = () => {
+            userHasInteracted = true;
+            startPlayback();
+        };
         window.addEventListener('pointerdown', onFirstInteraction);
         window.addEventListener('keydown', onFirstInteraction);
         fetch('/mta-welcome.mp3.b64', { cache: 'force-cache' })
@@ -48,8 +53,11 @@ const LandingPage = () => {
                 audio.preload = 'auto';
                 audio.volume = 1;
                 audioReady = true;
-                // Attempt automatic playback. Mobile browsers may require a prior user gesture.
-                startPlayback();
+                audio.load();
+                // If the visitor tapped while the audio file was still loading, retry now.
+                // Browsers may still require a fresh gesture; listeners remain active for that case.
+                if (userHasInteracted) startPlayback();
+                else startPlayback();
             })
             .catch(() => {
                 // Do not block landing-page rendering if audio cannot be fetched.

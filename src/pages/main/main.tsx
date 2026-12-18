@@ -12,7 +12,6 @@ import TradeTypeConfirmationModal from '@/components/trade-type-confirmation-mod
 import TradingViewModal from '@/components/trading-view-chart/trading-view-modal';
 import { DBOT_TABS, TAB_IDS } from '@/constants/bot-contents';
 import { api_base, updateWorkspaceName } from '@/external/bot-skeleton';
-import { getSuperAIMarketData, getHybridPrediction, type AIBotId } from '@/services/super-ai-engine';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDbotRTL } from '@/external/bot-skeleton/utils/workspace';
 import { useApiBase } from '@/hooks/useApiBase';
@@ -82,34 +81,13 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'volatility_prophet', 'pro_analysis', 'market_scanner', 'assassin_super_bots'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'assassin_super_bots'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
     const [left_tab_shadow, setLeftTabShadow] = useState<boolean>(false);
     const [right_tab_shadow, setRightTabShadow] = useState<boolean>(false);
     const [pendingFreeBot, setPendingFreeBot] = useState<{ xml: string; name: string } | null>(null);
-    const volatilityProphetFrame = React.useRef<HTMLIFrameElement>(null);
-    const proAnalysisFrame = React.useRef<HTMLIFrameElement>(null);
-    const sendSuperAISnapshot = React.useCallback(() => {
-        const symbols = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
-        const families: AIBotId[] = ['rise-fall','over-under','even-odd','matches-differs'];
-        const markets = symbols.map(symbol => {
-            const market = getSuperAIMarketData(symbol);
-            if (!market) return null;
-            const predictions = Object.fromEntries(families.map(family => [family, getHybridPrediction(symbol, family)]));
-            return { symbol, quotes: market.quotes.slice(-5000), decimals: market.decimals, updatedAt: market.updatedAt, predictions };
-        }).filter(Boolean);
-        const message = { type: 'MRTA_SUPER_AI_SNAPSHOT', version: 2, signalAuthority: 'HYBRID_PREDICTION_ENGINE', generatedAt: Date.now(), markets };
-        volatilityProphetFrame.current?.contentWindow?.postMessage(message, 'https://volatilitprophet.vercel.app');
-        proAnalysisFrame.current?.contentWindow?.postMessage(message, 'https://trade-assasin.vercel.app');
-    }, []);
-    React.useEffect(() => {
-        sendSuperAISnapshot();
-        const interval = window.setInterval(sendSuperAISnapshot, 1000);
-        return () => window.clearInterval(interval);
-    }, [sendSuperAISnapshot]);
-
     // Receive a selected Free Bot and load its XML into the official Blockly workspace.
     React.useEffect(() => {
         const handleFreeBotImport = (event: Event) => {
@@ -540,54 +518,6 @@ const AppWrapper = observer(() => {
                                 id='id-free-bots'
                             >
                                 <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} onOpenHybridBots={() => handleTabChange(hash.indexOf('assassin_super_bots'))} />
-                            </div>
-
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
-                                        <Localize i18n_default_text='Volatility Prophet' />
-                                    </>
-                                }
-                                id='id-volatility-prophet'
-                            >
-                                <section className='volatility-prophet-module' style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px' }}>
-                                        <div>
-                                            <strong>Volatility Prophet</strong>
-                                            <div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Live Deriv market analysis · Integrated analysis workspace</div>
-                                        </div>
-                                        
-                                    </div>
-                                    <iframe
-                                        ref={volatilityProphetFrame}
-                                        onLoad={sendSuperAISnapshot}
-                                        title='Volatility Prophet — Deriv Market Analyzer'
-                                        src='https://volatilitprophet.vercel.app/central-ai'
-                                        style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }}
-                                        loading='lazy'
-                                        referrerPolicy='strict-origin-when-cross-origin'
-                                        allow='clipboard-read; clipboard-write'
-                                    />
-                                </section>
-                            </div>
-
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
-                                        <Localize i18n_default_text='Trade Assassin Pro Analysis' />
-                                    </>
-                                }
-                                id='id-pro-analysis'
-                            >
-                                <section style={{ width: '100%', minHeight: '75vh', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                    <div style={{ padding: '12px 16px', background: 'var(--general-section-1)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                                        <div><strong>Trade Assassin Pro Analysis Tool</strong><div style={{ color: 'var(--text-less-prominent)', fontSize: '12px' }}>Full analysis module hosted by the existing Trade Assassin service.</div></div>
-                                        
-                                    </div>
-                                    <iframe ref={proAnalysisFrame} onLoad={sendSuperAISnapshot} title='Trade Assassin Pro Analysis Tool' src='https://trade-assasin.vercel.app/central-ai' style={{ width: '100%', minHeight: '72vh', flex: 1, border: '1px solid var(--border-normal)', borderRadius: '8px', background: '#080D16' }} loading='lazy' referrerPolicy='strict-origin-when-cross-origin' allow='clipboard-read; clipboard-write' />
-                                </section>
                             </div>
 
                             <div

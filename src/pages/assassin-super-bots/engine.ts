@@ -214,6 +214,8 @@ export class AssassinSuperBotsEngine {
         });
         let subscribedMarkets = 0;
         const subscriptionFailures: string[] = [];
+        let resolveFirstUsableStream!: () => void;
+        const firstUsableStream = new Promise<void>(resolve => { resolveFirstUsableStream = resolve; });
         this.tickRequests = this.markets.map(async market => {
             try {
                 const response: any = await doUntilDone(() => api_base.api!.send({ ticks: market.symbol, subscribe: 1 }), [], api_base);
@@ -222,6 +224,7 @@ export class AssassinSuperBotsEngine {
                 if (subscriptionId) this.tickSubscriptionIds.push(String(subscriptionId));
                 if (response?.tick) this.onTick(response.tick);
                 subscribedMarkets += 1;
+                if (subscribedMarkets === 1) resolveFirstUsableStream();
             } catch (error: any) {
                 const code = String(error?.error?.code || error?.code || '');
                 const detail = String(error?.error?.message || error?.message || 'subscription failed');
@@ -229,26 +232,39 @@ export class AssassinSuperBotsEngine {
                 // The shared WebSocket listener can reuse that stream without a duplicate subscription.
                 if (/already.?subscribed/i.test(detail) || /already.?subscribed/i.test(code)) {
                     subscribedMarkets += 1;
+                    if (subscribedMarkets === 1) resolveFirstUsableStream();
                     return;
                 }
                 subscriptionFailures.push(`${market.display_name}: ${detail}`);
             }
         });
-        await Promise.allSettled(this.tickRequests);
-        if (subscribedMarkets === 0) {
-            this.stopMarketFeed();
-            throw new Error(subscriptionFailures[0] || 'Deriv did not provide any usable market tick streams. Reconnect and retry.');
-        }
+        const allSubscriptions = Promise.allSettled(this.tickRequests).then(() => {
+            if (subscribedMarkets === 0) {
+                this.stopMarketFeed();
+                throw new Error(subscriptionFailures[0] || 'Deriv did not provide any usable market tick streams. Reconnect and retry.');
+            }
+            const feedStatus = subscriptionFailures.length
+                ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`
+                : ` All ${subscribedMarkets} available market streams connected.`;
+            this.message = (this.validatedModelCount > 0
+                ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; Hybrid Engine scanning is active.`
+                : 'Live Deriv streams connected. No model has passed validation yet; scanners are active in HOLD-only mode and will not place unvalidated trades.') + feedStatus;
+            this.emit();
+        });
+        // Arm the selected bot as soon as one usable market feed is available.
+        // Remaining market subscriptions and historical warm-up continue in parallel.
+        await Promise.race([firstUsableStream, allSubscriptions]);
+        this.message = `First live market stream connected; remaining market subscriptions are continuing in the background. ${this.validatedModelCount > 0 ? this.validatedModelCount + ' approved model(s) loaded.' : 'No model has passed validation yet; execution remains HOLD-only.'}`;
+        this.emit();
+        void allSubscriptions.catch(error => {
+            if (this.started) {
+                this.message = `Market subscription setup failed: ${error?.message || 'no usable market streams'}`;
+                this.emit();
+            }
+        });
         // Historical warm-up runs in the background; validated registry models can
         // score the live stream as soon as the minimum feature window is available.
         void Promise.allSettled(historyJobs);
-        const feedStatus = subscriptionFailures.length
-            ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`
-            : ` All ${subscribedMarkets} available market streams connected.`;
-        this.message = (this.validatedModelCount > 0
-            ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; Hybrid Engine scanning is active.`
-            : 'Live Deriv streams connected. No model has passed validation yet; scanners are active in HOLD-only mode and will not place unvalidated trades.') + feedStatus;
-        this.emit();
     }
     private stopMarketFeed() {
         this.tickSubscription?.unsubscribe?.(); this.tickSubscription = null;
@@ -298,7 +314,7 @@ export class AssassinSuperBotsEngine {
         const timer = setTimeout(() => {
             this.scanTimers.delete(id);
             void this.evaluateBest(id);
-        }, 50);
+        }, 0);
         this.scanTimers.set(id, timer);
     }
     private performanceBlockReason(id: AssassinBotId): string | null {

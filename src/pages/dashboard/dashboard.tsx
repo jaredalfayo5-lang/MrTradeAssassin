@@ -40,7 +40,6 @@ const SignalCenter = () => {
   finally{setLoadingSignal(false);}
  };
  useEffect(()=>{
-  const samples:Record<string,number[]>={};
   const prices:Record<string,number[]>={};
   let total=0;
   let active=false;
@@ -82,7 +81,6 @@ const SignalCenter = () => {
    messageSubscription=api.onMessage().subscribe((message:any)=>{
     const data=message?.data||message;
     if(data?.error){setFeed('STREAM ERROR: '+(data.error.message||data.error.code||'Deriv rejected request'));return;}
-    if(data?.msg_type==='proposal_open_contract'&&data.proposal_open_contract){const contract=data.proposal_open_contract;if(activeContractId.current&&String(contract.contract_id)===activeContractId.current&&contract.is_sold){const profit=Number(contract.profit||0);const finishedId=String(contract.contract_id);dailyNet.current+=profit;setTrades(previous=>previous.map(item=>item.id===finishedId?{...item,status:profit>=0?'WON':'LOST',profit}:item));activeContractId.current=null;setExecutionStatus(profit>=0?'TRADE WON · '+profit.toFixed(2):'TRADE LOST · '+profit.toFixed(2));}}
     if(data?.subscription?.id)subscriptionIds.add(data.subscription.id);
     if(data?.msg_type==='tick'&&data.tick){
      const q=Number(data.tick.quote);
@@ -90,12 +88,9 @@ const SignalCenter = () => {
      if(!Number.isFinite(q)||!TA_SYMBOLS.includes(symbol))return;
      const priceList=prices[symbol]||(prices[symbol]=[]);
      priceList.push(q);
-     if(priceList.length>100)priceList.shift();
-     const pip=Number(data.tick.pip_size??2);
-     const digit=Number(q.toFixed(Math.max(0,Math.min(8,pip))).replace('.','').slice(-1));
-     const arr=samples[symbol]||(samples[symbol]=[]);
-     arr.push(digit);
-     if(arr.length>100)arr.shift();
+     if(priceList.length>5000)priceList.shift();
+      const pip=Number(data.tick.pip_size??2);
+      pipSizes.current[symbol]=Math.max(0,Math.min(10,pip));
      total++;
      setFeed('LIVE SCANNING');
      scan();

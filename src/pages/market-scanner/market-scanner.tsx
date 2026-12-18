@@ -4,7 +4,7 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
-import { analyzeMarketWindow, MarketSetup, MarketTick, rankMarketSetups } from '@/services/market-scanner.service';
+import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
 import { predictWithAI, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
@@ -178,14 +178,31 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 const now = Date.now();
                 if (now - lastRankingUpdate.current < 1000) return;
                 lastRankingUpdate.current = now;
-                const currentSetups = symbols
-                    .map(item => analyzeMarketWindow(
-                        String(item.symbol),
-                        item.display_name || String(item.symbol),
-                        tickWindows.current.get(String(item.symbol)) || []
-                    ))
-                    .filter((item): item is MarketSetup => item !== null);
-                setSetups(rankMarketSetups(currentSetups));
+                const currentSetups = symbols.map(item => {
+                    const symbol = String(item.symbol);
+                    const ticks = tickWindows.current.get(symbol) || [];
+                    if (ticks.length < 2050) return null;
+                    const quotes = ticks.map(tick => tick.quote);
+                    const prediction = predictWithAI(symbol, 'rise-fall', quotes, Number(item.pip_size ?? 2));
+                    if (!prediction) return null;
+                    const first = quotes[0] || 0;
+                    const last = quotes[quotes.length - 1] || 0;
+                    const returns = quotes.slice(1).map((value, index) => quotes[index] > 0 ? ((value - quotes[index]) / quotes[index]) * 100 : 0);
+                    const meanReturn = returns.reduce((sum, value) => sum + value, 0) / Math.max(1, returns.length);
+                    const volatilityPct = Math.sqrt(returns.reduce((sum, value) => sum + (value - meanReturn) ** 2, 0) / Math.max(1, returns.length));
+                    return {
+                        symbol, displayName: item.display_name || symbol, lastPrice: last,
+                        changePct: first > 0 ? ((last - first) / first) * 100 : 0,
+                        momentumPct: quotes.length > 10 && quotes[quotes.length - 10] > 0 ? ((last - quotes[quotes.length - 10]) / quotes[quotes.length - 10]) * 100 : 0,
+                        volatilityPct,
+                        trend: prediction.type === 'CALL' ? 'Bullish' as const : prediction.type === 'PUT' ? 'Bearish' as const : 'Sideways' as const,
+                        score: prediction.score,
+                        quality: prediction.score >= 75 ? 'High' as const : 'Moderate' as const,
+                        samples: ticks.length,
+                        updatedAt: ticks[ticks.length - 1]?.epoch * 1000 || now,
+                    };
+                }).filter((item): item is MarketSetup => item !== null);
+                setSetups(currentSetups.sort((a, b) => b.score - a.score || Math.abs(b.changePct) - Math.abs(a.changePct)));
                 setLastUpdated(Date.now());
             };
 

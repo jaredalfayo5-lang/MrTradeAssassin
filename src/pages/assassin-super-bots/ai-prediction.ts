@@ -1,9 +1,9 @@
 /**
- * Walk-forward, supervised time-series predictor for Deriv tick streams.
+ * Internal supervised-model specialist used only by the Hybrid Prediction Engine.
  *
- * This is a small online-deployable ML baseline, not a guaranteed edge.
- * It trains on earlier observations and evaluates on a later holdout segment.
- * Signals are returned only when the holdout beats a conservative baseline.
+ * This module returns a model candidate, never an authorized trading signal.
+ * The Hybrid Prediction Engine must apply live technical, adaptive-regime and
+ * validation gates before any bot or scanner can consume the candidate.
  */
 export type AIBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type AIPrediction = {

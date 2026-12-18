@@ -12,7 +12,7 @@ import TradeTypeConfirmationModal from '@/components/trade-type-confirmation-mod
 import TradingViewModal from '@/components/trading-view-chart/trading-view-modal';
 import { DBOT_TABS, TAB_IDS } from '@/constants/bot-contents';
 import { api_base, updateWorkspaceName } from '@/external/bot-skeleton';
-import { getSuperAIMarketData, getSuperAIPrediction, type AIBotId } from '@/services/super-ai-engine';
+import { getSuperAIMarketData, getHybridPrediction, type AIBotId } from '@/services/super-ai-engine';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDbotRTL } from '@/external/bot-skeleton/utils/workspace';
 import { useApiBase } from '@/hooks/useApiBase';
@@ -97,10 +97,10 @@ const AppWrapper = observer(() => {
         const markets = symbols.map(symbol => {
             const market = getSuperAIMarketData(symbol);
             if (!market) return null;
-            const predictions = Object.fromEntries(families.map(family => [family, getSuperAIPrediction(symbol, family)]));
+            const predictions = Object.fromEntries(families.map(family => [family, getHybridPrediction(symbol, family)]));
             return { symbol, quotes: market.quotes.slice(-5000), decimals: market.decimals, updatedAt: market.updatedAt, predictions };
         }).filter(Boolean);
-        const message = { type: 'MRTA_SUPER_AI_SNAPSHOT', version: 1, generatedAt: Date.now(), markets };
+        const message = { type: 'MRTA_SUPER_AI_SNAPSHOT', version: 2, signalAuthority: 'HYBRID_PREDICTION_ENGINE', generatedAt: Date.now(), markets };
         volatilityProphetFrame.current?.contentWindow?.postMessage(message, 'https://volatilitprophet.vercel.app');
         proAnalysisFrame.current?.contentWindow?.postMessage(message, 'https://trade-assasin.vercel.app');
     }, []);
@@ -539,7 +539,7 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-free-bots'
                             >
-                                <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} />
+                                <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} onOpenHybridBots={() => handleTabChange(hash.indexOf('assassin_super_bots'))} />
                             </div>
 
                             <div

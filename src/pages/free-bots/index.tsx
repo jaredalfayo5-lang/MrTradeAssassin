@@ -2,8 +2,8 @@
 import React, { useMemo, useState } from "react";
 import "./free-bots.css";
 
-function createBotXml(bot, mode = "automated") {
-  const id = "ta-free-" + bot.id + "-" + mode;
+function createBotXml(bot) {
+  const id = "ta-free-" + bot.id + "-manual";
   const isDigitBot = bot.kind === "digit";
   const tradeTypeCategory = isDigitBot ? "digits" : "callput";
   const tradeType = bot.tradeType || "risefall";
@@ -11,60 +11,10 @@ function createBotXml(bot, mode = "automated") {
   const predictionInput = predictionRequired
     ? '<value name="PREDICTION"><shadow type="math_number_positive" id="' + id + '-prediction"><field name="NUM">' + bot.prediction + '</field></shadow></value>'
     : "";
-
-  // Manual template: show a native Purchase block immediately.
-  // The user chooses the entry rules by editing the Blockly workspace.
-  // Run will repeat this purchase cycle until the user presses Stop.
-  let beforePurchase = "";
-  if (mode === "manual") {
-    beforePurchase =
-      '<block type="purchase" id="' + id + '-purchase"><field name="PURCHASE_LIST">' + bot.direction + '</field></block>';
-  }
-  if (mode === "automated" && isDigitBot) {
-    const digitCondition = bot.property
-      ? '<block type="math_number_property" id="' + id + '-digit-property">' +
-        '<field name="PROPERTY">' + bot.property + '</field>' +
-        '<value name="NUMBER_TO_CHECK"><block type="last_digit" id="' + id + '-last-digit"></block></value>' +
-        '</block>'
-      : '<block type="logic_compare" id="' + id + '-digit-compare">' +
-        '<field name="OP">' + bot.operator + '</field>' +
-        '<value name="A"><block type="last_digit" id="' + id + '-last-digit"></block></value>' +
-        '<value name="B"><shadow type="math_number" id="' + id + '-prediction-shadow"><field name="NUM">' + bot.prediction + '</field></shadow></value>' +
-        '</block>';
-
-    beforePurchase = '<block type="controls_if" id="' + id + '-condition">' +
-      '<value name="IF0">' + digitCondition + '</value>' +
-      '<statement name="DO0"><block type="purchase" id="' + id + '-purchase">' +
-      '<field name="PURCHASE_LIST">' + bot.direction + '</field></block></statement>' +
-      '</block>';
-  } else if (mode === "automated") {
-    const indicatorType = bot.kind === "sma" ? "sma_statement" : "rsi_statement";
-    const variable = bot.kind === "sma" ? "TA_SMA_" + bot.period : "TA_RSI_" + bot.period;
-    beforePurchase = [
-      '<block type="' + indicatorType + '" id="' + id + '-indicator">',
-      '<field name="VARIABLE">' + variable + '</field>',
-      '<statement name="STATEMENT">',
-      '<block type="input_list" id="' + id + '-input-list">',
-      '<value name="INPUT_LIST"><block type="ohlc_values" id="' + id + '-ohlc">',
-      '<field name="OHLCFIELD_LIST">close</field><field name="CANDLEINTERVAL_LIST">60</field>',
-      '</block></value>',
-      '<next><block type="period" id="' + id + '-period">',
-      '<value name="PERIOD"><shadow type="math_number" id="' + id + '-period-value"><field name="NUM">' + bot.period + '</field></shadow></value>',
-      '</block></next></block></statement>',
-      '<next><block type="controls_if" id="' + id + '-condition">',
-      '<value name="IF0"><block type="logic_compare" id="' + id + '-compare">',
-      '<field name="OP">' + bot.operator + '</field>',
-      '<value name="A">' + (bot.kind === "sma"
-        ? '<block type="tick" id="' + id + '-tick"></block>'
-        : '<block type="variables_get" id="' + id + '-rsi-value"><field name="VAR">' + variable + '</field></block>') + '</value>',
-      '<value name="B">' + (bot.kind === "sma"
-        ? '<block type="variables_get" id="' + id + '-sma-value"><field name="VAR">' + variable + '</field></block>'
-        : '<shadow type="math_number" id="' + id + '-threshold"><field name="NUM">' + bot.threshold + '</field></shadow>') + '</value>',
-      '</block></value>',
-      '<statement name="DO0"><block type="purchase" id="' + id + '-purchase"><field name="PURCHASE_LIST">' + bot.direction + '</field></block></statement>',
-      '</block></next></block>'
-    ].join("");
-  }
+  // Manual template only: no independent SMA, RSI, parity or digit-frequency
+  // rule is preloaded. The user defines entry conditions in native DBot.
+  const beforePurchase =
+    '<block type="purchase" id="' + id + '-purchase"><field name="PURCHASE_LIST">' + bot.direction + '</field></block>';
 
   return [
     '<xml xmlns="http://www.w3.org/1999/xhtml" collection="false" is_dbot="true">',
@@ -114,15 +64,14 @@ const BOTS = [
   { id: "differs-7", name: "Last Digit Differs 7", group: "Matches / Differs", risk: "High", description: "Differs 7 contract when the last digit is not 7.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 7 }
 ];
 
-export default function FreeBots({ onOpenBuilder = () => {} }) {
-  const [mode, setMode] = useState("manual");
+export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = () => {} }) {
   const [group, setGroup] = useState("All");
   const visibleBots = useMemo(() => group === "All" ? BOTS : BOTS.filter(bot => bot.group === group), [group]);
 
   const loadBot = bot => {
-    const xml = createBotXml(bot, mode);
+    const xml = createBotXml(bot);
     window.dispatchEvent(new CustomEvent("trade-assassin:inspect-import", {
-      detail: { source: xml, name: bot.name + (mode === "manual" ? " — Manual Template" : " — Automated Rules") }
+      detail: { source: xml, name: bot.name + " — Manual Template" }
     }));
     onOpenBuilder();
   };
@@ -132,24 +81,19 @@ export default function FreeBots({ onOpenBuilder = () => {} }) {
       <div>
         <span className="free-bots-eyebrow">TRADE ASSASSIN LIBRARY</span>
         <h2>Free Bots</h2>
-        <p>Choose a manual template and build your own entry rules, or load a bot with built-in Blockly rules. No third-party signal feed or external signal service is used.</p>
+        <p>Choose a manual template and define your own entry rules. Automated AI recommendations now come exclusively from the Hybrid Prediction Engine.</p>
       </div>
       <span className="free-bots-count">{BOTS.length} STRATEGIES</span>
     </div>
 
-    <div className="free-bots-mode" role="group" aria-label="Bot type">
-      <button type="button" className={mode === "manual" ? "is-active" : ""} aria-pressed={mode === "manual"} onClick={() => setMode("manual")}>
-        <strong>MANUAL BOTS</strong><span>Blank entry logic — you set the conditions and purchase blocks.</span>
-      </button>
-      <button type="button" className={mode === "automated" ? "is-active" : ""} aria-pressed={mode === "automated"} onClick={() => setMode("automated")}>
-        <strong>AUTOMATED BOTS</strong><span>Prebuilt Blockly conditions — you edit, review and start them yourself.</span>
-      </button>
+    <div className="free-bots-mode" role="note">
+      <strong>ONE AI SIGNAL SOURCE · HYBRID PREDICTION ENGINE</strong>
+      <span>Independent prebuilt SMA, RSI and digit-rule bots have been retired. Use the Hybrid Engine for automated AI signals; manual templates remain available in DBot Builder.</span>
+      <button type="button" onClick={onOpenHybridBots}>OPEN HYBRID ENGINE BOTS</button>
     </div>
 
     <div className="free-bots-safety">
-      {mode === "manual"
-        ? "MANUAL MODE · NO PRESET ENTRY SIGNALS · ADD YOUR OWN CONDITIONS · LOADING NEVER STARTS A BOT"
-        : "AUTOMATED RULES MODE · NO EXTERNAL SIGNAL FEED · NATIVE DBOT BLOCKS · MANUAL START REQUIRED"}
+      MANUAL TEMPLATES ONLY · NO PRESET ENTRY SIGNALS · ADD YOUR OWN CONDITIONS · LOADING NEVER STARTS A BOT
       <span> DEMO TESTING RECOMMENDED · DEFAULT STAKE 1 USD · 5 TICKS · NO MARTINGALE · NO AUTO-RESTART</span>
     </div>
 
@@ -160,7 +104,7 @@ export default function FreeBots({ onOpenBuilder = () => {} }) {
     </div>
 
     <div className="free-bots-results">
-      <span>{visibleBots.length} {mode === "manual" ? "manual templates" : "automated rule templates"}</span>
+      <span>{visibleBots.length} manual templates</span>
       <span>Scroll to view every strategy</span>
     </div>
 
@@ -169,8 +113,8 @@ export default function FreeBots({ onOpenBuilder = () => {} }) {
         <div className="free-bot-card__top"><span>{String(BOTS.indexOf(bot) + 1).padStart(2, "0")}</span><small>{bot.group}</small></div>
         <h3>{bot.name}</h3>
         <p>{bot.description}</p>
-        <div className="free-bot-card__meta"><span>{bot.risk} risk profile</span><span>{mode === "manual" ? "User-defined entry" : "Built-in rules"}</span></div>
-        <button type="button" onClick={() => loadBot(bot)}>{mode === "manual" ? "CUSTOMIZE IN BOT BUILDER" : "LOAD RULES INTO BOT BUILDER"}</button>
+        <div className="free-bot-card__meta"><span>{bot.risk} risk profile</span><span>User-defined entry</span></div>
+        <button type="button" onClick={() => loadBot(bot)}>CUSTOMIZE IN BOT BUILDER</button>
       </article>)}
     </div>
   </section>;

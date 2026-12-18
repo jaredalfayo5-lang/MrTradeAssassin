@@ -3,8 +3,7 @@
  * Modules publish one initial history snapshot, then append each live tick.
  */
 import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
-import { analyzeDerivTicks, type TechnicalAnalysis } from '@/services/technical-prediction-engine';
-import { analyzeHybridMarket, type HybridPredictionAnalysis } from '@/services/hybrid-prediction-engine';
+import { analyzeHybridMarket, evaluateHybridSignal, type HybridBotFamily, type HybridPredictionAnalysis, type HybridSignalDecision } from '@/services/hybrid-prediction-engine';
 export { MIN_LIVE_TICKS };
 
 let modelLoadPromise: Promise<void> | null = null;
@@ -70,26 +69,33 @@ export function getSuperAIHybridAnalysis(symbol: string): HybridPredictionAnalys
     return analyzeHybridMarket(symbol, market.quotes, market.lastTickAt || market.updatedAt);
 }
 
-/** Advisory analysis from the same live tick registry; never authorizes execution. */
-export function getSuperAITechnicalAnalysis(symbol: string): TechnicalAnalysis | null {
+export function getHybridSignalDecision(symbol: string, botId: AIBotId): HybridSignalDecision {
     const market = liveMarkets.get(symbol);
-    if (!market) return null;
-    return analyzeDerivTicks(symbol, market.quotes, market.updatedAt);
+    if (!market || !market.lastTickAt) return evaluateHybridSignal(null, null, botId as HybridBotFamily);
+    const cachedAnalysis = hybridAnalysisCache.get(symbol);
+    const marketIsStale = Date.now() - market.lastTickAt > 15_000;
+    const needsRefresh = cachedAnalysis?.updatedAt !== market.updatedAt
+        || (marketIsStale && cachedAnalysis?.analysis.status !== 'STALE');
+    const analysis = !needsRefresh && cachedAnalysis
+        ? cachedAnalysis.analysis
+        : analyzeHybridMarket(symbol, market.quotes, market.lastTickAt);
+    if (needsRefresh) hybridAnalysisCache.set(symbol, { updatedAt: market.updatedAt, analysis });
+    const prediction = !marketIsStale && market.quotes.length >= MIN_LIVE_TICKS
+        ? predictWithAI(symbol, botId, market.quotes, market.decimals)
+        : null;
+    return evaluateHybridSignal(analysis, prediction, botId as HybridBotFamily);
 }
 
-export function getSuperAIPrediction(symbol: string, botId: AIBotId): AIPrediction | null {
-    const market = liveMarkets.get(symbol);
-    if (!market || market.quotes.length < MIN_LIVE_TICKS || Date.now() - market.updatedAt > 15_000) return null;
-    return predictWithAI(symbol, botId, market.quotes, market.decimals);
+export function getHybridPrediction(symbol: string, botId: AIBotId): AIPrediction | null {
+    return getHybridSignalDecision(symbol, botId).prediction as AIPrediction | null;
 }
 
-export function getSuperAIBestSignal(symbol: string) {
+export function getHybridBestSignal(symbol: string) {
     const candidates = (['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as AIBotId[])
-        .map(botId => ({ botId, prediction: getSuperAIPrediction(symbol, botId) }))
-        .filter((item): item is { botId: AIBotId; prediction: AIPrediction } => item.prediction !== null)
-        .sort((a, b) => b.prediction.score - a.prediction.score);
+        .map(botId => ({ botId, decision: getHybridSignalDecision(symbol, botId) }))
+        .filter(item => item.decision.status === 'SIGNAL' && item.decision.prediction !== null)
+        .sort((a, b) => (b.decision.prediction?.score || 0) - (a.decision.prediction?.score || 0));
     return candidates[0] || null;
 }
 
-export { predictWithAI };
 export type { AIBotId, AIPrediction };

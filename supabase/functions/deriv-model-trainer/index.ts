@@ -159,6 +159,11 @@ Deno.serve(async(req:Request)=>{
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;
+        } else {
+          await rpc("reject_training_model",{
+            p_model_name:modelName,p_model_version:VERSION,
+            p_validation_summary:{passed:false,...validation}
+          });
         }
         symbolResult.models.push({family,samples:samples.length,status:registered?"validated":"rejected",...metrics,reason:validation.reason});
       }

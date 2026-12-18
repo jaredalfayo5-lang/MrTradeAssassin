@@ -155,7 +155,7 @@ Deno.serve(async(req:Request)=>{
           await rpc("register_validated_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
             p_artifact:{family,weights:artifact,classes:family==="matches-differs"?10:2,trained_samples:finalTrain.length,trained_at:new Date().toISOString()},
-            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:20,labels:family},
+            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:21,labels:family},
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;

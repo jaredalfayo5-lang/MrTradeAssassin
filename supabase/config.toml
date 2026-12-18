@@ -1,0 +1,7 @@
+project_id = "calcoydizouivldqlvpn"
+
+[functions.deriv-tick-collector]
+verify_jwt = false
+
+[functions.deriv-model-trainer]
+verify_jwt = false

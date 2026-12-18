@@ -299,7 +299,6 @@ export class AssassinSuperBotsEngine {
         const candidates: { market: Market; signal: any; quotes: number[]; score: number }[] = [];
         for (const market of this.markets) {
             const allQuotes = this.ticks.get(market.symbol) || [];
-            const allTimes = this.tickTimes.get(market.symbol) || [];
             const bars = this.bars.get(market.symbol) || [];
             const latestBar = bars[bars.length - 1];
             if (!latestBar || latestBar.epoch * 1000 < now - 120000 || allQuotes.length < 1400) continue;

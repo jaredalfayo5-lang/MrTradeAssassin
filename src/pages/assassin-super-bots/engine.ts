@@ -56,7 +56,6 @@ export class AssassinSuperBotsEngine {
     private message = 'Connect and authorize a Deriv account to start.';
     private connected = false;
     private started = false;
-    private demoAccount = true;
     private liveUnlocked = false;
     private currency = 'USD';
     private balance = 0;
@@ -89,7 +88,6 @@ export class AssassinSuperBotsEngine {
             this.reconciledLoginId = ''; 
         }
         this.accountLoginId = nextLoginId;
-        this.demoAccount = !!nextLoginId && isDemoAccount(nextLoginId);
         this.currency = account?.currency || 'USD';
         this.balance = safeNumber(account?.balance);
         this.connected = !!api_base.api && api_base.api.connection.readyState === 1 && api_base.is_authorized;

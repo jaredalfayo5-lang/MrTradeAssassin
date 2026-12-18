@@ -27,6 +27,7 @@ type Model = {
 };
 const LOOKBACK = 20;
 const HORIZON = 5;
+const FEATURE_COUNT = 76;
 const STRIDE = 5;
 const MIN_SAMPLES = 400;
 // Minimum live quotes required by the exact feature and forward-label window.
@@ -34,15 +35,22 @@ export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
 const CACHE = new Map<string, CachedModel>();
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
 export function setValidatedModels(models: any[]) {
     VALIDATED_MODELS.clear();
-    for (const model of Array.isArray(models) ? models : []) {
+    for (const model of Array.isArray(models) ? models as RegistryModel[] : []) {
         const parts = String(model?.model_name || '').split(':');
         const family = parts[0], symbol = parts[1];
         const artifact = model?.artifact as ValidatedArtifact | undefined;
         if (!symbol || !(['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as AIBotId[]).includes(family as AIBotId) || !Array.isArray(artifact?.weights)) continue;
         if (model?.validation_summary?.passed !== true) continue;
+        // Reject old or incompatible artifacts instead of applying mismatched weights.
+        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== "compact-v1") continue;
+        const validWeights = family === "matches-differs"
+            ? (artifact.weights as number[][]).length === 10 && (artifact.weights as number[][]).every(row => row.length === FEATURE_COUNT + 1)
+            : (artifact.weights as number[]).length === FEATURE_COUNT + 1;
+        if (!validWeights || !artifact.normalization || artifact.normalization.mean.length !== FEATURE_COUNT || artifact.normalization.scale.length !== FEATURE_COUNT) continue;
         VALIDATED_MODELS.set(symbol + ':' + family, { ...artifact, validation_summary: model.validation_summary, model_version: model.model_version });
     }
     return VALIDATED_MODELS.size;
@@ -75,13 +83,9 @@ function features(quotes: number[], index: number, decimals: number) {
     const digitCounts = Array(10).fill(0);
     for (const value of window) digitCounts[getDigit(value, decimals)]++;
     const digitFrequencies = digitCounts.map(count => count / window.length);
-    const lastPair = window.slice(-2).map(value => getDigit(value, decimals));
-    while (lastPair.length < 2) lastPair.unshift(0);
-    const pairCode = lastPair[0] * 10 + lastPair[1];
-    const pairOneHot = Array.from({ length: 100 }, (_, value) => value === pairCode ? 1 : 0);
     const high = Math.max(...window), low = Math.min(...window);
     const range = Math.max(1e-12, high - low);
-    return [...result, mean, Math.sqrt(variance), (window[window.length - 1] - low) / range, ...digitOneHot, ...digitFrequencies, ...pairOneHot, (window[window.length - 1] - window[0]) / scale * 1000];
+    return [...result, mean, Math.sqrt(variance), (window[window.length - 1] - low) / range, ...digitOneHot, ...digitFrequencies, (window[window.length - 1] - window[0]) / scale * 1000];
 }
 function buildSamples(quotes: number[], decimals: number): Sample[] {
     const samples: Sample[] = [];
@@ -185,10 +189,9 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
     if (!artifact || quotes.length < LOOKBACK + HORIZON + 2) return null;
     const rawFeatures = features(quotes, quotes.length - 1, decimals);
-    const normalization = artifact.normalization;
-    const x = normalization && normalization.mean.length === rawFeatures.length && normalization.scale.length === rawFeatures.length
-        ? rawFeatures.map((value, index) => clamp((value - normalization.mean[index]) / Math.max(1e-6, normalization.scale[index]), -5, 5))
-        : rawFeatures;
+    const normalization = artifact.normalization!;
+    if (rawFeatures.length !== FEATURE_COUNT) return null;
+    const x = rawFeatures.map((value, index) => clamp((value - normalization.mean[index]) / Math.max(1e-6, normalization.scale[index]), -5, 5));
     const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
     const brier = Number(artifact.validation_summary?.meanBrier || 1);
     const temperature = clamp(Number(artifact.temperature || 1), 0.5, 3);

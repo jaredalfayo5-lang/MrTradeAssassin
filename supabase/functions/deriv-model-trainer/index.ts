@@ -6,8 +6,9 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v9";
-const TRAINING_TICK_LIMIT = 6000;
+const VERSION = "walkforward-logistic-v10-compact-chronological";
+const TRAINING_TICK_LIMIT = 8000;
+const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
 const RUNTIME_FEATURE_SCHEMA_READY = true;
 
@@ -81,12 +82,8 @@ function feature(q: number[], i: number, decimals: number) {
   const digitCounts = Array(10).fill(0);
   for (const value of w) digitCounts[digit(value, decimals)]++;
   const digitFrequencies = digitCounts.map(n=>n/w.length);
-  const lastPair=w.slice(-2).map(v=>digit(v,decimals));
-  while(lastPair.length<2)lastPair.unshift(0);
-  const pairCode=lastPair[0]*10+lastPair[1];
-  const pairOneHot=Array.from({length:100},(_,k)=>k===pairCode?1:0);
   const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
-  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,...pairOneHot,(w[w.length-1]-w[0])/scale*1000];
+  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
 }
 function makeSamples(q: number[], family: string, decimals: number) {
   const out: {x:number[],y:number}[]=[];
@@ -220,10 +217,9 @@ Deno.serve(async(req:Request)=>{
     for(const symbol of selected){
       const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:TRAINING_TICK_LIMIT});
       const rows=Array.isArray(raw)?raw:[];
-      // fetch_training_ticks intentionally returns newest-first rows. Reverse them before
-      // constructing features and chronological walk-forward folds; otherwise the model
-      // trains on future observations and validates on older observations.
-      const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0).reverse();
+      // fetch_training_ticks aggregates its newest-first selection in ascending epoch order.
+      // Keep that chronological order; reversing it invalidates walk-forward validation.
+      const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
       const pipSize = pipSizes.get(symbol);
       const decimals = pipSize === undefined ? null : decimalsFromPipSize(pipSize);
       const symbolResult:any={symbol,ticks:quotes.length,pip_size:pipSize ?? null,decimals,models:[]};
@@ -259,7 +255,7 @@ Deno.serve(async(req:Request)=>{
           await rpc("register_validated_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
             p_artifact:{family,weights:artifact,normalization,temperature,classes:family==="matches-differs"?10:2,trained_samples:fitSamples.length,calibration_samples:calibrationSamples.length,trained_at:new Date().toISOString()},
-            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:176,labels:family,decimals,pip_size:pipSize},
+            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:FEATURE_COUNT,feature_version:"compact-v1",labels:family,decimals,pip_size:pipSize},
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;

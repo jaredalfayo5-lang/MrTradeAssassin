@@ -6,7 +6,7 @@ import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { analyzeMarketWindow, MarketSetup, MarketTick, rankMarketSetups } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
-import { predictWithAI, AIBotId } from '@/services/super-ai-engine';
+import { predictWithAI, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 
 type ActiveSymbol = {
@@ -209,31 +209,6 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 update(cached.fifteen, 900, 120);
             };
 
-            const evaluateCachedRecommendations = () => {
-                const now = Date.now();
-                if (now - lastRecommendationAnalysis.current < 1000) return;
-                lastRecommendationAnalysis.current = now;
-                const current: TradeRecommendation[] = [];
-                marketCandleCache.current.forEach((cached, symbol) => {
-                    const setup = symbols.find(item => String(item.symbol) === symbol);
-                    if (!setup) return;
-                    const recommendation = analyzeTradeOpportunity(
-                        symbol, setup.display_name || symbol, cached.minute, cached.contracts, now,
-                        cached.fifteen, (tickWindows.current.get(symbol) || []).map(tick => tick.quote)
-                    );
-                    if (recommendation) current.push(recommendation);
-                    const cachedProposal = digitProposalCache.current.get(symbol);
-                    if (cachedProposal && cachedProposal.expiresAt > now) {
-                        const digitRecommendation = analyzeDigitOverOpportunity(
-                            symbol, setup.display_name || symbol, digitTickWindows.current.get(symbol) || [],
-                            cached.contracts, cachedProposal.proposal, now, 3
-                        );
-                        if (digitRecommendation) current.push(digitRecommendation);
-                    }
-                });
-                setRecommendations(rankTradeOpportunities(current));
-            };
-
             const messageStream = api.onMessage?.();
             if (!messageStream?.subscribe) {
                 throw new Error('The Deriv live tick stream is unavailable. Reconnect your account and retry.');
@@ -265,7 +240,6 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 }
                 updateCachedCandlesFromTick(symbol, quote, epoch);
                 updateRankings();
-                evaluateCachedRecommendations();
             });
 
             setStatus(`Connecting to ${symbols.length} synthetic markets…`);

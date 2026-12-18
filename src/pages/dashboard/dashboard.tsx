@@ -13,7 +13,7 @@ import InfoPanel from './info-panel';
 import './dashboard.scss';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
-import { predictWithAI, AIBotId } from '@/services/super-ai-engine';
+import { predictWithAI, type AIBotId } from '@/services/super-ai-engine';
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -22,16 +22,23 @@ const SignalCenter = () => {
  const [feed,setFeed]=useState('CONNECTING'); const [tickCount,setTickCount]=useState(0);
  const [signals,setSignals]=useState<TMarketSignal[]>([]); const [selected,setSelected]=useState<TMarketSignal|null>(null);
  const [updated,setUpdated]=useState('Waiting for live ticks');
- const { client }=useStore();
- const [autoRunning,setAutoRunning]=useState(false);
- const [executionStatus,setExecutionStatus]=useState('DEMO ONLY · STOPPED');
- const [stake,setStake]=useState(1);
- const [trades,setTrades]=useState<Array<{id:string;symbol:string;contract:string;stake:number;status:string;profit?:number;time:string}>>([]);
- const executionLock=useRef(false);
- const activeContractId=useRef<string|null>(null);
- const lastExecutionAt=useRef(0);
- const tradeCount=useRef(0);
- const dailyNet=useRef(0);
+ const { quick_strategy }=useStore();
+ const [loadStatus,setLoadStatus]=useState('Select a validated signal to load its settings into Bot Builder.');
+ const [loadingSignal,setLoadingSignal]=useState(false);
+ const lastAnalysisAt=useRef(0);
+ const pipSizes=useRef<Record<string,number>>({});
+ const loadSignalIntoBotBuilder=async(signal:TMarketSignal)=>{
+  if(loadingSignal)return;
+  setLoadingSignal(true);
+  setLoadStatus('Preparing native DBot settings…');
+  try{
+   const tradetype=signal.purchase==='CALL'||signal.purchase==='PUT'?'risefall':signal.purchase==='DIGITOVER'||signal.purchase==='DIGITUNDER'?'overunder':signal.purchase==='DIGITMATCH'||signal.purchase==='DIGITDIFF'?'matchesdiffers':'evenodd';
+   quick_strategy.setSelectedStrategy('MARTINGALE');
+   await quick_strategy.onSubmit({...quick_strategy.form_data,symbol:signal.symbol,tradetype,type:signal.purchase,durationtype:'t',duration:'5',stake:'1',last_digit_prediction:signal.prediction===null?1:signal.prediction,action:'EDIT'});
+   setLoadStatus(`Loaded ${signal.contract} on ${signal.symbol} into DBot Builder. Review the bot settings before pressing Run.`);
+  }catch(error:any){setLoadStatus(`Could not load this signal: ${error?.message||'DBot Builder is not ready.'}`);}
+  finally{setLoadingSignal(false);}
+ };
  useEffect(()=>{
   const samples:Record<string,number[]>={};
   const prices:Record<string,number[]>={};

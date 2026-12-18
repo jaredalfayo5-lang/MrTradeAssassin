@@ -1,19 +1,41 @@
 /**
- * Single Super AI Engine entry point and shared live-market registry.
- * Internal modules and trusted embedded tools must request predictions here.
+ * Central Super AI market-data registry and prediction gateway.
+ * Modules publish one initial history snapshot, then append each live tick.
  */
 import { predictWithAI, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 
-type MarketData = { quotes: number[]; decimals: number; updatedAt: number };
+type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number };
 const liveMarkets = new Map<string, MarketData>();
+const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
 
 export function updateSuperAIMarketData(symbol: string, quotes: number[], decimals: number) {
     if (!symbol || !Array.isArray(quotes)) return;
-    const clean = quotes.filter(value => Number.isFinite(value)).slice(-5000);
+    const clean = quotes.filter(Number.isFinite).slice(-5000);
     if (clean.length < 20) return;
     const previous = liveMarkets.get(symbol);
-    if (previous && previous.quotes.length > clean.length && previous.updatedAt > Date.now() - 5000) return;
-    liveMarkets.set(symbol, { quotes: clean, decimals: Math.max(0, Math.min(10, Number(decimals) || 0)), updatedAt: Date.now() });
+    // Do not let a late history response replace a more recent live ring buffer.
+    if (previous && previous.updatedAt > Date.now() - 3000 && clean.length <= previous.quotes.length) return;
+    liveMarkets.set(symbol, {
+        quotes: clean,
+        decimals: cleanDecimals(decimals),
+        updatedAt: Date.now(),
+        lastTickAt: previous?.lastTickAt || 0,
+    });
+}
+
+export function appendSuperAITick(symbol: string, quote: number, decimals: number, tickTime = Date.now()) {
+    if (!symbol || !Number.isFinite(quote) || quote <= 0) return;
+    const previous = liveMarkets.get(symbol);
+    if (!previous) {
+        liveMarkets.set(symbol, { quotes: [quote], decimals: cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime });
+        return;
+    }
+    const quotes = previous.quotes;
+    quotes.push(quote);
+    if (quotes.length > 5000) quotes.shift();
+    previous.decimals = cleanDecimals(decimals);
+    previous.updatedAt = Date.now();
+    previous.lastTickAt = Math.max(previous.lastTickAt, tickTime);
 }
 
 export function getSuperAIMarketData(symbol: string) {

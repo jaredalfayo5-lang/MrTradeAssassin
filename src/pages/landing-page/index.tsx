@@ -93,9 +93,10 @@ const LandingPage = () => {
                     audioReady = true;
                     // Do not call play() asynchronously after an earlier tap:
                     // wait for a fresh gesture so mobile browsers accept it.
-                    if (userGestureSeen) {
-                        userGestureSeen = false;
-                    }
+                    // Do not clear the captured gesture when decoding completes. If the visitor's
+                    // first tap happened during preload, immediately attempt playback;
+                    // if the browser rejects it, the listeners remain for the next tap.
+                    if (userGestureSeen) attemptPlayback();
                 }, { once: true });
                 audio.addEventListener('error', () => {
                     console.error('MrTradeAssassin welcome audio could not be decoded.');

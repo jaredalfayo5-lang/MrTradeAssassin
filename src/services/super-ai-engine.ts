@@ -4,6 +4,7 @@
  */
 import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 import { analyzeDerivTicks, type TechnicalAnalysis } from '@/services/technical-prediction-engine';
+import { analyzeHybridMarket, type HybridPredictionAnalysis } from '@/services/hybrid-prediction-engine';
 export { MIN_LIVE_TICKS };
 
 let modelLoadPromise: Promise<void> | null = null;
@@ -59,6 +60,13 @@ export function appendSuperAITick(symbol: string, quote: number, decimals: numbe
 
 export function getSuperAIMarketData(symbol: string) {
     return liveMarkets.get(symbol) || null;
+}
+
+/** Combined technical + adaptive-regime analysis; advisory only. */
+export function getSuperAIHybridAnalysis(symbol: string): HybridPredictionAnalysis | null {
+    const market = liveMarkets.get(symbol);
+    if (!market) return null;
+    return analyzeHybridMarket(symbol, market.quotes, market.updatedAt);
 }
 
 /** Advisory analysis from the same live tick registry; never authorizes execution. */

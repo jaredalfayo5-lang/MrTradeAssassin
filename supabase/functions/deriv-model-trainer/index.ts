@@ -1,0 +1,170 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const URL = Deno.env.get("SUPABASE_URL")!;
+const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"];
+const LOOKBACK = 20;
+const HORIZON = 5;
+const VERSION = "walkforward-logistic-v1";
+
+async function rpc(name: string, body: Record<string, unknown>) {
+  const response = await fetch(URL + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error(name + " failed (" + response.status + "): " + raw.slice(0, 300));
+  return raw ? JSON.parse(raw) : null;
+}
+function digit(q: number) { const s = q.toFixed(2); return Number(s[s.length - 1]); }
+function feature(q: number[], i: number) {
+  const w = q.slice(i - LOOKBACK, i + 1);
+  const scale = Math.max(1e-12, Math.abs(w[w.length - 1]));
+  const r = w.slice(1).map((v,j) => Math.max(-8,Math.min(8,(v-w[j])/scale*10000)));
+  const last = r.slice(-12);
+  while (last.length < 12) last.unshift(0);
+  const recent = r.slice(-10);
+  const mean = recent.reduce((a,b)=>a+b,0)/Math.max(1,recent.length);
+  const variance = recent.reduce((a,b)=>a+(b-mean)*(b-mean),0)/Math.max(1,recent.length);
+  const dh = w.slice(-6,-1).map(v=>digit(v)/9);
+  while(dh.length<5) dh.unshift(0);
+  const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
+  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...dh,(w[w.length-1]-w[0])/scale*1000];
+}
+function makeSamples(q: number[], family: string) {
+  const out: {x:number[],y:number}[]=[];
+  for(let i=LOOKBACK;i+HORIZON<q.length-1;i++){
+    const d=digit(q[i+1]);
+    let y=0;
+    if(family==="rise-fall") { if(q[i+HORIZON]===q[i]) continue; y=q[i+HORIZON]>q[i]?1:0; }
+    else if(family==="over-under") y=d>4?1:0;
+    else if(family==="even-odd") y=d%2===0?1:0;
+    else y=d;
+    out.push({x:feature(q,i),y});
+  }
+  return out;
+}
+const sigmoid=(z:number)=>1/(1+Math.exp(-Math.max(-20,Math.min(20,z))));
+function softmax(a:number[]) { const m=Math.max(...a),e=a.map(v=>Math.exp(Math.max(-30,Math.min(0,v-m)))),s=e.reduce((x,y)=>x+y,0)||1;return e.map(v=>v/s); }
+function fitBinary(samples:{x:number[],y:number}[],epochs=12) {
+  const w=Array(samples[0].x.length+1).fill(0),rate=0.035;
+  for(let ep=0;ep<epochs;ep++){
+    const g=Array(w.length).fill(0);
+    for(const s of samples){const p=sigmoid(w[0]+s.x.reduce((a,v,i)=>a+v*w[i+1],0)),e=p-s.y;g[0]+=e;for(let j=0;j<s.x.length;j++)g[j+1]+=e*s.x[j];}
+    for(let j=0;j<w.length;j++)w[j]-=rate/samples.length*(g[j]+(j?0.002*w[j]*samples.length:0));
+  }
+  return w;
+}
+function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=10) {
+  const dim=samples[0].x.length,w=Array.from({length:classes},()=>Array(dim+1).fill(0)),rate=0.025;
+  for(let ep=0;ep<epochs;ep++){
+    const g=w.map(row=>Array(row.length).fill(0));
+    for(const s of samples){const p=softmax(w.map(row=>row[0]+s.x.reduce((a,v,i)=>a+v*row[i+1],0)));for(let c=0;c<classes;c++){const e=p[c]-(s.y===c?1:0);g[c][0]+=e;for(let j=0;j<dim;j++)g[c][j+1]+=e*s.x[j];}}
+    for(let c=0;c<classes;c++)for(let j=0;j<w[c].length;j++)w[c][j]-=rate/samples.length*(g[c][j]+(j?0.002*w[c][j]*samples.length:0));
+  }
+  return w;
+}
+function probBinary(w:number[],x:number[]){return sigmoid(w[0]+x.reduce((a,v,i)=>a+v*w[i+1],0));}
+function probMulti(w:number[][],x:number[]){return softmax(w.map(row=>row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0)));}
+function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
+  const multi=family==="matches-differs",n=samples.length;
+  let correct=0,brier=0,loss=0;
+  const counts=Array(multi?10:2).fill(0);for(const s of samples)counts[s.y]++;
+  const base=counts.map(v=>v/n);
+  for(const s of samples){
+    if(multi){
+      const p=probMulti(model as number[][],s.x),guess=p.indexOf(Math.max(...p));
+      if(guess===s.y)correct++;
+      for(let c=0;c<10;c++){const y=s.y===c?1:0;brier+=(p[c]-y)**2/10;}
+      loss-=Math.log(Math.max(1e-12,p[s.y]));
+    }else{
+      const p=probBinary(model as number[],s.x),guess=p>=0.5?1:0;
+      if(guess===s.y)correct++;
+      brier+=(p-s.y)**2;
+      loss-=Math.log(Math.max(1e-12,s.y?p:1-p));
+    }
+  }
+  let baselineCorrect=0,baseBrier=0;
+  const majority=base.indexOf(Math.max(...base));
+  for(const s of samples){
+    if(multi){
+      if(majority===s.y)baselineCorrect++;
+      for(let c=0;c<10;c++){const y=s.y===c?1:0;baseBrier+=(base[c]-y)**2/10;}
+    }else{
+      const bp=base[1];if((bp>=0.5?1:0)===s.y)baselineCorrect++;
+      baseBrier+=(bp-s.y)**2;
+    }
+  }
+  return {accuracy:correct/n,baselineAccuracy:baselineCorrect/n,brier:brier/n,baselineBrier:baseBrier/n,logLoss:loss/n,correct,n,prevalence:base};
+}
+function walkForward(samples:{x:number[],y:number}[],family:string){
+  const multi=family==="matches-differs",folds:any[]=[];
+  for(const cut of [0.55,0.65,0.75]){
+    const end=Math.floor(samples.length*cut),testEnd=Math.min(samples.length,Math.floor(samples.length*(cut+0.1)));
+    const train=samples.slice(0,Math.max(0,end-HORIZON));
+    const test=samples.slice(end,testEnd);
+    if(train.length<300||test.length<100)continue;
+    const model=multi?fitMulti(train):fitBinary(train);
+    const metrics=evaluate(test,model,family);
+    folds.push({...metrics,trainCount:train.length});
+  }
+  if(folds.length!==3)return {passed:false,folds,reason:"insufficient_walk_forward_folds"};
+  const avg=(k:string)=>folds.reduce((s,f)=>s+f[k],0)/folds.length;
+  const brierImproved=folds.filter(f=>f.brier<f.baselineBrier*0.98).length;
+  const passed=brierImproved>=2 && avg("accuracy")>=avg("baselineAccuracy")+0.01;
+  return {passed,folds,meanAccuracy:avg("accuracy"),meanBaselineAccuracy:avg("baselineAccuracy"),meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),brierImprovedFolds:brierImproved,reason:passed?"passed":"did_not_beat_baseline_consistently"};
+}
+Deno.serve(async(req:Request)=>{
+  if(req.method!=="POST")return Response.json({error:"method_not_allowed"},{status:405});
+  const token=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"")||"";
+  if(!token||!(await rpc("authorize_training_collector",{p_token:token})))return Response.json({error:"unauthorized"},{status:401});
+  const results:any[]=[];
+  const body=await req.json().catch(()=>({}));
+  const selected=Array.isArray(body.symbols)?SYMBOLS.filter(s=>body.symbols.includes(s)):SYMBOLS;
+  try{
+    for(const symbol of selected){
+      const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:20000});
+      const rows=Array.isArray(raw)?raw:[];
+      const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
+      const symbolResult:any={symbol,ticks:quotes.length,models:[]};
+      if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
+      for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
+        const samples=makeSamples(quotes,family);
+        if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
+        const validation=walkForward(samples,family);
+        const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
+        const artifact=family==="matches-differs"?fitMulti(finalTrain):fitBinary(finalTrain);
+        const metrics=validation.folds.length?{
+          accuracy:validation.meanAccuracy,baselineAccuracy:validation.meanBaselineAccuracy,
+          brier:validation.meanBrier,baselineBrier:validation.meanBaselineBrier,
+          logLoss:validation.meanLogLoss
+        }:{};
+        const modelName=family+":"+symbol;
+        await rpc("record_training_evaluation",{
+          p_model_name:modelName,p_model_version:VERSION,p_symbol:symbol,p_contract_type:family,
+          p_target:family==="rise-fall"?"five_tick_direction":family==="over-under"?"next_digit_over_4":family==="even-odd"?"next_digit_parity":"next_digit_0_to_9",
+          p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
+          p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
+          p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_start:"chronological",validation_end:new Date().toISOString(),sample_count:samples.length}
+        });
+        let registered=false;
+        if(validation.passed){
+          await rpc("register_validated_training_model",{
+            p_model_name:modelName,p_model_version:VERSION,
+            p_artifact:{family,weights:artifact,classes:family==="matches-differs"?10:2,trained_samples:finalTrain.length,trained_at:new Date().toISOString()},
+            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:20,labels:family},
+            p_validation_summary:{passed:true,...validation}
+          });
+          registered=true;
+        }
+        symbolResult.models.push({family,samples:samples.length,status:registered?"validated":"rejected",...metrics,reason:validation.reason});
+      }
+      results.push(symbolResult);
+    }
+    return Response.json({status:"completed",model_version:VERSION,symbols:results.length,validated_models:results.reduce((n,s)=>n+s.models.filter((m:any)=>m.status==="validated").length,0),results});
+  }catch(error){
+    return Response.json({error:"training_failed",message:String(error).slice(0,500),partial_results:results},{status:502});
+  }
+});

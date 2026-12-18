@@ -16,13 +16,16 @@ $$;
 revoke all on function public.authorize_training_collector(text) from public, anon, authenticated;
 grant execute on function public.authorize_training_collector(text) to service_role;
 
-do $$
+do $
 begin
+  if not exists (select 1 from vault.decrypted_secrets where name='training_project_url') then
+    perform vault.create_secret('https://calcoydizouivldqlvpn.supabase.co','training_project_url');
+  end if;
   if not exists (select 1 from vault.decrypted_secrets where name='training_collector_cron_token') then
     perform vault.create_secret(encode(gen_random_bytes(32),'hex'),'training_collector_cron_token');
   end if;
 end
-$$;
+$;
 
 create or replace function public.fetch_training_ticks(p_symbol text,p_limit integer default 10000)
 returns jsonb language sql security definer set search_path=''
@@ -66,12 +69,43 @@ begin
     raise exception 'Model did not pass walk-forward validation';
   end if;
   insert into ai_training.model_registry(model_name,model_version,status,artifact,feature_schema,validation_summary,activated_at)
-  values(p_model_name,p_model_version,'validated',p_artifact,p_feature_schema,p_validation_summary,now())
+  values(p_model_name,p_model_version,'validated',p_artifact,p_feature_schema,p_validation_summary,null)
   on conflict(model_name,model_version) do update set status='validated',artifact=excluded.artifact,
-    feature_schema=excluded.feature_schema,validation_summary=excluded.validation_summary,activated_at=now()
+    feature_schema=excluded.feature_schema,validation_summary=excluded.validation_summary,activated_at=null
   returning id into result_id;
   return result_id;
 end;
 $$;
 revoke all on function public.register_validated_training_model(text,text,jsonb,jsonb,jsonb) from public,anon,authenticated;
 grant execute on function public.register_validated_training_model(text,text,jsonb,jsonb,jsonb) to service_role;
+
+select cron.schedule(
+  'mrtradeassassin-deriv-tick-collector-hourly',
+  '*/15 * * * *',
+  $job$
+    select net.http_post(
+      url := (select decrypted_secret from vault.decrypted_secrets where name='training_project_url') || '/functions/v1/deriv-tick-collector',
+      headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name='training_collector_cron_token')),
+      body := '{}'::jsonb,
+      timeout_milliseconds := 120000
+    );
+  $job$
+);
+
+select cron.schedule(
+  'mrta-model-train-' || symbol,
+  ((ordinality - 1) * 3)::text || ' */4 * * *',
+  format(
+    $job$
+      select net.http_post(
+        url := (select decrypted_secret from vault.decrypted_secrets where name='training_project_url') || '/functions/v1/deriv-model-trainer',
+        headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name='training_collector_cron_token')),
+        body := jsonb_build_object('symbols',jsonb_build_array(%L)),
+        timeout_milliseconds := 120000
+      );
+    $job$,
+    symbol
+  )
+)
+from unnest(array['1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V','R_10','R_25','R_50','R_75','R_100'])
+with ordinality as s(symbol,ordinality);

@@ -1,6 +1,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isDemoAccount } from '@/utils/account-helpers';
+import { predictWithAI } from './ai-prediction';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -19,10 +20,10 @@ export type EngineSnapshot = {
 const IDS: AssassinBotId[] = ['over-under', 'even-odd', 'matches-differs', 'rise-fall'];
 const STORAGE_KEY = 'mrta.assassin-super-bots.v3';
 const DEFAULT_CONFIGS: Record<AssassinBotId, BotConfig> = {
-    'over-under': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
-    'even-odd': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
-    'matches-differs': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
-    'rise-fall': { stake: 1, minScore: 90, maxTrades: 1, enabled: false },
+    'over-under': { stake: 1, minScore: 60, maxTrades: 1, enabled: false },
+    'even-odd': { stake: 1, minScore: 60, maxTrades: 1, enabled: false },
+    'matches-differs': { stake: 1, minScore: 60, maxTrades: 1, enabled: false },
+    'rise-fall': { stake: 1, minScore: 60, maxTrades: 1, enabled: false },
 };
 const safeNumber = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const round = (value: number, places = 2) => Number(value.toFixed(places));
@@ -294,9 +295,9 @@ export class AssassinSuperBotsEngine {
     constructor() {
         const stored = readStored();
         this.configs = { ...DEFAULT_CONFIGS, ...(stored.configs || {}) };
-        IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(90, safeNumber(this.configs[id].minScore, 90)) }; });
+        IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(55, safeNumber(this.configs[id].minScore, 60)) }; });
         this.trades = (stored.trades || []).slice(0, 500);
-        IDS.forEach(id => { this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), minScore: Math.max(90, safeNumber(stored.configs?.[id]?.minScore, 90)), enabled: false }; });
+        IDS.forEach(id => { this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), minScore: Math.max(55, safeNumber(stored.configs?.[id]?.minScore, 60)), enabled: false }; });
     }
     subscribe(listener: (snapshot: EngineSnapshot) => void) {
         this.listeners.add(listener); listener(this.snapshot());
@@ -339,7 +340,7 @@ export class AssassinSuperBotsEngine {
     updateConfig(id: AssassinBotId, patch: Partial<BotConfig>) {
         const next = { ...this.configs[id], ...patch };
         next.stake = Math.max(0.35, Math.min(100, safeNumber(next.stake, 1)));
-        next.minScore = Math.max(90, Math.min(99, safeNumber(next.minScore, 90)));
+        next.minScore = Math.max(55, Math.min(95, safeNumber(next.minScore, 60)));
         next.maxTrades = Math.max(1, Math.min(3, Math.floor(safeNumber(next.maxTrades, 1))));
         this.configs = { ...this.configs, [id]: next }; this.emit();
     }
@@ -368,7 +369,7 @@ export class AssassinSuperBotsEngine {
         this.stopMarketFeed(); this.emit();
     }
     private async startMarketFeed() {
-        this.message = 'Loading the live Deriv active-symbol catalogue…'; this.emit();
+        this.message = 'Loading Deriv markets and warming the supervised AI prediction models…'; this.emit();
         const active = await api_base.getActiveSymbols();
         const unique = new Map<string, any>();
         active.filter((item: any) => /^volatility\s+\d+/i.test(String(item.display_name || '')) && (item.market === 'synthetic_index' || /synthetic/i.test(String(item.market_display_name || item.market || ''))))
@@ -391,8 +392,8 @@ export class AssassinSuperBotsEngine {
         const historyJobs = this.markets.map(async market => {
             try {
                 const [candleResponse, tickResponse]: any[] = await Promise.all([
-                    doUntilDone(() => api_base.api!.send({ ticks_history: market.symbol, adjust_start_time: 1, count: 80, end: 'latest', granularity: 60, style: 'candles' }), [], api_base),
-                    doUntilDone(() => api_base.api!.send({ ticks_history: market.symbol, adjust_start_time: 1, count: 240, end: 'latest', style: 'ticks' }), [], api_base),
+                    doUntilDone(() => api_base.api!.send({ ticks_history: market.symbol, adjust_start_time: 1, count: 500, end: 'latest', granularity: 60, style: 'candles' }), [], api_base),
+                    doUntilDone(() => api_base.api!.send({ ticks_history: market.symbol, adjust_start_time: 1, count: 5000, end: 'latest', style: 'ticks' }), [], api_base),
                 ]);
                 const seededBars: PriceBar[] = (candleResponse?.candles || []).map((bar: any) => ({ epoch: safeNumber(bar.epoch), open: safeNumber(bar.open), high: safeNumber(bar.high), low: safeNumber(bar.low), close: safeNumber(bar.close) })).filter((bar: PriceBar) => bar.epoch && bar.close > 0);
                 if (seededBars.length) this.bars.set(market.symbol, seededBars.slice(-120));
@@ -434,7 +435,7 @@ export class AssassinSuperBotsEngine {
         });
         try { await Promise.all(this.tickRequests); } catch (error) { this.stopMarketFeed(); throw error; }
         await Promise.allSettled(historyJobs);
-        this.message = 'Live M1 candles and tick history loaded. Scanning all verified markets for the strongest signal.'; this.emit();
+        this.message = 'Live tick histories loaded. AI models are training and will trade only after out-of-sample validation passes.'; this.emit();
     }
     private stopMarketFeed() {
         this.tickSubscription?.unsubscribe?.(); this.tickSubscription = null;
@@ -461,7 +462,7 @@ export class AssassinSuperBotsEngine {
         const values = this.ticks.get(symbol) || [];
         const times = this.tickTimes.get(symbol) || [];
         values.push(quote); times.push(epochMs);
-        if (values.length > 500) { values.shift(); times.shift(); }
+        if (values.length > 5000) { values.shift(); times.shift(); }
         this.ticks.set(symbol, values); this.tickTimes.set(symbol, times);
         const minute = Math.floor(epochMs / 60000) * 60000;
         const bars = this.bars.get(symbol) || [];
@@ -531,26 +532,21 @@ export class AssassinSuperBotsEngine {
         for (const market of this.markets) {
             const allQuotes = this.ticks.get(market.symbol) || [];
             const allTimes = this.tickTimes.get(market.symbol) || [];
-            const oneMinute = allQuotes.map((quote, index) => ({ quote, time: allTimes[index] || 0 }))
-                .filter(item => item.time >= now - 60000 && item.time <= now + 1000).map(item => item.quote);
             const bars = this.bars.get(market.symbol) || [];
             const latestBar = bars[bars.length - 1];
-            const indicators = calculateIndicators(bars);
-            if (!indicators || !latestBar || latestBar.epoch * 1000 < now - 120000) continue;
-            let signal: any;
-            if (id === 'rise-fall') {
-                if (!indicators.direction || indicators.score < config.minScore) continue;
-                signal = { type: indicators.direction as ContractType, score: indicators.score, detail: indicators.detail };
-            } else {
-                if (oneMinute.length < 20) continue;
-                signal = analyseDigits(allQuotes, market.pip_size, id, oneMinute);
-                if (!signal) continue;
-                // Price indicators are a market-regime filter, not a claim that price trends predict random last digits.
-                const regimeQuality = indicators.score;
-                signal.score = Math.round(signal.score * 0.8 + regimeQuality * 0.2);
-                signal.detail += `; M1 regime filter: ${indicators.detail}`;
-            }
-            if (signal.score >= config.minScore) candidates.push({ market, signal, quotes: allQuotes.slice(-80), score: signal.score });
+            if (!latestBar || latestBar.epoch * 1000 < now - 120000 || allQuotes.length < 1400) continue;
+            // All four specialists now consume the same supervised AI tick-sequence
+            // model. No indicator voting or rolling-frequency heuristic can authorize
+            // an order. The model must first pass chronological holdout validation.
+            const prediction = predictWithAI(market.symbol, id, allQuotes, market.pip_size);
+            if (!prediction || prediction.score < config.minScore) continue;
+            const signal = {
+                type: prediction.type as ContractType,
+                barrier: prediction.barrier,
+                score: prediction.score,
+                detail: prediction.detail,
+            };
+            candidates.push({ market, signal, quotes: allQuotes.slice(-80), score: signal.score });
         }
         if (!candidates.length) return;
         candidates.sort((a, b) => b.score - a.score);

@@ -300,7 +300,7 @@ export class AssassinSuperBotsEngine {
             const allQuotes = this.ticks.get(market.symbol) || [];
             const bars = this.bars.get(market.symbol) || [];
             const latestBar = bars[bars.length - 1];
-            if (!latestBar || latestBar.epoch * 1000 < now - 120000 || allQuotes.length < 1400) continue;
+            if (!latestBar || latestBar.epoch * 1000 < now - 120000 || allQuotes.length < 2050) continue;
             // All four specialists now consume the same supervised AI tick-sequence
             // model. No indicator voting or rolling-frequency heuristic can authorize
             // an order. The model must first pass chronological holdout validation.

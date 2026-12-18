@@ -85,7 +85,7 @@ function feature(q: number[], i: number, decimals: number) {
   const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
   return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
 }
-function makeSamples(q: number[], family: string, decimals: number) {
+function makeSamples(q: number[], family: string, decimals: number, featureRows: Map<number, number[]>) {
   const out: {x:number[],y:number}[]=[];
   for(let i=LOOKBACK;i+HORIZON<q.length-1;i+=2){
     const d=digit(q[i+1], decimals);
@@ -94,7 +94,8 @@ function makeSamples(q: number[], family: string, decimals: number) {
     else if(family==="over-under") y=d>4?1:0;
     else if(family==="even-odd") y=d%2===0?1:0;
     else y=d;
-    out.push({x:feature(q,i,decimals),y});
+    const x=featureRows.get(i);
+    if(x) out.push({x,y});
   }
   return out;
 }
@@ -225,8 +226,12 @@ Deno.serve(async(req:Request)=>{
       const symbolResult:any={symbol,ticks:quotes.length,pip_size:pipSize ?? null,decimals,models:[]};
       if(decimals === null){symbolResult.status="missing_or_unsupported_precision_metadata";results.push(symbolResult);continue;}
       if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
+      // Extract each 76-value feature vector once per market and reuse it across
+      // the four target families. This cuts repeated quote/digit processing by ~4x.
+      const featureRows = new Map<number, number[]>();
+      for(let i=LOOKBACK;i+HORIZON<quotes.length-1;i+=2) featureRows.set(i,feature(quotes,i,decimals));
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
-        const samples=makeSamples(quotes,family,decimals);
+        const samples=makeSamples(quotes,family,decimals,featureRows);
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
@@ -248,7 +253,7 @@ Deno.serve(async(req:Request)=>{
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
-          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_start:"chronological",validation_end:new Date().toISOString(),sample_count:samples.length}
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward",feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
         if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){

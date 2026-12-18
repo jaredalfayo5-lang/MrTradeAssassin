@@ -79,7 +79,7 @@ const LandingPage = () => {
             })
             .then(encoded => {
                 if (disposed) return;
-                const cleanBase64 = encoded.replace(/\\s/g, '');
+                const cleanBase64 = encoded.replace(/\s/g, '');
                 const binary = window.atob(cleanBase64);
                 const bytes = new Uint8Array(binary.length);
                 for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);

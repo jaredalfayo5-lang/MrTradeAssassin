@@ -33,7 +33,7 @@ const MIN_SAMPLES = 400;
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
 const CACHE = new Map<string, CachedModel>();
-type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
 export function setValidatedModels(models: any[]) {
     VALIDATED_MODELS.clear();
@@ -179,7 +179,11 @@ function getModel(symbol: string, quotes: number[], decimals: number) {
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
     if (!artifact || quotes.length < LOOKBACK + HORIZON + 2) return null;
-    const x = features(quotes, quotes.length - 1, decimals);
+    const rawFeatures = features(quotes, quotes.length - 1, decimals);
+    const normalization = artifact.normalization;
+    const x = normalization && normalization.mean.length === rawFeatures.length && normalization.scale.length === rawFeatures.length
+        ? rawFeatures.map((value, index) => clamp((value - normalization.mean[index]) / Math.max(1e-6, normalization.scale[index]), -5, 5))
+        : rawFeatures;
     const accuracy = Number(artifact.validation_summary?.meanAccuracy || 0);
     const brier = Number(artifact.validation_summary?.meanBrier || 1);
     let type: AIPrediction['type'] | null = null;

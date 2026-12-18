@@ -97,7 +97,7 @@ module.exports = async function handler(req, res) {
             approve: approved,
             confidence: Math.max(0, Math.min(100, Math.round(Number(decision.confidence) || 0))),
             reason: String(decision.reason || 'No explanation returned.').slice(0, 280),
-            model: result.model || '@cf/zai-org/glm-4.7-flash',
+            model: result.model || '@cf/openai/gpt-oss-20b',
             advisoryOnly: true,
         });
     } catch (error) {

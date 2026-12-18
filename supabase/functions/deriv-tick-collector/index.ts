@@ -8,7 +8,7 @@ const SYMBOLS = [
   "1HZ100V", "R_10", "R_25", "R_50", "R_75", "R_100",
 ];
 const PAGE_SIZE = 1000;
-const MAX_PAGES = 5;
+const MAX_PAGES = 20;
 const TICKS_PER_SYMBOL = PAGE_SIZE * MAX_PAGES;
 
 async function rpc(name: string, body: Record<string, unknown>) {
@@ -37,7 +37,7 @@ function fetchDerivHistory() {
     const timeout = setTimeout(() => {
       try { ws.close(); } catch {}
       if (!finished) reject(new Error("Deriv paginated history request timed out."));
-    }, 75000);
+    }, 120000);
     const finish = () => {
       if (finished) return;
       finished = true;

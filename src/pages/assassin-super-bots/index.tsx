@@ -2,6 +2,7 @@ import React from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
 import { isDemoAccount } from '@/utils/account-helpers';
+import { resetSuperAIModel, trainSuperAIFromQuotes } from './ai-prediction';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Supervised ten-class tick-sequence model predicts next-digit probabilities; requires walk-forward holdout accuracy and Brier-score validation before Over/Under signals.' },
@@ -22,6 +23,10 @@ export default function AssassinSuperBots() {
     const [liveUnlocked, setLiveUnlocked] = React.useState(false);
     const [showMarkets, setShowMarkets] = React.useState(false);
     const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
+    const [trainingSymbol, setTrainingSymbol] = React.useState('1HZ100V');
+    const [trainingFile, setTrainingFile] = React.useState<File | null>(null);
+    const [trainingStatus, setTrainingStatus] = React.useState('Upload historical tick data to train the shared engine for one market.');
+    const [trainingBusy, setTrainingBusy] = React.useState(false);
     const isDemo = authData?.loginid ? isDemoAccount(authData.loginid) : authData?.is_virtual === 1;
     const isReal = !!isAuthorized && !isDemo;
     const trades = snapshot.trades;
@@ -43,6 +48,26 @@ export default function AssassinSuperBots() {
     };
     const stop = (id: AssassinBotId) => { setError(''); engine.stopBot(id); };
 
+    const trainSelectedMarket = async () => {
+        if (!trainingFile || trainingBusy) return;
+        setTrainingBusy(true);
+        setTrainingStatus('Reading and validating the training dataset…');
+        try {
+            const raw = await trainingFile.text();
+            const quotes = raw.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map(line =>
+                line.split(/[,;\\t]/).map(value => Number(value.trim().replace(/^['\"]|['\"]$/g, ''))).filter(Number.isFinite)
+            ).filter(row => row.length > 0).map(row => row[row.length - 1]).filter(value => value > 0);
+            if (quotes.length < 2050) throw new Error('The file contains ' + quotes.length + ' valid quote values. At least 2,050 are required.');
+            const decimals = snapshot.markets.find(market => market.symbol === trainingSymbol)?.pip_size ?? 2;
+            const result = trainSuperAIFromQuotes(trainingSymbol, quotes, decimals);
+            setTrainingStatus('MODEL APPROVED · ' + result.symbol + ' · ' + result.quoteCount.toLocaleString() + ' quotes · digit holdout ' + (result.digitAccuracy * 100).toFixed(1) + '% / Brier ' + result.digitBrier.toFixed(4) + ' · direction holdout ' + (result.directionAccuracy * 100).toFixed(1) + '% / Brier ' + result.directionBrier.toFixed(4) + '. This trained model is now shared by all site modules in this browser.');
+        } catch (reason: any) {
+            setTrainingStatus('TRAINING REJECTED · ' + (reason?.message || 'Could not train this dataset.'));
+        } finally {
+            setTrainingBusy(false);
+        }
+    };
+
     return (
         <main className="assassin-super">
             <style>{`
@@ -63,6 +88,17 @@ export default function AssassinSuperBots() {
                     <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four independent contract specialists. Shared live Deriv feed, supervised AI tick-sequence prediction, chronological holdout validation and strongest-of-13 opportunity selection.</div></div></div>
                     <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
+
+                <section className="as-panel as-detail">
+                    <div className="as-detail-head"><div><div className="as-kicker">CENTRAL MODEL CONTROL</div><h3>MRTRADEASSASSIN SUPER AI ENGINE · TRAINING CONSOLE</h3><div className="as-sub">Upload historical Deriv tick quotes and train the shared prediction model. Approved model weights are used by Assassin Super Bots, Dashboard Signal Center and AI Market Scanner in this browser.</div></div><span className="as-state">ONE SHARED ENGINE</span></div>
+                    <div className="as-fields">
+                        <label>Training market<select value={trainingSymbol} onChange={event => setTrainingSymbol(event.target.value)} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 6, border: '1px solid #34445a', borderRadius: 8, background: '#0a111c', color: '#fff', padding: 10 }}>{['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'].map(symbol => <option key={symbol} value={symbol}>{symbol}</option>)}</select></label>
+                        <label>Historical tick CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={event => setTrainingFile(event.target.files?.[0] || null)} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 6, border: '1px solid #34445a', borderRadius: 8, background: '#0a111c', color: '#fff', padding: 8 }} /></label>
+                        <div style={{ display: 'flex', alignItems: 'end', gap: 8, flexWrap: 'wrap' }}><button className="as-button gold" disabled={!trainingFile || trainingBusy} onClick={() => void trainSelectedMarket()}>{trainingBusy ? 'TRAINING…' : 'TRAIN & VALIDATE ENGINE'}</button><button className="as-button danger" disabled={trainingBusy} onClick={() => { resetSuperAIModel(trainingSymbol); setTrainingStatus('Manual model cleared for ' + trainingSymbol + '. The engine will return to its live-data training mode for this market.'); }}>RESET MARKET MODEL</button></div>
+                    </div>
+                    <div className="as-safety"><strong>Dataset format:</strong> one quote per line, or CSV rows where the final numeric column contains the market quote (for example, timestamp,quote). At least 2,050 valid quotes are required. The engine uses chronological training/holdout validation and rejects models that fail the existing accuracy and Brier-score gates. Model weights are saved in this browser's local storage; they are shared across modules here but are not synchronized to other devices or users.</div>
+                    <div className="as-status" role="status">{trainingStatus}</div>
+                </section>
 
                 <section className="as-stats">
                     <div className="as-stat"><span>ACTIVE BOTS</span><strong>{activeBots} / 4</strong></div>

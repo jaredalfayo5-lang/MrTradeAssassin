@@ -39,7 +39,7 @@ export function setValidatedModels(models: any[]) {
         const parts = String(model?.model_name || '').split(':');
         const family = parts[0], symbol = parts[1];
         const artifact = model?.artifact as ValidatedArtifact | undefined;
-        if (!symbol || !['rise-fall', 'over-under', 'even-odd', 'matches-differs'].includes(family) || !Array.isArray(artifact?.weights)) continue;
+        if (!symbol || !(['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as AIBotId[]).includes(family as AIBotId) || !Array.isArray(artifact?.weights)) continue;
         if (model?.validation_summary?.passed !== true) continue;
         VALIDATED_MODELS.set(symbol + ':' + family, { ...artifact, validation_summary: model.validation_summary, model_version: model.model_version });
     }

@@ -7,7 +7,9 @@ const SYMBOLS = [
   "1HZ10V", "1HZ15V", "1HZ25V", "1HZ30V", "1HZ50V", "1HZ75V", "1HZ90V",
   "1HZ100V", "R_10", "R_25", "R_50", "R_75", "R_100",
 ];
-const TICKS_PER_SYMBOL = 5000;
+const PAGE_SIZE = 5000;
+const MAX_PAGES = 2;
+const TICKS_PER_SYMBOL = PAGE_SIZE * MAX_PAGES;
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
@@ -27,13 +29,15 @@ async function rpc(name: string, body: Record<string, unknown>) {
 function fetchDerivHistory() {
   return new Promise<Map<string, { ticks: { epoch: number; quote: number }[]; error?: string }>>((resolve, reject) => {
     const results = new Map<string, { ticks: { epoch: number; quote: number }[]; error?: string }>();
+    const states = new Map(SYMBOLS.map(symbol => [symbol, { ticks: [] as { epoch: number; quote: number }[], pages: 0 }]));
+    const pending = new Map<number, { symbol: string; page: number }>();
     const ws = new WebSocket(DERIV_WS);
+    let nextReqId = 1;
     let finished = false;
     const timeout = setTimeout(() => {
       try { ws.close(); } catch {}
-      if (!finished) reject(new Error("Deriv history request timed out."));
-    }, 40000);
-
+      if (!finished) reject(new Error("Deriv paginated history request timed out."));
+    }, 75000);
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -41,46 +45,45 @@ function fetchDerivHistory() {
       try { ws.close(); } catch {}
       resolve(results);
     };
-
-    ws.onopen = () => {
-      SYMBOLS.forEach((symbol, index) => {
-        ws.send(JSON.stringify({
-          ticks_history: symbol,
-          count: TICKS_PER_SYMBOL,
-          end: "latest",
-          style: "ticks",
-          req_id: index + 1,
-        }));
-      });
+    const completeSymbol = (symbol: string, error?: string) => {
+      const state = states.get(symbol);
+      results.set(symbol, { ticks: state?.ticks || [], ...(error ? { error } : {}) });
+      if (results.size === SYMBOLS.length) finish();
     };
-
+    const requestPage = (symbol: string, end: number | "latest") => {
+      const state = states.get(symbol);
+      if (!state || finished) return;
+      state.pages++;
+      const reqId = nextReqId++;
+      pending.set(reqId, { symbol, page: state.pages });
+      ws.send(JSON.stringify({ ticks_history: symbol, count: PAGE_SIZE, end, style: "ticks", req_id: reqId }));
+    };
+    ws.onopen = () => SYMBOLS.forEach(symbol => requestPage(symbol, "latest"));
     ws.onmessage = event => {
       let message: any;
       try { message = JSON.parse(String(event.data)); } catch { return; }
       const reqId = Number(message.req_id);
-      if (!reqId || reqId < 1 || reqId > SYMBOLS.length) return;
-      const symbol = SYMBOLS[reqId - 1];
-      if (results.has(symbol)) return;
-
+      const request = pending.get(reqId);
+      if (!request) return;
+      pending.delete(reqId);
+      const { symbol } = request;
+      const state = states.get(symbol);
+      if (!state || results.has(symbol)) return;
       if (message.error) {
-        results.set(symbol, { ticks: [], error: String(message.error.message || "Deriv request failed.") });
+        completeSymbol(symbol, String(message.error.message || "Deriv history request failed."));
       } else if (message.msg_type === "history" && message.history) {
         const prices = message.history.prices || [];
         const times = message.history.times || [];
-        const ticks = prices.map((price: unknown, i: number) => ({
-          quote: Number(price),
-          epoch: Number(times[i]),
-        })).filter((tick: { quote: number; epoch: number }) =>
-          Number.isFinite(tick.quote) && tick.quote > 0 &&
-          Number.isInteger(tick.epoch) && tick.epoch > 0
-        );
-        results.set(symbol, { ticks });
+        const ticks = prices.map((price: unknown, i: number) => ({ quote: Number(price), epoch: Number(times[i]) }))
+          .filter((tick: { quote: number; epoch: number }) => Number.isFinite(tick.quote) && tick.quote > 0 && Number.isInteger(tick.epoch) && tick.epoch > 0);
+        state.ticks.push(...ticks);
+        const oldestEpoch = ticks.length ? Math.min(...ticks.map(tick => tick.epoch)) : 0;
+        if (ticks.length >= PAGE_SIZE && state.pages < MAX_PAGES && oldestEpoch > 1) requestPage(symbol, oldestEpoch - 1);
+        else completeSymbol(symbol);
       } else {
-        results.set(symbol, { ticks: [], error: "Unexpected Deriv history response." });
+        completeSymbol(symbol, "Unexpected Deriv history response.");
       }
-      if (results.size === SYMBOLS.length) finish();
     };
-
     ws.onerror = () => {
       if (!finished) {
         finished = true;
@@ -88,13 +91,9 @@ function fetchDerivHistory() {
         reject(new Error("Could not connect to Deriv public market-data WebSocket."));
       }
     };
-
-    ws.onclose = () => {
-      if (!finished && results.size > 0) finish();
-    };
+    ws.onclose = () => { if (!finished && results.size > 0) finish(); };
   });
 }
-
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {

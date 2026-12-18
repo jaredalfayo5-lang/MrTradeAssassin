@@ -6,7 +6,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v4";
+const VERSION = "walkforward-logistic-v5";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -171,7 +171,10 @@ Deno.serve(async(req:Request)=>{
     for(const symbol of selected){
       const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:20000});
       const rows=Array.isArray(raw)?raw:[];
-      const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
+      // fetch_training_ticks intentionally returns newest-first rows. Reverse them before
+      // constructing features and chronological walk-forward folds; otherwise the model
+      // trains on future observations and validates on older observations.
+      const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0).reverse();
       const pipSize = pipSizes.get(symbol);
       const decimals = pipSize === undefined ? null : decimalsFromPipSize(pipSize);
       const symbolResult:any={symbol,ticks:quotes.length,pip_size:pipSize ?? null,decimals,models:[]};

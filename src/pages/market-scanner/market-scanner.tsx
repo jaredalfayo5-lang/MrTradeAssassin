@@ -6,7 +6,7 @@ import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
-import { appendSuperAITick, getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
+import { appendSuperAITick, getSuperAIPrediction, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 
 type ActiveSymbol = {
@@ -183,7 +183,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     const ticks = tickWindows.current.get(symbol) || [];
                     // The Super AI registry model is already trained and validated offline.
                     // Live inference needs only the model feature window, not 2,050 fresh ticks.
-                    if (ticks.length < 22) return null;
+                    if (ticks.length < MIN_LIVE_TICKS) return null;
                     const quotes = ticks.map(tick => tick.quote);
                     const prediction = getSuperAIPrediction(symbol, 'rise-fall');
                     if (!prediction) return null;
@@ -357,7 +357,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                             blocker: 'Central Super AI is validating live tick sequences against Deriv contract availability…',
                         }));
                         const liveTicks = tickWindows.current.get(symbol) || [];
-                        if (liveTicks.length < 2050) continue;
+                        if (liveTicks.length < MIN_LIVE_TICKS) continue;
                         const quotes = liveTicks.map(tick => tick.quote);
                         const modelFamilies: [AIBotId, string][] = [
                             ['rise-fall', 'RISE_FALL'], ['over-under', 'OVER_UNDER'],

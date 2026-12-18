@@ -6,7 +6,7 @@ import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
 import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
-import { predictWithAI, type AIBotId } from '@/services/super-ai-engine';
+import { getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 
 type ActiveSymbol = {
@@ -183,7 +183,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     const ticks = tickWindows.current.get(symbol) || [];
                     if (ticks.length < 2050) return null;
                     const quotes = ticks.map(tick => tick.quote);
-                    const prediction = predictWithAI(symbol, 'rise-fall', quotes, Number(item.pip_size ?? 2));
+                    updateSuperAIMarketData(symbol, quotes, Number(item.pip_size ?? 2));
+                    const prediction = getSuperAIPrediction(symbol, 'rise-fall');
                     if (!prediction) return null;
                     const first = quotes[0] || 0;
                     const last = quotes[quotes.length - 1] || 0;
@@ -243,6 +244,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
 
                 const next = [...current, { epoch, quote }].slice(-HISTORY_COUNT);
                 tickWindows.current.set(symbol, next);
+                updateSuperAIMarketData(symbol, next.map(tick => tick.quote), Number(data.tick.pip_size ?? symbols.find(item => String(item.symbol) === symbol)?.pip_size ?? 2));
                 const digitTicks = digitTickWindows.current.get(symbol) || [];
                 const symbolInfo = symbols.find(item => String(item.symbol) === symbol);
                 const pipSize = Number(data.tick.pip_size ?? symbolInfo?.pip_size ?? 2);
@@ -303,7 +305,9 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     const liveTicks = tickWindows.current.get(symbol) || [];
                     const merged = new Map<number, MarketTick>();
                     [...historicalTicks, ...liveTicks].forEach(tick => merged.set(tick.epoch, tick));
-                    tickWindows.current.set(symbol, [...merged.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_COUNT));
+                    const mergedTicks = [...merged.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_COUNT);
+                    tickWindows.current.set(symbol, mergedTicks);
+                    updateSuperAIMarketData(symbol, mergedTicks.map(tick => tick.quote), pipSize);
 
                     const subscriptionId = response?.subscription?.id;
                     if (subscriptionId) {
@@ -367,7 +371,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                             ['even-odd', 'EVEN_ODD'], ['matches-differs', 'MATCHES_DIFFERS'],
                         ];
                         for (const [botId, family] of modelFamilies) {
-                            const prediction = predictWithAI(symbol, botId, quotes, Number(item.pip_size ?? 2));
+                            updateSuperAIMarketData(symbol, quotes, Number(item.pip_size ?? 2));
+                            const prediction = getSuperAIPrediction(symbol, botId);
                             if (!prediction) continue;
                             const contractType = prediction.type;
                             if (!contractData.some(contract => contract.contract_type === contractType)) continue;

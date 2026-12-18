@@ -103,6 +103,11 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const collectorToken = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
+  if (!collectorToken || !(await rpc("authorize_training_collector", { p_token: collectorToken }))) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+
   let runId: string | null = null;
   try {
     const claimed = await rpc("claim_training_collection", {});

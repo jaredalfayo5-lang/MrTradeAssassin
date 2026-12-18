@@ -13,7 +13,7 @@ import InfoPanel from './info-panel';
 import './dashboard.scss';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
-import { predictWithAI, type AIBotId } from '@/services/super-ai-engine';
+import { getSuperAIPrediction, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -63,7 +63,8 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
    const results:TMarketSignal[]=[];
    const families:[AIBotId,string][]=[['rise-fall','Rise / Fall'],['over-under','Over / Under'],['even-odd','Even / Odd'],['matches-differs','Matches / Differs']];
    TA_SYMBOLS.forEach(symbol=>{const quotes=prices[symbol]||[];if(quotes.length<2050)return;families.forEach(([botId,family])=>{
-    const prediction=predictWithAI(symbol,botId,quotes,pipSizes.current[symbol]??2);if(!prediction||prediction.score<60)return;
+    updateSuperAIMarketData(symbol,quotes,pipSizes.current[symbol]??2);
+     const prediction=getSuperAIPrediction(symbol,botId);if(!prediction||prediction.score<60)return;
     const contract=prediction.type==='CALL'?'RISE':prediction.type==='PUT'?'FALL':prediction.type==='DIGITOVER'?'OVER '+prediction.barrier:prediction.type==='DIGITUNDER'?'UNDER '+prediction.barrier:prediction.type==='DIGITEVEN'?'EVEN':prediction.type==='DIGITODD'?'ODD':prediction.type==='DIGITMATCH'?'MATCH '+prediction.barrier:'DIFFERS '+prediction.barrier;
     results.push({symbol,family,contract,score:prediction.score,sample:quotes.length,detail:prediction.detail,prediction:prediction.barrier===undefined?null:Number(prediction.barrier),purchase:prediction.type});
    });});
@@ -91,6 +92,7 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
      if(priceList.length>5000)priceList.shift();
       const pip=Number(data.tick.pip_size??2);
       pipSizes.current[symbol]=Math.max(0,Math.min(10,pip));
+      updateSuperAIMarketData(symbol,priceList,pipSizes.current[symbol]);
      total++;
      setFeed('LIVE SCANNING');
      scan();

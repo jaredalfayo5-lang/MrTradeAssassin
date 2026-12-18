@@ -1,0 +1,191 @@
+/**
+ * Hybrid prediction analysis layer.
+ *
+ * Clean-room implementation of common adaptive-statistics concepts:
+ * rolling Welford variance, exponentially weighted moments, two-sided CUSUM,
+ * and volatility-compression detection. This module is advisory only and
+ * deliberately does not produce a trade instruction or execution permission.
+ */
+import { analyzeDerivTicks, type TechnicalAnalysis } from '@/services/technical-prediction-engine';
+
+export type VolatilityRegime = 'QUIET' | 'NORMAL' | 'EXPANDING' | 'SHIFTING' | 'UNKNOWN';
+
+export interface AdaptiveMarketAnalysis {
+    regime: VolatilityRegime;
+    latestAbsoluteMove: number | null;
+    rollingMeanMove: number | null;
+    rollingStdDevMove: number | null;
+    ewmaMeanMove: number | null;
+    ewmaStdDevMove: number | null;
+    adaptiveThreshold: number | null;
+    thresholdBreaches: number;
+    cusumUp: boolean;
+    cusumDown: boolean;
+    squeeze: boolean;
+    observations: number;
+}
+
+export interface HybridPredictionAnalysis {
+    symbol: string;
+    status: TechnicalAnalysis['status'] | 'ADAPTIVE_WARMUP' | 'REGIME_CONFLICT';
+    direction: TechnicalAnalysis['direction'];
+    technical: TechnicalAnalysis;
+    adaptive: AdaptiveMarketAnalysis;
+    agreement: 'ALIGNED' | 'NOT_ALIGNED' | 'UNAVAILABLE';
+    advisoryScore: number;
+    eligibleForExecution: false;
+    reasons: string[];
+    calculatedAt: number;
+}
+
+const mean = (values: number[]): number =>
+    values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+
+function populationStdDev(values: number[], average = mean(values)): number {
+    if (values.length < 2) return 0;
+    let sumSquares = 0;
+    for (const value of values) sumSquares += (value - average) ** 2;
+    return Math.sqrt(sumSquares / values.length);
+}
+
+/** Stable single-pass Welford moments for a bounded rolling sample. */
+function welford(values: number[]): { mean: number; stdDev: number } {
+    let count = 0;
+    let average = 0;
+    let sumSquares = 0;
+    for (const value of values) {
+        count += 1;
+        const delta = value - average;
+        average += delta / count;
+        sumSquares += delta * (value - average);
+    }
+    return { mean: average, stdDev: count > 1 ? Math.sqrt(Math.max(0, sumSquares / count)) : 0 };
+}
+
+function adaptiveStats(quotes: number[]): AdaptiveMarketAnalysis {
+    const deltas = quotes.slice(1).map((quote, index) => Math.abs(quote - quotes[index]));
+    if (deltas.length < 60) {
+        return {
+            regime: 'UNKNOWN', latestAbsoluteMove: deltas.length ? deltas[deltas.length - 1] : null,
+            rollingMeanMove: null, rollingStdDevMove: null,
+            ewmaMeanMove: null, ewmaStdDevMove: null, adaptiveThreshold: null,
+            thresholdBreaches: 0, cusumUp: false, cusumDown: false,
+            squeeze: false, observations: deltas.length,
+        };
+    }
+
+    const recent = deltas.slice(-100);
+    const rolling = welford(recent);
+    const alpha = 2 / 21;
+    let ewmaMean = deltas[0];
+    let ewmaVariance = 0;
+    for (let i = 1; i < deltas.length; i += 1) {
+        const diff = deltas[i] - ewmaMean;
+        ewmaMean += alpha * diff;
+        ewmaVariance = (1 - alpha) * (ewmaVariance + alpha * diff * diff);
+    }
+    const ewmaStd = Math.sqrt(Math.max(0, ewmaVariance));
+    const floor = Math.max(Number.EPSILON, rolling.mean * 0.001, ewmaMean * 0.001);
+    const rollingStd = Math.max(rolling.stdDev, floor);
+    const effectiveEwmaStd = Math.max(ewmaStd, floor);
+    const threshold = Math.min(
+        rolling.mean + 1.5 * rollingStd,
+        ewmaMean + 1.5 * effectiveEwmaStd,
+    );
+
+    // Two-sided CUSUM on absolute movement detects persistent changes in
+    // activity level; it is not a directional price forecast.
+    let high = 0;
+    let low = 0;
+    let cusumUp = false;
+    let cusumDown = false;
+    const allowance = 0.5 * effectiveEwmaStd;
+    const decision = 4 * effectiveEwmaStd;
+    for (const move of deltas.slice(-100)) {
+        high = Math.max(0, high + move - ewmaMean - allowance);
+        low = Math.max(0, low + ewmaMean - move - allowance);
+        if (high > decision) { cusumUp = true; high = 0; }
+        if (low > decision) { cusumDown = true; low = 0; }
+    }
+
+    const bandwidths: number[] = [];
+    for (let end = Math.max(20, deltas.length - 50); end <= deltas.length; end += 1) {
+        const window = deltas.slice(end - 20, end);
+        if (window.length === 20) {
+            const stats = welford(window);
+            bandwidths.push(stats.stdDev / Math.max(stats.mean, Number.EPSILON));
+        }
+    }
+    const currentBandwidth = bandwidths.length ? bandwidths[bandwidths.length - 1] : Infinity;
+    const priorBandwidths = bandwidths.slice(0, -1);
+    const squeeze = priorBandwidths.length >= 10
+        && currentBandwidth <= Math.min(...priorBandwidths) * 1.2;
+    const latest = deltas.length ? deltas[deltas.length - 1] : 0;
+    const breaches = deltas.slice(-20).filter(move => move > threshold).length;
+    const shifting = cusumUp || cusumDown;
+    const expanding = latest > threshold || breaches >= 3;
+    const quiet = squeeze && !expanding && !shifting;
+
+    return {
+        regime: shifting ? 'SHIFTING' : expanding ? 'EXPANDING' : quiet ? 'QUIET' : 'NORMAL',
+        latestAbsoluteMove: latest,
+        rollingMeanMove: rolling.mean,
+        rollingStdDevMove: rolling.stdDev,
+        ewmaMeanMove: ewmaMean,
+        ewmaStdDevMove: ewmaStd,
+        adaptiveThreshold: threshold,
+        thresholdBreaches: breaches,
+        cusumUp,
+        cusumDown,
+        squeeze,
+        observations: deltas.length,
+    };
+}
+
+/**
+ * Combines the existing indicator vote with adaptive volatility context.
+ * A volatility expansion or CUSUM event never creates a direction by itself.
+ */
+export function analyzeHybridMarket(
+    symbol: string,
+    input: number[],
+    updatedAt = Date.now(),
+): HybridPredictionAnalysis {
+    const quotes = input.filter(value => Number.isFinite(value) && value > 0).slice(-5000);
+    const technical = analyzeDerivTicks(symbol, quotes, updatedAt);
+    const adaptive = adaptiveStats(quotes);
+    const reasons = [...technical.reasons];
+
+    let status: HybridPredictionAnalysis['status'] = technical.status;
+    let direction = technical.direction;
+    let agreement: HybridPredictionAnalysis['agreement'] = 'UNAVAILABLE';
+    let advisoryScore = technical.score;
+
+    if (technical.status === 'READY' && adaptive.regime === 'UNKNOWN') {
+        status = 'ADAPTIVE_WARMUP';
+        direction = 'NEUTRAL';
+        advisoryScore = 0;
+        reasons.push('Adaptive regime layer is still warming up; no combined direction is issued.');
+    } else if (technical.status === 'READY') {
+        // The regime layer measures movement intensity, not up/down direction.
+        // Require directional technical consensus to remain intact and flag
+        // conflicting CUSUM events as a hold condition.
+        const cusumConflict = adaptive.cusumUp && adaptive.cusumDown;
+        agreement = cusumConflict ? 'NOT_ALIGNED' : 'ALIGNED';
+        if (cusumConflict) {
+            status = 'REGIME_CONFLICT';
+            direction = 'NEUTRAL';
+            advisoryScore = 0;
+            reasons.push('Both-sided activity shift detected; directional context is unstable.');
+        } else {
+            reasons.push(`Adaptive volatility regime: ${adaptive.regime}.`);
+            reasons.push(`Adaptive threshold breaches in last 20 moves: ${adaptive.thresholdBreaches}.`);
+            reasons.push('Adaptive regime confirms market activity only; it does not prove direction or profitability.');
+        }
+    }
+
+    return {
+        symbol, status, direction, technical, adaptive, agreement,
+        advisoryScore, eligibleForExecution: false, reasons, calculatedAt: Date.now(),
+    };
+}

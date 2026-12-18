@@ -6,7 +6,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v7";
+const VERSION = "walkforward-logistic-v8";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -78,8 +78,12 @@ function feature(q: number[], i: number, decimals: number) {
   const digitCounts = Array(10).fill(0);
   for (const value of w) digitCounts[digit(value, decimals)]++;
   const digitFrequencies = digitCounts.map(n=>n/w.length);
+  const lastPair=w.slice(-2).map(v=>digit(v,decimals));
+  while(lastPair.length<2)lastPair.unshift(0);
+  const pairCode=lastPair[0]*10+lastPair[1];
+  const pairOneHot=Array.from({length:100},(_,k)=>k===pairCode?1:0);
   const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
-  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
+  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,...pairOneHot,(w[w.length-1]-w[0])/scale*1000];
 }
 function makeSamples(q: number[], family: string, decimals: number) {
   const out: {x:number[],y:number}[]=[];
@@ -124,20 +128,39 @@ function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=10) {
   }
   return w;
 }
-function probBinary(w:number[],x:number[]){return sigmoid(w[0]+x.reduce((a,v,i)=>a+v*w[i+1],0));}
-function probMulti(w:number[][],x:number[]){return softmax(w.map(row=>row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0)));}
-function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],family:string,baselineRates:number[]){
+function probBinary(w:number[],x:number[],temperature=1){return sigmoid((w[0]+x.reduce((a,v,i)=>a+v*w[i+1],0))/temperature);}
+function probMulti(w:number[][],x:number[],temperature=1){return softmax(w.map(row=>(row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0))/temperature));}
+function calibrationTemperature(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
+  const candidates=[0.5,0.65,0.8,0.9,1,1.1,1.25,1.5,2,2.5,3];
+  let best=1,bestLoss=Infinity;
+  for(const temperature of candidates){
+    let loss=0;
+    for(const sample of samples){
+      if(family==="matches-differs"){
+        const p=probMulti(model as number[][],sample.x,temperature);
+        loss-=Math.log(Math.max(1e-12,p[sample.y]));
+      }else{
+        const p=probBinary(model as number[],sample.x,temperature);
+        loss-=Math.log(Math.max(1e-12,sample.y?p:1-p));
+      }
+    }
+    const mean=loss/Math.max(1,samples.length);
+    if(mean<bestLoss){bestLoss=mean;best=temperature;}
+  }
+  return best;
+}
+function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],family:string,baselineRates:number[],temperature=1){
   const multi=family==="matches-differs",n=samples.length;
   let correct=0,brier=0,loss=0,baselineLoss=0;
   const base=baselineRates;
   for(const s of samples){
     if(multi){
-      const p=probMulti(model as number[][],s.x),guess=p.indexOf(Math.max(...p));
+      const p=probMulti(model as number[][],s.x,temperature),guess=p.indexOf(Math.max(...p));
       if(guess===s.y)correct++;
       for(let c=0;c<10;c++){const y=s.y===c?1:0;brier+=(p[c]-y)**2/10;}
       loss-=Math.log(Math.max(1e-12,p[s.y])); baselineLoss-=Math.log(Math.max(1e-12,base[s.y]));
     }else{
-      const p=probBinary(model as number[],s.x),guess=p>=0.5?1:0;
+      const p=probBinary(model as number[],s.x,temperature),guess=p>=0.5?1:0;
       if(guess===s.y)correct++;
       brier+=(p-s.y)**2;
       loss-=Math.log(Math.max(1e-12,s.y?p:1-p)); baselineLoss-=Math.log(Math.max(1e-12,s.y?base[1]:base[0]));
@@ -163,13 +186,13 @@ function walkForward(samples:{x:number[],y:number}[],family:string){
     const train=samples.slice(0,Math.max(0,end-HORIZON));
     const test=samples.slice(end,testEnd);
     if(train.length<300||test.length<100)continue;
-    const scaler=fitScaler(train);
-    const normalizedTrain=applyScaler(train,scaler),normalizedTest=applyScaler(test,scaler);
-    const model=multi?fitMulti(normalizedTrain):fitBinary(normalizedTrain);
+    const fitEnd=Math.floor(train.length*0.85);\n    const fitSamples=train.slice(0,fitEnd),calibrationSamples=train.slice(fitEnd);\n    if(calibrationSamples.length<100)continue;\n    const scaler=fitScaler(fitSamples);
+    const normalizedTrain=applyScaler(fitSamples,scaler),normalizedCalibration=applyScaler(calibrationSamples,scaler),normalizedTest=applyScaler(test,scaler);
+    const model=multi?fitMulti(normalizedTrain):fitBinary(normalizedTrain);\n    const temperature=calibrationTemperature(normalizedCalibration,model,family);
     const baselineCounts=Array(multi?10:2).fill(0);for(const sample of train)baselineCounts[sample.y]++;
     const baselineRates=baselineCounts.map(v=>v/train.length);
-    const metrics=evaluate(normalizedTest,model,family,baselineRates);
-    folds.push({...metrics,trainCount:train.length});
+    const metrics=evaluate(normalizedTest,model,family,baselineRates,temperature);
+    folds.push({...metrics,trainCount:train.length,temperature});
   }
   if(folds.length!==3)return {passed:false,folds,reason:"insufficient_walk_forward_folds"};
   const avg=(k:string)=>folds.reduce((s,f)=>s+f[k],0)/folds.length;
@@ -204,9 +227,9 @@ Deno.serve(async(req:Request)=>{
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
-        const normalization=fitScaler(finalTrain);
-        const normalizedFinalTrain=applyScaler(finalTrain,normalization);
-        const artifact=family==="matches-differs"?fitMulti(normalizedFinalTrain):fitBinary(normalizedFinalTrain);
+        const fitEnd=Math.floor(finalTrain.length*0.85);\n        const fitSamples=finalTrain.slice(0,fitEnd),calibrationSamples=finalTrain.slice(fitEnd);\n        const normalization=fitScaler(fitSamples);
+        const normalizedFinalTrain=applyScaler(fitSamples,normalization),normalizedCalibration=applyScaler(calibrationSamples,normalization);
+        const artifact=family==="matches-differs"?fitMulti(normalizedFinalTrain):fitBinary(normalizedFinalTrain);\n        const temperature=calibrationTemperature(normalizedCalibration,artifact,family);
         const metrics=validation.folds.length?{
           accuracy:validation.meanAccuracy,baselineAccuracy:validation.meanBaselineAccuracy,
           brier:validation.meanBrier,baselineBrier:validation.meanBaselineBrier,
@@ -225,8 +248,8 @@ Deno.serve(async(req:Request)=>{
         if(validation.passed){
           await rpc("register_validated_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
-            p_artifact:{family,weights:artifact,normalization,classes:family==="matches-differs"?10:2,trained_samples:finalTrain.length,trained_at:new Date().toISOString()},
-            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:76,labels:family,decimals,pip_size:pipSize},
+            p_artifact:{family,weights:artifact,normalization,temperature,classes:family==="matches-differs"?10:2,trained_samples:fitSamples.length,calibration_samples:calibrationSamples.length,trained_at:new Date().toISOString()},
+            p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:176,labels:family,decimals,pip_size:pipSize},
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;

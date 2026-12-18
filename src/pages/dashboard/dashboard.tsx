@@ -99,13 +99,27 @@ const SignalCenter = ({ onLoaded }: { onLoaded: () => void }) => {
     }
    });
    try{
-    for(const symbol of TA_SYMBOLS){
-     if(disposed||!active)break;
-     const response=await api.send({ticks:symbol,subscribe:1});
-     const subscriptionId=response?.subscription?.id||response?.data?.subscription?.id;
-     if(subscriptionId)subscriptionIds.add(subscriptionId);
-    }
-    if(active&&total===0)setFeed('SUBSCRIBED — WAITING FOR FIRST TICKS');
+    const warmupResults=await Promise.all(TA_SYMBOLS.map(async symbol=>{
+     try{
+      const response=await api.send({ticks_history:symbol,count:5000,end:'latest',style:'ticks',subscribe:1});
+      const history=response?.history||response?.data?.history;
+      const historical=Array.isArray(history?.prices)?history.prices.map(Number).filter(Number.isFinite):[];
+      const subscriptionId=response?.subscription?.id||response?.data?.subscription?.id;
+      if(subscriptionId)subscriptionIds.add(String(subscriptionId));
+      const live=prices[symbol]||[];
+      const merged=[...historical,...live].slice(-5000);
+      prices[symbol]=merged;
+      const pip=Number(response?.pip_size??response?.data?.pip_size??2);
+      pipSizes.current[symbol]=Math.max(0,Math.min(10,pip));
+      if(merged.length)updateSuperAIMarketData(symbol,merged,pipSizes.current[symbol]);
+      return {symbol,count:merged.length};
+     }catch(error){console.warn('[Trade Assassin Signal Center] History warmup failed for '+symbol,error);return {symbol,count:0};}
+    }));
+    if(disposed||!active)return;
+    const ready=warmupResults.filter(item=>item.count>=2050).length;
+    setFeed(ready?'LIVE SCANNING · HISTORICAL DATA READY':'LIVE SCANNING · COLLECTING HISTORY');
+    scan();
+    if(total===0&&ready===0)setFeed('SUBSCRIBED — COLLECTING LIVE TICKS');
    }catch(error:any){
     setFeed('SUBSCRIPTION ERROR');
     console.error('[Trade Assassin Signal Center] Subscription failed:',error);

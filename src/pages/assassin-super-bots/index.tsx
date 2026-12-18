@@ -54,8 +54,8 @@ export default function AssassinSuperBots() {
         setTrainingStatus('Reading and validating the training dataset…');
         try {
             const raw = await trainingFile.text();
-            const quotes = raw.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean).map(line =>
-                line.split(/[,;\\t]/).map(value => Number(value.trim().replace(/^['\"]|['\"]$/g, ''))).filter(Number.isFinite)
+            const quotes = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line =>
+                line.split(/[,;\t]/).map(value => Number(value.trim().replace(/^['\"]|['\"]$/g, ''))).filter(Number.isFinite)
             ).filter(row => row.length > 0).map(row => row[row.length - 1]).filter(value => value > 0);
             if (quotes.length < 2050) throw new Error('The file contains ' + quotes.length + ' valid quote values. At least 2,050 are required.');
             const decimals = snapshot.markets.find(market => market.symbol === trainingSymbol)?.pip_size ?? 2;

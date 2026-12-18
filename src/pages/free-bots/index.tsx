@@ -1,119 +1,163 @@
-// @ts-nocheck
 import React, { useMemo, useState } from "react";
 import "./free-bots.css";
 
-function createBotXml(bot) {
-  const id = "ta-free-" + bot.id + "-manual";
-  const isDigitBot = bot.kind === "digit";
-  const tradeTypeCategory = isDigitBot ? "digits" : "callput";
-  const tradeType = bot.tradeType || "risefall";
-  const predictionRequired = ["overunder", "matchesdiffers"].includes(tradeType);
-  const predictionInput = predictionRequired
-    ? '<value name="PREDICTION"><shadow type="math_number_positive" id="' + id + '-prediction"><field name="NUM">' + bot.prediction + '</field></shadow></value>'
-    : "";
-  // Manual template only: no independent SMA, RSI, parity or digit-frequency
-  // rule is preloaded. The user defines entry conditions in native DBot.
-  const beforePurchase = "";
+type BotCategory = "DollarPrinter" | "Indicators" | "Digits" | "Rise / Fall" | "Candles" | "Volatility";
+type FreeBot = { id: string; name: string; category: BotCategory; risk: "Moderate" | "High"; description: string; source: string };
 
-  return [
-    '<xml xmlns="http://www.w3.org/1999/xhtml" collection="false" is_dbot="true">',
-    '<block type="trade_definition" id="' + id + '-trade" x="0" y="0">',
-    '<statement name="TRADE_OPTIONS">',
-    '<block type="trade_definition_market" id="' + id + '-market">',
-    '<field name="MARKET_LIST">volidx</field><field name="SUBMARKET_LIST">random_index</field><field name="SYMBOL_LIST">R_100</field>',
-    '<next><block type="trade_definition_tradetype" id="' + id + '-tradetype">',
-    '<field name="TRADETYPECAT_LIST">' + tradeTypeCategory + '</field><field name="TRADETYPE_LIST">' + tradeType + '</field>',
-    '<next><block type="trade_definition_contracttype" id="' + id + '-contract"><field name="TYPE_LIST">' + bot.direction + '</field>',
-    '<next><block type="trade_definition_candleinterval" id="' + id + '-candle"><field name="CANDLEINTERVAL_LIST">60</field>',
-    '<next><block type="trade_definition_restartbuysell" id="' + id + '-restart"><field name="TIME_MACHINE_ENABLED">FALSE</field>',
-    '<next><block type="trade_definition_restartonerror" id="' + id + '-restart-error"><field name="RESTARTONERROR">FALSE</field></block></next>',
-    '</block></next></block></next></block></next></block></next></block>',
-    '</statement>',
-    '<statement name="SUBMARKET"><block type="trade_definition_tradeoptions" id="' + id + '-options">',
-    '<mutation has_first_barrier="false" has_second_barrier="false" has_prediction="' + String(predictionRequired) + '"></mutation>',
-    '<field name="DURATIONTYPE_LIST">t</field><field name="CURRENCY_LIST">USD</field>',
-    '<value name="DURATION"><shadow type="math_number" id="' + id + '-duration"><field name="NUM">1</field></shadow></value>',
-    '<value name="AMOUNT"><shadow type="math_number" id="' + id + '-stake"><field name="NUM">1</field></shadow></value>',
-    predictionInput,
-    '</block></statement></block>',
-    '<block type="before_purchase" id="' + id + '-before" x="0" y="420"><statement name="BEFOREPURCHASE_STACK">',
-    beforePurchase,
-    '</statement></block>',
-    '<block type="after_purchase" id="' + id + '-after" x="0" y="760"><statement name="AFTERPURCHASE_STACK">',
-    '<block type="trade_again" id="' + id + '-trade-again"></block>',
-    '</statement></block>',
-    '</xml>'
-  ].join("");
-}
+const SOURCE = "https://github.com/alanvito1/ORSTAC";
+const RAW_ROOT = "https://raw.githubusercontent.com/alanvito1/ORSTAC/master/";
 
-const BOTS = [
-  ...[5, 8, 10, 14, 20].flatMap(period => [
-    { id: "sma-" + period + "-rise", name: "SMA " + period + " Trend Rise", group: "Rise / Fall", risk: "Moderate", description: "Manual Rise contract template for a " + period + "-period SMA study. No indicator entry condition is preloaded.", kind: "sma", tradeType: "callput", period, direction: "CALL", operator: "GT" },
-    { id: "sma-" + period + "-fall", name: "SMA " + period + " Trend Fall", group: "Rise / Fall", risk: "Moderate", description: "Manual Fall contract template for a " + period + "-period SMA study. No indicator entry condition is preloaded.", kind: "sma", tradeType: "callput", period, direction: "PUT", operator: "LT" }
-  ]),
-  { id: "digit-even", name: "Last Digit Even", group: "Even / Odd", risk: "High", description: "Manual Even contract template. No parity trigger or automated signal is preloaded.", kind: "digit", tradeType: "evenodd", direction: "DIGITEVEN", property: "EVEN" },
-  { id: "digit-odd", name: "Last Digit Odd", group: "Even / Odd", risk: "High", description: "Manual Odd contract template. No parity trigger or automated signal is preloaded.", kind: "digit", tradeType: "evenodd", direction: "DIGITODD", property: "ODD" },
-  { id: "over-4", name: "Last Digit Over 4", group: "Over / Under", risk: "High", description: "Manual Over 4 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITOVER", operator: "GT", prediction: 4 },
-  { id: "under-5", name: "Last Digit Under 5", group: "Over / Under", risk: "High", description: "Manual Under 5 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITUNDER", operator: "LT", prediction: 5 },
-  { id: "over-6", name: "Last Digit Over 6", group: "Over / Under", risk: "High", description: "Manual Over 6 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITOVER", operator: "GT", prediction: 6 },
-  { id: "under-3", name: "Last Digit Under 3", group: "Over / Under", risk: "High", description: "Manual Under 3 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "overunder", direction: "DIGITUNDER", operator: "LT", prediction: 3 },
-  { id: "matches-0", name: "Last Digit Matches 0", group: "Matches / Differs", risk: "High", description: "Manual Matches 0 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITMATCH", operator: "EQ", prediction: 0 },
-  { id: "differs-0", name: "Last Digit Differs 0", group: "Matches / Differs", risk: "High", description: "Manual Differs 0 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 0 },
-  { id: "matches-7", name: "Last Digit Matches 7", group: "Matches / Differs", risk: "High", description: "Manual Matches 7 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITMATCH", operator: "EQ", prediction: 7 },
-  { id: "differs-7", name: "Last Digit Differs 7", group: "Matches / Differs", risk: "High", description: "Manual Differs 7 contract template. Add your own entry condition before running.", kind: "digit", tradeType: "matchesdiffers", direction: "DIGITDIFF", operator: "NEQ", prediction: 7 }
+const BOTS: FreeBot[] = [
+  { id:"dp-01",name:"MrTradeAssassin DollarPrinter — Original",category:"DollarPrinter",risk:"High",description:"DollarPrinter-family community strategy XML. Imported as an editable DBot workspace.",source:"Bots_XML/D/$DollarprinterbotOrignal$.xml" },
+  { id:"dp-02",name:"MrTradeAssassin DollarPrinter — Original V2",category:"DollarPrinter",risk:"High",description:"Alternate DollarPrinter-family strategy file.",source:"Bots_XML/D/$DollarprinterbotOrignal$ (1) (1).xml" },
+  { id:"dp-03",name:"MrTradeAssassin DollarPrinter — Candle Mine",category:"DollarPrinter",risk:"Moderate",description:"Candle-oriented DollarPrinter-family strategy.",source:"Bots_XML/D/DOLLAR PRINTER CANDLE MINE 2.xml" },
+  { id:"dp-04",name:"MrTradeAssassin DollarPrinter — KE",category:"DollarPrinter",risk:"High",description:"DollarPrinter community strategy variant.",source:"Bots_XML/D/Dollar printer ke .xml" },
+  { id:"dp-05",name:"MrTradeAssassin DollarPrinter — Binary",category:"DollarPrinter",risk:"High",description:"Binary-contract DollarPrinter-family strategy.",source:"Bots_XML/D/Dollar printer 💸💹binary-bot.xml" },
+  { id:"dp-06",name:"MrTradeAssassin DollarPrinter — FX Candle",category:"DollarPrinter",risk:"Moderate",description:"Candle-based DollarPrinter-family strategy.",source:"Bots_XML/D/dollar printer fx candle mine.xml" },
+  { id:"dp-07",name:"MrTradeAssassin New Dollar Printer — VXY",category:"DollarPrinter",risk:"High",description:"VXY community strategy variant.",source:"Bots_XML/N/New Dollar Printer Bot.VXY(@$).xml" },
+  { id:"dp-08",name:"MrTradeAssassin New Dollar Printer — Stake List",category:"DollarPrinter",risk:"High",description:"VXY stake-list strategy variant.",source:"Bots_XML/N/New Dollar Printer Bot.VXY(@$ Stake List.xml" },
+
+  { id:"ind-01",name:"MrTradeAssassin RSI 10 / SMA 50",category:"Indicators",risk:"Moderate",description:"RSI and moving-average confirmation strategy.",source:"Bots_XML/0-9/1-CALL RSI10 SMA50 LESS-OK.xml" },
+  { id:"ind-02",name:"MrTradeAssassin RSI Candle Signal",category:"Indicators",risk:"Moderate",description:"RSI-based candle confirmation strategy.",source:"Bots_XML/0-9/0_Danh tia_1_Bot_RSI_Call_tes_Suu tam_Nen Xanh_OK-Nghi Loss 60s.xml" },
+  { id:"ind-03",name:"MrTradeAssassin RSI Smart Stop",category:"Indicators",risk:"Moderate",description:"RSI strategy with manual stop logic.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Nên đỏ Stop_Smart_Manual Stop Loss_Name.xml" },
+  { id:"ind-04",name:"MrTradeAssassin RSI Trend Entry",category:"Indicators",risk:"Moderate",description:"RSI trend-entry strategy.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Vao lenh cham_OK_Name.xml" },
+  { id:"ind-05",name:"MrTradeAssassin Bollinger V3",category:"Indicators",risk:"Moderate",description:"Bollinger-band entry logic.",source:"Bots_XML/0-9/2 -MyBot -BollingerV3_Cham Dang test(5).xml" },
+  { id:"ind-06",name:"MrTradeAssassin Bollinger / SMA",category:"Indicators",risk:"Moderate",description:"Bollinger bands with SMA confirmation.",source:"Bots_XML/0-9/2-MyBot -Bollinger 20-2-2 -SMA9-18-D15s-V2.xml" },
+  { id:"ind-07",name:"MrTradeAssassin Bollinger Multi-Timeframe",category:"Indicators",risk:"Moderate",description:"Multi-timeframe Bollinger strategy.",source:"Bots_XML/B/BOT BOLLINGER M1 M5 M15 FOX TRADER.xml" },
+  { id:"ind-08",name:"MrTradeAssassin Bollinger Bands",category:"Indicators",risk:"Moderate",description:"Bollinger-band strategy.",source:"Bots_XML/B/Bandas de Bollinger (Versao 1.1).xml" },
+  { id:"ind-09",name:"MrTradeAssassin Bollinger M1 / M5 / M15",category:"Indicators",risk:"Moderate",description:"Multi-timeframe Bollinger analysis.",source:"Bots_XML/B/Binary Bollinger Band Time frame M1 M5 M15.xml" },
+  { id:"ind-10",name:"MrTradeAssassin SMA / EMA / BB",category:"Indicators",risk:"Moderate",description:"Combined moving-average and Bollinger confirmation.",source:"Bots_XML/0-9/0_0_30_7_18_CALL SMA EMA BB NEN CHOT 5$_Name_Use.xml" },
+  { id:"ind-11",name:"MrTradeAssassin SMA / EMA Confirmation",category:"Indicators",risk:"Moderate",description:"SMA and EMA confirmation logic.",source:"Bots_XML/0-9/0_0_CALL SMA EMA BB NEN CHOT 5$_30_7_18_Name.xml" },
+  { id:"ind-12",name:"MrTradeAssassin SMA Candle Trend",category:"Indicators",risk:"Moderate",description:"SMA with candle-trend confirmation.",source:"Bots_XML/0-9/0_0_CALL SMA SÉT NẾN 10_ MAX LOSS 2-.xml" },
+  { id:"ind-13",name:"MrTradeAssassin EMA Cross",category:"Indicators",risk:"Moderate",description:"EMA crossover rise/fall strategy.",source:"Bots_XML/0-9/2. 400_ CROSSING EMA-RF-V100-SMARTIANGLE - BOM.xml" },
+  { id:"ind-14",name:"MrTradeAssassin EMA 100 Trend",category:"Indicators",risk:"Moderate",description:"EMA trend filter.",source:"Bots_XML/B/BB+EMA 100  25 SG.xml" },
+  { id:"ind-15",name:"MrTradeAssassin EMA / RSI Rise-Fall",category:"Indicators",risk:"Moderate",description:"EMA and RSI directional strategy.",source:"Bots_XML/B/binary-bot Rise Fall Powerfull RSI.xml" },
+
+  { id:"dig-01",name:"MrTradeAssassin Digit Differ Pattern",category:"Digits",risk:"High",description:"Last-digit differs strategy.",source:"Bots_XML/0-9/0_DigitDiff - Chaser MOST 1-0.09-High rate win - Name.xml" },
+  { id:"dig-02",name:"MrTradeAssassin Digit Differ Pattern Plus",category:"Digits",risk:"High",description:"Alternative last-digit differs strategy.",source:"Bots_XML/0-9/0_DigitDiff -Chaser Amazing-Bot_1_0.09_-High rate win - Name.xml" },
+  { id:"dig-03",name:"MrTradeAssassin Even / Odd Binary",category:"Digits",risk:"High",description:"Even/odd digit contract strategy.",source:"Bots_XML/0-9/15_Binary_Bot_DIGIT_EVEN_ODD_senha.xml" },
+  { id:"dig-04",name:"MrTradeAssassin Last-Digit Sequence",category:"Digits",risk:"High",description:"Last-digit sequence and list analysis.",source:"Bots_XML/D/DD-odd_even-last digit list acounting.xml" },
+  { id:"dig-05",name:"MrTradeAssassin Even Digit Trader",category:"Digits",risk:"High",description:"Even-digit contract strategy.",source:"Bots_XML/E/EVEN DIGIT,BINRY TRADER MAMUN.XML" },
+  { id:"dig-06",name:"MrTradeAssassin Even-Digit Tick Analyzer",category:"Digits",risk:"High",description:"Tick-based even-digit analysis.",source:"Bots_XML/E/EVEN-DIGITS TECHNIQUE TICK ANALYZER BOT 101.xml" },
+  { id:"dig-07",name:"MrTradeAssassin Even / Odd Tag",category:"Digits",risk:"High",description:"Even/odd digit strategy template.",source:"Bots_XML/E/Even - Odd Digit Tag .xml" },
+
+  { id:"rf-01",name:"MrTradeAssassin Rise-Fall Target",category:"Rise / Fall",risk:"Moderate",description:"Rise/fall contract with target and stop settings.",source:"Bots_XML/0-9/1_Call Put 0.35 - 0.31 - Bot Rise-fall target_Manual Stop_Name.xml" },
+  { id:"rf-02",name:"MrTradeAssassin Rise-Fall Smart Target",category:"Rise / Fall",risk:"Moderate",description:"Rise/fall target strategy.",source:"Bots_XML/B/Bot Rise-fall+target_Name_Smart.xml" },
+  { id:"rf-03",name:"MrTradeAssassin Rise-Fall 100",category:"Rise / Fall",risk:"Moderate",description:"Volatility 100 rise/fall strategy.",source:"Bots_XML/B/bot_rise_fall100.xml" },
+  { id:"rf-04",name:"MrTradeAssassin Rise-Fall EMA / RSI",category:"Rise / Fall",risk:"Moderate",description:"EMA and RSI directional strategy.",source:"Bots_XML/B/binary-bot Rise Fall Powerfull With 3 EMA and RSI.xml" },
+
+  { id:"can-01",name:"MrTradeAssassin Previous-Candle Follow",category:"Candles",risk:"Moderate",description:"Follows previous-candle direction.",source:"Bots_XML/0-9/1- RS_Fllow Previous Candle Result .xml" },
+  { id:"can-02",name:"MrTradeAssassin Three-Candle Pattern",category:"Candles",risk:"Moderate",description:"Three-candle pattern strategy.",source:"Bots_XML/0-9/3candles.xml" },
+  { id:"can-03",name:"MrTradeAssassin Three-Minute Candle",category:"Candles",risk:"Moderate",description:"Candle-sequence strategy.",source:"Bots_XML/0-9/3m candle binary.xml" },
+  { id:"can-04",name:"MrTradeAssassin Candle Correction",category:"Candles",risk:"Moderate",description:"Candle-correction strategy.",source:"Bots_XML/B/BOT - Candle Correction.v2.xml" },
+  { id:"can-05",name:"MrTradeAssassin New-Candle Rise-Fall",category:"Candles",risk:"Moderate",description:"New-candle rise/fall strategy.",source:"Bots_XML/B/BOT-RF-CANDLENEW-V1.3.xml" },
+  { id:"can-06",name:"MrTradeAssassin Asian Trend",category:"Candles",risk:"Moderate",description:"Trend and candle confirmation strategy.",source:"Bots_XML/A/ASIAN-trend.xml" },
+
+  { id:"vol-01",name:"MrTradeAssassin Volatility 10 Higher",category:"Volatility",risk:"High",description:"Volatility 10 higher-contract strategy.",source:"Bots_XML/B/BOT  CR TRADER CALL HIGHER LOWER 5 TICKETS VOLATILITY 10 OFFSET + 0.100.xml" },
+  { id:"vol-02",name:"MrTradeAssassin Volatility 10 Lower",category:"Volatility",risk:"High",description:"Volatility 10 lower-contract strategy.",source:"Bots_XML/B/BOT  CR TRADER PUT HIGHER LOWER 5 TICKETS VOLATILITY 10 OFFSET - 0.100.xml" },
+  { id:"vol-03",name:"MrTradeAssassin Volatility 100",category:"Volatility",risk:"High",description:"Volatility 100 contract strategy.",source:"Bots_XML/B/Binary Volatility 100.xml" },
+  { id:"vol-04",name:"MrTradeAssassin Volatility 10 Barrier",category:"Volatility",risk:"High",description:"Volatility 10 barrier strategy.",source:"Bots_XML/B/bot barreira volatility 10 - 50 put.xml" }
 ];
 
-export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = () => {} }) {
-  const [group, setGroup] = useState("All");
-  const visibleBots = useMemo(() => group === "All" ? BOTS : BOTS.filter(bot => bot.group === group), [group]);
+const LICENSE_COMMENT = " MrTradeAssassin branded import. Source collection: ORSTAC (alanvito1/ORSTAC). Copyright (c) 2025 Alan Victor. MIT License: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the Software), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to inclusion of this copyright and permission notice. THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND.";
 
-  const loadBot = bot => {
-    const xml = createBotXml(bot);
-    window.dispatchEvent(new CustomEvent("trade-assassin:inspect-import", {
-      detail: { source: xml, name: bot.name + " — Manual Template" }
-    }));
-    onOpenBuilder();
+function encodeSourcePath(path: string) {
+  return path.split("/").map(part => encodeURIComponent(part)).join("/");
+}
+
+function prepareBrandedOneTickXml(source: string, bot: FreeBot) {
+  const document = new DOMParser().parseFromString(source, "application/xml");
+  if (document.getElementsByTagName("parsererror").length) throw new Error("The source file is not valid XML.");
+  const root = document.documentElement;
+  root.insertBefore(document.createComment(LICENSE_COMMENT + " Strategy: " + bot.name), root.firstChild);
+
+  Array.from(document.getElementsByTagName("field")).forEach((field: Element) => {
+    if (field.getAttribute("name") === "DURATIONTYPE_LIST") field.textContent = "t";
+    if (field.getAttribute("name") === "TEXT") {
+      const value = field.textContent || "";
+      if (/\bby\s+[A-Z][^<]{2,}|https?:\/\/|www\.|telegram|whatsapp|t\.me\//i.test(value)) field.textContent = "MrTradeAssassin";
+    }
+  });
+
+  Array.from(document.getElementsByTagName("value")).forEach((value: Element) => {
+    if (value.getAttribute("name") !== "DURATION") return;
+    while (value.firstChild) value.removeChild(value.firstChild);
+    const namespace = root.namespaceURI || "http://www.w3.org/1999/xhtml";
+    const shadow = document.createElementNS(namespace, "shadow");
+    shadow.setAttribute("type", "math_number");
+    const number = document.createElementNS(namespace, "field");
+    number.setAttribute("name", "NUM");
+    number.textContent = "1";
+    shadow.appendChild(number);
+    value.appendChild(shadow);
+  });
+  return new XMLSerializer().serializeToString(document);
+}
+
+export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = () => {} }) {
+  const [category, setCategory] = useState("All");
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [status, setStatus] = useState("Choose a community strategy to import into the native DBot Builder. Importing never starts a trade.");
+  const visibleBots = useMemo(() => category === "All" ? BOTS : BOTS.filter(bot => bot.category === category), [category]);
+
+  const loadBot = async (bot: FreeBot) => {
+    if (loadingId) return;
+    setLoadingId(bot.id);
+    setStatus("Fetching and validating " + bot.name + "…");
+    try {
+      const response = await fetch(RAW_ROOT + encodeSourcePath(bot.source), { cache: "force-cache" });
+      if (!response.ok) throw new Error("Source download failed (HTTP " + response.status + ").");
+      const xml = prepareBrandedOneTickXml(await response.text(), bot);
+      window.dispatchEvent(new CustomEvent("trade-assassin:inspect-import", { detail: { source: xml, name: bot.name + " — MrTradeAssassin" } }));
+      setStatus(bot.name + " is prepared and being loaded into DBot Builder. Review every block and risk setting before running.");
+      onOpenBuilder();
+    } catch (error: any) {
+      setStatus("Could not load " + bot.name + ": " + (error?.message || "unknown import error"));
+    } finally {
+      setLoadingId(null);
+    }
   };
 
   return <section className="free-bots-page">
     <div className="free-bots-heading">
       <div>
-        <span className="free-bots-eyebrow">TRADE ASSASSIN LIBRARY</span>
-        <h2>Free Bots</h2>
-        <p>Choose a manual template and define your own entry rules. Automated AI recommendations now come exclusively from the Hybrid Prediction Engine.</p>
+        <span className="free-bots-eyebrow">MRTRADEASSASSIN COMMUNITY LIBRARY</span>
+        <h2>Trade Assassin Free Bots</h2>
+        <p>44 editable Deriv DBot strategies adapted from the MIT-licensed ORSTAC community collection. Imported XML is branded for MrTradeAssassin and normalized to a 1-tick contract duration.</p>
       </div>
-      <span className="free-bots-count">{BOTS.length} STRATEGIES</span>
+      <span className="free-bots-count">{BOTS.length} XML BOTS</span>
     </div>
 
-    <div className="free-bots-mode" role="note">
-      <strong>ONE AI SIGNAL SOURCE · HYBRID PREDICTION ENGINE</strong>
-      <span>Independent prebuilt SMA, RSI and digit-rule bots have been retired. Use the Hybrid Engine for automated AI signals; manual templates remain available in DBot Builder.</span>
-      <button type="button" onClick={onOpenHybridBots}>OPEN HYBRID ENGINE BOTS</button>
+    <div className="free-bots-mode">
+      <strong>ONE AI SIGNAL AUTHORITY · HYBRID PREDICTION ENGINE</strong>
+      <span>These are community strategy files, not approved Hybrid Engine signals. Loading imports XML only; it does not authorize or start automated purchases.</span>
+      <button type="button" onClick={onOpenHybridBots}>OPEN ASSASSIN SUPER BOTS</button>
     </div>
 
     <div className="free-bots-safety">
-      MANUAL TEMPLATES ONLY · NO PRESET ENTRY SIGNALS · ADD YOUR OWN CONDITIONS · LOADING NEVER STARTS A BOT
-      <span> DEMO TESTING RECOMMENDED · DEFAULT STAKE 1 USD · 1 TICK · NO MARTINGALE · NO AUTO-RESTART</span>
+      DEMO TESTING ONLY · DEFAULT CONTRACT DURATION: 1 TICK · REVIEW STAKE / STOP SETTINGS BEFORE RUNNING
+      <span>Community XML may contain different risk-management logic. No bot is represented as profitable or guaranteed.</span>
     </div>
 
     <div className="free-bots-filters" aria-label="Filter strategies">
-      {["All", "Rise / Fall", "Even / Odd", "Over / Under", "Matches / Differs"].map(item => (
-        <button type="button" key={item} className={group === item ? "is-active" : ""} onClick={() => setGroup(item)}>{item}</button>
+      {["All", "DollarPrinter", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
+        <button type="button" key={item} className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>
       ))}
     </div>
 
     <div className="free-bots-results">
-      <span>{visibleBots.length} manual templates</span>
-      <span>Scroll to view every strategy</span>
+      <span>{visibleBots.length} community XML strategies</span>
+      <span>Source: <a href={SOURCE} target="_blank" rel="noreferrer">ORSTAC GitHub · MIT licence</a></span>
     </div>
+    <div className="free-bots-status" role="status">{status}</div>
 
     <div className="free-bots-grid">
       {visibleBots.map((bot, index) => <article className="free-bot-card" key={bot.id}>
-        <div className="free-bot-card__top"><span>{String(BOTS.indexOf(bot) + 1).padStart(2, "0")}</span><small>{bot.group}</small></div>
+        <div className="free-bot-card__top"><span>{String(BOTS.indexOf(bot) + 1).padStart(2, "0")}</span><small>{bot.category}</small></div>
         <h3>{bot.name}</h3>
         <p>{bot.description}</p>
-        <div className="free-bot-card__meta"><span>{bot.risk} risk profile</span><span>User-defined entry</span></div>
-        <button type="button" onClick={() => loadBot(bot)}>CUSTOMIZE IN BOT BUILDER</button>
+        <div className="free-bot-card__meta"><span>{bot.risk} risk profile</span><span>Editable XML · 1 tick</span></div>
+        <button type="button" disabled={!!loadingId} onClick={() => void loadBot(bot)}>{loadingId === bot.id ? "FETCHING XML…" : "LOAD INTO BOT BUILDER"}</button>
       </article>)}
     </div>
   </section>;

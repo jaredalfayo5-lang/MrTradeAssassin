@@ -163,3 +163,8 @@
     flex-wrap: wrap;
   }
 }
+
+.free-bots-status{padding:12px 14px;border:1px solid #36516c;border-radius:10px;background:#101d2d;color:#d9e5f1;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.free-bots-results a{color:#b7f34b;text-decoration:underline}
+.free-bot-card button:disabled{opacity:.55;cursor:wait}
+.free-bot-card__meta span:last-child{color:#b7f34b}

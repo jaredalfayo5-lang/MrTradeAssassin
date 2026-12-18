@@ -6,7 +6,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v8";
+const VERSION = "walkforward-logistic-v9";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -87,7 +87,7 @@ function feature(q: number[], i: number, decimals: number) {
 }
 function makeSamples(q: number[], family: string, decimals: number) {
   const out: {x:number[],y:number}[]=[];
-  for(let i=LOOKBACK;i+HORIZON<q.length-1;i++){
+  for(let i=LOOKBACK;i+HORIZON<q.length-1;i+=2){
     const d=digit(q[i+1], decimals);
     let y=0;
     if(family==="rise-fall") { if(q[i+HORIZON]===q[i]) continue; y=q[i+HORIZON]>q[i]?1:0; }
@@ -110,7 +110,7 @@ function applyScaler(samples:{x:number[],y:number}[],scaler:Scaler){
   return samples.map(sample=>({y:sample.y,x:sample.x.map((v,j)=>Math.max(-5,Math.min(5,(v-scaler.mean[j])/scaler.scale[j])))}));
 }
 function softmax(a:number[]) { const m=Math.max(...a),e=a.map(v=>Math.exp(Math.max(-30,Math.min(0,v-m)))),s=e.reduce((x,y)=>x+y,0)||1;return e.map(v=>v/s); }
-function fitBinary(samples:{x:number[],y:number}[],epochs=16) {
+function fitBinary(samples:{x:number[],y:number}[],epochs=8) {
   const w=Array(samples[0].x.length+1).fill(0),rate=0.035;
   for(let ep=0;ep<epochs;ep++){
     const g=Array(w.length).fill(0);
@@ -119,7 +119,7 @@ function fitBinary(samples:{x:number[],y:number}[],epochs=16) {
   }
   return w;
 }
-function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=10) {
+function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=6) {
   const dim=samples[0].x.length,w=Array.from({length:classes},()=>Array(dim+1).fill(0)),rate=0.025;
   for(let ep=0;ep<epochs;ep++){
     const g=w.map(row=>Array(row.length).fill(0));
@@ -131,7 +131,7 @@ function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=10) {
 function probBinary(w:number[],x:number[],temperature=1){return sigmoid((w[0]+x.reduce((a,v,i)=>a+v*w[i+1],0))/temperature);}
 function probMulti(w:number[][],x:number[],temperature=1){return softmax(w.map(row=>(row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0))/temperature));}
 function calibrationTemperature(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
-  const candidates=[0.5,0.65,0.8,0.9,1,1.1,1.25,1.5,2,2.5,3];
+  const candidates=[0.65,0.8,1,1.25,1.5,2,2.5];
   let best=1,bestLoss=Infinity;
   for(const temperature of candidates){
     let loss=0;

@@ -189,3 +189,65 @@ export function analyzeHybridMarket(
         advisoryScore, eligibleForExecution: false, reasons, calculatedAt: Date.now(),
     };
 }
+
+
+export type HybridBotFamily = 'rise-fall' | 'over-under' | 'even-odd' | 'matches-differs';
+export type HybridModelPrediction = {
+    type: string;
+    barrier?: string;
+    score: number;
+    detail: string;
+    validationAccuracy: number;
+    validationBrier: number;
+};
+export type HybridSignalDecision = {
+    status: 'SIGNAL' | 'HOLD' | 'WAITING';
+    prediction: HybridModelPrediction | null;
+    analysis: HybridPredictionAnalysis | null;
+    reason: string;
+};
+
+/** The sole signal-authority gate used by every automated bot and scanner. */
+export function evaluateHybridSignal(
+    analysis: HybridPredictionAnalysis | null,
+    prediction: HybridModelPrediction | null,
+    family: HybridBotFamily,
+): HybridSignalDecision {
+    if (!analysis) {
+        return { status: 'WAITING', prediction: null, analysis: null, reason: 'Waiting for the shared Deriv live-tick stream.' };
+    }
+    if (analysis.status === 'INSUFFICIENT_DATA' || analysis.status === 'STALE' || analysis.status === 'ADAPTIVE_WARMUP') {
+        const lastReason = analysis.reasons[analysis.reasons.length - 1];
+        return { status: 'WAITING', prediction: null, analysis, reason: lastReason || 'Hybrid engine is warming up with fresh market data.' };
+    }
+    if (analysis.status !== 'READY' || analysis.technical.status !== 'READY') {
+        const lastReason = analysis.reasons[analysis.reasons.length - 1];
+        return { status: 'HOLD', prediction: null, analysis, reason: lastReason || 'Hybrid analysis is not aligned; holding.' };
+    }
+    if (analysis.adaptive.regime === 'SHIFTING' || analysis.agreement !== 'ALIGNED') {
+        return { status: 'HOLD', prediction: null, analysis, reason: 'Adaptive regime shift detected. Hybrid engine is holding until market conditions stabilize.' };
+    }
+    if (!prediction) {
+        return { status: 'HOLD', prediction: null, analysis, reason: 'No approved, validated model currently produces a qualified prediction for this market and contract family.' };
+    }
+    if (family === 'rise-fall') {
+        const aligned = (prediction.type === 'CALL' && analysis.direction === 'BULLISH')
+            || (prediction.type === 'PUT' && analysis.direction === 'BEARISH');
+        if (!aligned) {
+            return { status: 'HOLD', prediction: null, analysis, reason: 'The supervised model and technical direction disagree. Hybrid engine is withholding the signal.' };
+        }
+    }
+    const score = Math.min(prediction.score, analysis.advisoryScore);
+    return {
+        status: 'SIGNAL',
+        prediction: {
+            ...prediction,
+            score,
+            detail: prediction.detail + ' · Hybrid regime ' + analysis.adaptive.regime
+                + ' · technical direction ' + analysis.direction
+                + ' · combined advisory ceiling ' + score + '/100',
+        },
+        analysis,
+        reason: 'Approved model, live technical analysis and adaptive regime checks are aligned.',
+    };
+}

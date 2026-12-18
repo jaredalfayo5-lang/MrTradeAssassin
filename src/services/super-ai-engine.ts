@@ -66,7 +66,7 @@ export function getSuperAIMarketData(symbol: string) {
 export function getSuperAIHybridAnalysis(symbol: string): HybridPredictionAnalysis | null {
     const market = liveMarkets.get(symbol);
     if (!market) return null;
-    return analyzeHybridMarket(symbol, market.quotes, market.updatedAt);
+    return analyzeHybridMarket(symbol, market.quotes, market.lastTickAt || market.updatedAt);
 }
 
 /** Advisory analysis from the same live tick registry; never authorizes execution. */

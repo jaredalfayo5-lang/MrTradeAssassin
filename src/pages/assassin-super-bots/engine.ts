@@ -1,7 +1,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
-import { appendSuperAITick, getSuperAIPrediction, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -321,7 +321,7 @@ export class AssassinSuperBotsEngine {
             // All four specialists now consume the same supervised AI tick-sequence
             // model. No indicator voting or rolling-frequency heuristic can authorize
             // an order. The model must first pass chronological holdout validation.
-            const prediction = getSuperAIPrediction(market.symbol, id);
+            const prediction = getHybridPrediction(market.symbol, id);
             if (!prediction || prediction.score < config.minScore) continue;
             const signal = {
                 type: prediction.type as ContractType,

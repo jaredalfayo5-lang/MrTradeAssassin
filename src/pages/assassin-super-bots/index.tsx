@@ -4,10 +4,10 @@ import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './eng
 import { isDemoAccount } from '@/utils/account-helpers';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
-    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Strict broad/recent digit-distribution deviation thresholds, sample agreement and M1 regime confirmation; skips weak or ambiguous evidence.' },
-    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'Broad 240-tick versus recent 60-tick parity distribution, statistical deviation checks and M1 market-regime confirmation.' },
-    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'Requires the same unusually common or rare digit in both samples with stricter statistical-deviation thresholds; skips weak evidence.' },
-    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'Strict M1 confluence: aligned EMA9/21/50, ADX at least 25, nine-of-twelve directional votes, RSI momentum band, DI and MACD agreement.' },
+    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Supervised ten-class tick-sequence model predicts next-digit probabilities; requires walk-forward holdout accuracy and Brier-score validation before Over/Under signals.' },
+    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'The AI model estimates the next last-digit distribution and only signals parity when its validated probability clears the confidence threshold.' },
+    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'The AI model predicts individual last-digit probabilities and abstains unless the predicted match/differ outcome passes validation and confidence gates.' },
+    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'A separate supervised direction model learns from raw tick-sequence patterns and predicts short-horizon price direction; weak or unvalidated predictions are rejected.' },
 ];
 const money = (value: number, currency = 'USD') => `${value < 0 ? '-' : ''}${currency} ${Math.abs(value).toFixed(2)}`;
 const time = (value?: number) => value ? new Date(value).toLocaleString() : '—';

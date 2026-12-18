@@ -27,6 +27,7 @@ const DEFAULT_CONFIGS: Record<AssassinBotId, BotConfig> = {
 };
 const safeNumber = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const round = (value: number, places = 2) => Number(value.toFixed(places));
+const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 
 function readStored(): { configs?: Record<AssassinBotId, BotConfig>; trades?: TradeRecord[] } {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }

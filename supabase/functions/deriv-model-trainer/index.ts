@@ -7,6 +7,8 @@ const LOOKBACK = 20;
 const HORIZON = 5;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
 const VERSION = "walkforward-logistic-v9";
+// Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
+const RUNTIME_FEATURE_SCHEMA_READY = false;
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {
@@ -252,7 +254,7 @@ Deno.serve(async(req:Request)=>{
           p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_start:"chronological",validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
-        if(validation.passed){
+        if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){
           await rpc("register_validated_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
             p_artifact:{family,weights:artifact,normalization,temperature,classes:family==="matches-differs"?10:2,trained_samples:fitSamples.length,calibration_samples:calibrationSamples.length,trained_at:new Date().toISOString()},
@@ -260,13 +262,13 @@ Deno.serve(async(req:Request)=>{
             p_validation_summary:{passed:true,...validation}
           });
           registered=true;
-        } else {
+        } else if(!validation.passed){
           await rpc("reject_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
             p_validation_summary:{passed:false,...validation}
           });
         }
-        symbolResult.models.push({family,samples:samples.length,status:registered?"validated":"rejected",...metrics,reason:validation.reason});
+        symbolResult.models.push({family,samples:samples.length,status:registered?"validated":validation.passed?"validated_pending_runtime_deploy":"rejected",...metrics,reason:validation.passed&&!RUNTIME_FEATURE_SCHEMA_READY?"runtime_feature_schema_not_deployed":validation.reason});
       }
       results.push(symbolResult);
     }

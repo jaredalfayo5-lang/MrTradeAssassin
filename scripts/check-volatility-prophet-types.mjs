@@ -12,10 +12,10 @@ if (result.error) {
 }
 
 const output = `${result.stdout || ''}\n${result.stderr || ''}`;
-const diagnostics = output.split(/\r?\n/).filter(line => /error TS\\d+/.test(line));
+const diagnostics = output.split(/\r?\n/).filter(line => line.includes('error TS'));
 const scoped = diagnostics.filter(line =>
-  /src\\/modules\\/volatility-prophet\\//.test(line) ||
-  /src\\/services\\/hybrid-prediction-engine\\.ts/.test(line)
+  line.includes('src/modules/volatility-prophet/') ||
+  line.includes('src/services/hybrid-prediction-engine.ts')
 );
 
 if (scoped.length) {

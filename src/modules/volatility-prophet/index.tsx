@@ -37,6 +37,7 @@ const VolatilityProphet = () => {
  useEffect(() => {
   if (connectionStatus !== CONNECTION_STATUS.OPENED || !api_base.api) {
    setConnected(false);
+   setHistoryReady(false);
    return;
   }
   const api = api_base.api;
@@ -67,14 +68,14 @@ const VolatilityProphet = () => {
   Promise.all(symbols.map(async market => {
    try {
     const response: any = await doUntilDone(() => api.send({ ticks_history: market.symbol, count: 240, end: 'latest', style: 'ticks', subscribe: 1 }), [], api_base);
-    if (!active) return;
+    const id = response?.subscription?.id || response?.data?.subscription?.id;
+    if (!active) { if (id) { try { void api.forget(String(id)); } catch (error) { console.warn('[Volatility Prophet] Late subscription cleanup:', error); } } return; }
     const prices = response?.history?.prices || response?.data?.history?.prices || [];
     const times = response?.history?.times || response?.data?.history?.times || [];
     const pip = Number(response?.pip_size || response?.data?.pip_size) || 0.01;
     const instance = new PatternAnalyzer();
     prices.forEach((price: number, index: number) => instance.addTick({ epoch: Number(times[index]) || 0, quote: Number(price), lastDigit: lastDigit(Number(price), decimalsFor(pip)), symbol: market.symbol, pipSize: pip }));
     analyzers.current.set(market.symbol, instance);
-    const id = response?.subscription?.id || response?.data?.subscription?.id;
     if (id) ids.push(String(id));
     tickBuffers.current.set(market.symbol, prices.slice(-240).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));
     if (market.symbol === selectedRef.current) {

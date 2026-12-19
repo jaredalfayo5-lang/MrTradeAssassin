@@ -5,6 +5,7 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { PatternAnalyzer } from './utils/patternAnalyzer';
 import { MARKETS, type Market, type Tick, type Prediction } from './types/deriv';
 import type { AdaptiveReport } from './utils/adaptiveEngine';
+import { buildRadarState, type MarketScore, type MarketRadarEntry } from './utils/radarEngine';
 import { ManipulationTracker } from './utils/manipulationTracker';
 import { analyzeHybridMarket } from '@/services/hybrid-prediction-engine';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
@@ -26,6 +27,8 @@ const VolatilityProphet = () => {
  const [predictions, setPredictions] = useState<Prediction[]>([]);
  const [report, setReport] = useState<AdaptiveReport | null>(null);
  const [marketStatus, setMarketStatus] = useState<Record<string, number>>({});
+ const [radarEntries, setRadarEntries] = useState<MarketRadarEntry[]>([]);
+ const radarHistory = useRef(new Map<string, Array<{ type: string; confidence: number }>>());
  const [historyReady, setHistoryReady] = useState(false);
  const analyzers = useRef(new Map<string, PatternAnalyzer>());
  const tickBuffers = useRef(new Map<string, Tick[]>());
@@ -124,6 +127,71 @@ const VolatilityProphet = () => {
   };
  }, [connectionStatus]);
 
+ useEffect(() => {
+  if (connectionStatus !== CONNECTION_STATUS.OPENED) {
+   setRadarEntries([]);
+   radarHistory.current.clear();
+   return;
+  }
+  const interval = window.setInterval(() => {
+   const scores: MarketScore[] = symbols.map(market => {
+    const analyzer = analyzers.current.get(market.symbol) || new PatternAnalyzer();
+    const buffer = analyzer.getBuffer();
+    const predictions = analyzer.analyzePredictions();
+    const bestPrediction = predictions[0] || null;
+    const history = radarHistory.current.get(market.symbol) || [];
+    history.push({ type: bestPrediction?.type || 'NONE', confidence: bestPrediction?.confidence || 0 });
+    while (history.length > 10) history.shift();
+    radarHistory.current.set(market.symbol, history);
+    let sameTypeStreak = 0;
+    const lastType = history[history.length - 1]?.type;
+    if (lastType && lastType !== 'NONE') {
+     for (let index = history.length - 1; index >= 0; index--) {
+      if (history[index].type === lastType) sameTypeStreak++;
+      else break;
+     }
+    }
+    const confidenceWindow = history.slice(history.length - sameTypeStreak).map(item => item.confidence);
+    const average = confidenceWindow.length ? confidenceWindow.reduce((sum, value) => sum + value, 0) / confidenceWindow.length : 0;
+    const deviation = confidenceWindow.length > 1
+     ? Math.sqrt(confidenceWindow.reduce((sum, value) => sum + (value - average) ** 2, 0) / confidenceWindow.length)
+     : 0;
+    const meanX = (confidenceWindow.length - 1) / 2;
+    const slopeNumerator = confidenceWindow.reduce((sum, value, index) => sum + (index - meanX) * (value - average), 0);
+    const slopeDenominator = confidenceWindow.reduce((sum, _, index) => sum + (index - meanX) ** 2, 0);
+    const confidenceSlope = slopeDenominator ? slopeNumerator / slopeDenominator : 0;
+    const lastConfidence = confidenceWindow[confidenceWindow.length - 1] || 0;
+    const stability = {
+     sameTypeStreak,
+     confidenceStdDev: deviation,
+     confidenceSlope,
+     avgConfidence: average,
+     samples: confidenceWindow.length,
+     isStableRising: sameTypeStreak >= 5 && confidenceWindow.length >= 6 &&
+      deviation <= 3.5 && confidenceSlope >= 0.2 &&
+      lastConfidence >= Math.max(...confidenceWindow) &&
+      lastConfidence >= average + 0.5,
+    };
+    const adaptive = analyzer.getAdaptiveReport();
+    const manipulation = new ManipulationTracker().analyze(buffer);
+    const ticks = tickBuffers.current.get(market.symbol) || [];
+    return {
+     market,
+     bestConfidence: bestPrediction?.confidence || 0,
+     bestPrediction,
+     digitsCollected: buffer.length,
+     stability,
+     quotes: ticks.slice(-120).map(tick => tick.quote),
+     lastTickAt: ticks.length ? ticks[ticks.length - 1].epoch * 1000 : 0,
+     isClean: manipulation.level === 'normal',
+     adaptive,
+    };
+   });
+   setRadarEntries(buildRadarState(scores).entries);
+  }, 1000);
+  return () => window.clearInterval(interval);
+ }, [connectionStatus]);
+
  const frequency = useMemo(() => {
   const map = new Map<number,number>();
   for(let digit=0;digit<10;digit++) map.set(digit, ticks.filter(t=>t.lastDigit===digit).length);
@@ -172,6 +240,21 @@ const VolatilityProphet = () => {
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Market integrity / manipulation watch</h3><div style={{fontSize:20,fontWeight:700,textTransform:'uppercase'}}>{manipulationReport?.level || 'warming'}</div><p style={{marginTop:8}}>Anomaly score: {manipulationReport?.score?.toFixed?.(1) ?? '—'} · {manipulationReport?.signals?.length ?? 0} observations</p><ul style={{paddingLeft:18,marginTop:10}}>{(manipulationReport?.signals || []).slice(0,4).map((signal:any,i:number)=><li key={i} style={{marginBottom:5}}>{signal.description || signal.message || String(signal)}</li>)}</ul><p style={{fontSize:12,opacity:.65,marginTop:8}}>Anomaly detection is diagnostic and does not establish market manipulation.</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Hybrid Engine context</h3><div style={{fontSize:20,fontWeight:700}}>{hybridAnalysis.status}</div><p style={{marginTop:8}}>Direction: {hybridAnalysis.direction} · Adaptive volatility: {hybridAnalysis.adaptive.regime} · Advisory score: {hybridAnalysis.advisoryScore}</p><p style={{fontSize:12,opacity:.7,marginTop:8}}>This is the shared Hybrid Prediction Engine analysis layer. No model approval or execution permission is inferred from this display.</p><ul style={{paddingLeft:18,marginTop:8}}>{hybridAnalysis.reasons.slice(0,3).map((reason,i)=><li key={i}>{reason}</li>)}</ul></section><section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Pattern analysis</h3>{strongest?<><div style={{fontSize:22,fontWeight:700}}>{strongest.type}</div><div style={{marginTop:6}}>Model estimate: {strongest.confidence.toFixed(1)}%</div><p style={{opacity:.7,marginTop:8}}>{strongest.strategy}</p><p style={{fontSize:12,marginTop:10}}>Exploratory analysis only. This is not a Hybrid Engine-approved signal and cannot authorize automated purchases.</p></>:<p>Waiting for enough live observations to calculate patterns.</p>}{predictions.slice(0,5).map((p,i)=><div key={p.type+i} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderTop:'1px solid var(--general-section-2)'}}><span>{p.type} · {p.timeframe}</span><b>{p.confidence.toFixed(1)}%</b></div>)}{strongest && <button type='button' onClick={speakRecommendation} style={{marginTop:12,padding:'9px 12px',borderRadius:8,background:'#b7f34b',color:'#10170b',fontWeight:700}}>Speak recommendation (English)</button>}</section>
   </div>
+  <section className={PANEL} style={{marginTop:16}}>
+   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginBottom:12}}>
+    <div><h3 style={{fontSize:18,fontWeight:700}}>13-market opportunity radar</h3><p style={{fontSize:12,opacity:.7,marginTop:4}}>Live comparative ranking from the shared Deriv feed · research-only</p></div>
+    <strong>{radarEntries.length ? 'SCANNING ALL MARKETS' : 'COLLECTING MARKET DATA'}</strong>
+   </div>
+   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10}}>
+    {radarEntries.map(entry => <button type='button' key={entry.symbol} onClick={() => setSelected(symbols.find(m => m.symbol === entry.symbol) || symbols[0])} style={{textAlign:'left',padding:12,borderRadius:9,border:'1px solid var(--general-section-2)',background:entry.symbol === selected.symbol ? 'var(--general-section-2)' : 'var(--general-section-1)',color:'var(--text-general)'}}>
+     <div style={{display:'flex',justifyContent:'space-between',gap:8}}><b>#{entry.rank} {entry.name}</b><b>{entry.strength}/100</b></div>
+     <div style={{fontSize:12,opacity:.75,marginTop:6}}>{entry.signalType || 'No pattern estimate'} · {entry.direction} · {entry.trend}</div>
+     <div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:12,marginTop:8}}><span>{entry.digits} observations</span><span>{entry.rsi === null ? 'RSI warming' : 'RSI '+entry.rsi.toFixed(1)}</span></div>
+     <div style={{height:5,background:'var(--general-section-2)',borderRadius:9,overflow:'hidden',marginTop:9}}><div style={{height:'100%',width:entry.strength+'%',background:'#9bdc28'}}/></div>
+    </button>)}
+   </div>
+   <p style={{fontSize:12,opacity:.65,marginTop:10}}>Radar strength is a comparative research score, not a win probability or Hybrid Engine approval. No entry here authorizes a trade.</p>
+  </section>
   <div className={PANEL} style={{marginTop:16,display:'flex',gap:10,alignItems:'flex-start'}}><span aria-hidden='true' style={{fontSize:20}}>⚠</span><p style={{fontSize:13,opacity:.8}}>Volatility Prophet provides statistical analysis, not guaranteed forecasts. All observations are routed as research evidence only; validated automated signals remain under the Hybrid Prediction Engine's existing approval rules.</p></div>
  </div>;
 };

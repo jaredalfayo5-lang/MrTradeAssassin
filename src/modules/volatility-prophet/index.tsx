@@ -69,7 +69,7 @@ const VolatilityProphet = () => {
    try {
     const response: any = await doUntilDone(() => api.send({ ticks_history: market.symbol, count: 240, end: 'latest', style: 'ticks', subscribe: 1 }), [], api_base);
     const id = response?.subscription?.id || response?.data?.subscription?.id;
-    if (!active) { if (id) { try { void api.forget(String(id)); } catch (error) { console.warn('[Volatility Prophet] Late subscription cleanup:', error); } } return; }
+    if (!active) { if (id) { try { api.send({ forget: String(id) }); } catch (error) { console.warn('[Volatility Prophet] Late subscription cleanup:', error); } } return; }
     const prices = response?.history?.prices || response?.data?.history?.prices || [];
     const times = response?.history?.times || response?.data?.history?.times || [];
     const pip = Number(response?.pip_size || response?.data?.pip_size) || 0.01;
@@ -119,7 +119,7 @@ const VolatilityProphet = () => {
   return () => {
    active = false;
    subscription?.unsubscribe?.();
-   ids.forEach(id => { try { void api.forget(id); } catch (error) { console.warn('[Volatility Prophet] Subscription cleanup:', error); } });
+   ids.forEach(id => { try { api.send({ forget: id }); } catch (error) { console.warn('[Volatility Prophet] Subscription cleanup:', error); } });
    analyzers.current.clear(); tickBuffers.current.clear();
   };
  }, [connectionStatus]);

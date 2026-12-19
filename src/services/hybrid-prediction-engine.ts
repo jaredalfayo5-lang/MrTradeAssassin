@@ -41,13 +41,6 @@ export interface HybridPredictionAnalysis {
 const mean = (values: number[]): number =>
     values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 
-function populationStdDev(values: number[], average = mean(values)): number {
-    if (values.length < 2) return 0;
-    let sumSquares = 0;
-    for (const value of values) sumSquares += (value - average) ** 2;
-    return Math.sqrt(sumSquares / values.length);
-}
-
 /** Stable single-pass Welford moments for a bounded rolling sample. */
 function welford(values: number[]): { mean: number; stdDev: number } {
     let count = 0;

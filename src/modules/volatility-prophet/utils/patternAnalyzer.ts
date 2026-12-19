@@ -5,7 +5,6 @@ export class PatternAnalyzer {
   private digitBuffer: number[] = [];
   private readonly bufferSize = 200; // Increased for better pattern analysis
   private patternHistory: Map<string, PatternStats> = new Map();
-  private predictionHistory: Array<{ prediction: string; actual: number; correct: boolean }> = [];
   /** Live study of Deriv's digit-generation behaviour (per-minute adaptive). */
   private adaptive = new AdaptiveDigitEngine();
   private lastReport: AdaptiveReport | null = null;
@@ -118,11 +117,8 @@ export class PatternAnalyzer {
     const midTermDigits = this.digitBuffer.slice(-65); // Deeper history
     
     // Multi-timeframe analysis
-    const shortTermAnalysis = this.analyzeDistribution(shortTermDigits);
-    const midTermAnalysis = this.analyzeDistribution(midTermDigits);
     
     // Advanced pattern detection with multiple confirmations
-    const patterns = this.detectAdvancedPatterns(recentDigits);
     const markovPrediction = this.markovChainAnalysis(recentDigits);
     const autocorrelation = this.calculateAutocorrelation(recentDigits);
     const entropy = this.calculateEntropy(recentDigits);
@@ -697,14 +693,14 @@ export class PatternAnalyzer {
     return sequences >= 3;
   }
 
-  private detectMomentum(digits: number[]): boolean {
+  detectMomentum(digits: number[]): boolean {
     if (digits.length < 7) return false;
     const recent = digits.slice(-7);
     const evenCount = recent.filter(d => d % 2 === 0).length;
     return evenCount >= 5 || evenCount <= 2;
   }
 
-  private detectReversal(digits: number[]): boolean {
+  detectReversal(digits: number[]): boolean {
     if (digits.length < 10) return false;
     const recent = digits.slice(-10);
     const first5Even = recent.slice(0, 5).filter(d => d % 2 === 0).length;
@@ -725,7 +721,7 @@ export class PatternAnalyzer {
     return squaredDiffs.reduce((a, b) => a + b, 0) / digits.length;
   }
 
-  private calculateAdvancedConfidence(
+  calculateAdvancedConfidence(
     majorCount: number,
     minorCount: number,
     momentum: boolean,

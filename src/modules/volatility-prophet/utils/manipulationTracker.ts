@@ -39,16 +39,6 @@ export interface ManipulationReport {
 }
 
 export class ManipulationTracker {
-  // Tracks the outcome of each "expected" prediction window (whether the stream
-  // moved AGAINST the dominant short-term bias).
-  private antiBiasFlips = 0;
-  private totalChecks = 0;
-
-  reset() {
-    this.antiBiasFlips = 0;
-    this.totalChecks = 0;
-  }
-
   analyze(digits: number[]): ManipulationReport {
     const signals: ManipulationSignal[] = [];
 

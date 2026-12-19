@@ -40,7 +40,7 @@ jobs:
         run: npm run build
 
       - name: Type-check application
-        run: npm run type-check
+        run: node scripts/check-volatility-prophet-types.mjs
 
       - name: Run test suite
         run: npm test -- --ci

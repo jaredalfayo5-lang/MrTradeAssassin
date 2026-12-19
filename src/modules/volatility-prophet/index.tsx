@@ -11,7 +11,7 @@ import { Activity, AlertTriangle, BarChart3, Radio, ShieldCheck, Waves } from 'l
 
 const PANEL = 'border border-solid border-[var(--general-section-1)] rounded-xl p-4';
 const symbols = MARKETS;
-const decimalsFor = (pip: number) => Math.max(0, Math.min(8, Math.round(Math.log10(1 / pip))));
+const decimalsFor = (pip: number) => Number.isInteger(pip) && pip >= 0 && pip <= 8 ? pip : Math.max(0, Math.min(8, Math.round(Math.log10(1 / pip))));
 const lastDigit = (quote: number, decimals: number) => {
  const fixed = quote.toFixed(decimals);
  const digit = Number(fixed.replace('.', '').slice(-1));
@@ -27,14 +27,12 @@ const VolatilityProphet = () => {
  const [report, setReport] = useState<AdaptiveReport | null>(null);
  const [marketStatus, setMarketStatus] = useState<Record<string, number>>({});
  const [historyReady, setHistoryReady] = useState(false);
- const analyzer = useMemo(() => new PatternAnalyzer(), [selected.symbol]);
  const analyzers = useRef(new Map<string, PatternAnalyzer>());
  const tickBuffers = useRef(new Map<string, Tick[]>());
  const selectedRef = useRef(selected.symbol);
  useEffect(() => { selectedRef.current = selected.symbol; const instance = analyzers.current.get(selected.symbol); const cached = tickBuffers.current.get(selected.symbol) || []; setTicks(cached.slice(-120)); if (instance) { setPredictions(instance.analyzePredictions()); setReport(instance.getAdaptiveReport()); } }, [selected.symbol]);
  const manipulation = useMemo(() => new ManipulationTracker(), [selected.symbol]);
  const manipulationReport = useMemo(() => manipulation.analyze(ticks.map(t => t.lastDigit)), [manipulation, ticks]);
- const subscriptions = useRef<string[]>([]);
 
  useEffect(() => {
   if (connectionStatus !== CONNECTION_STATUS.OPENED || !api_base.api) {
@@ -84,7 +82,6 @@ const VolatilityProphet = () => {
     }
    } catch (error) { console.warn('[Volatility Prophet] History subscription failed:', market.symbol, error); }
   })).finally(() => { if (active) setHistoryReady(true); });
-  subscriptions.current = ids;
   return () => {
    active = false;
    subscription?.unsubscribe?.();
@@ -124,7 +121,7 @@ const VolatilityProphet = () => {
   </div>
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:16}}>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:14}}>Digit frequency heatmap</h3><div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:8}}>{Array.from({length:10},(_,d)=>{const count=frequency.get(d)||0;return <div key={d} style={{textAlign:'center',padding:'14px 4px',borderRadius:8,background:'var(--general-section-1)',border:'1px solid var(--general-section-2)'}}><strong style={{fontSize:20}}>{d}</strong><div style={{fontSize:12,marginTop:5}}>{count}</div><div style={{height:4,borderRadius:4,background:'#16a34a',width:(count/maxFrequency*100)+'%',margin:'7px auto 0'}}/></div>})}</div><p style={{fontSize:12,opacity:.65,marginTop:10}}>Observed counts only; deviations are not proof of a future edge.</p></section>
-   <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Recent tick stream</h3><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{ticks.slice(-40).reverse().map((tick,i)=><span key={tick.epoch+'-'+i} style={{padding:'7px 9px',borderRadius:7,background:'var(--general-section-1)',fontWeight:700}}>{tick.lastDigit}</span>)}</div><p style={{fontSize:12,opacity:.65,marginTop:12}}>Latest quote: {ticks.at(-1)?.quote ?? 'Waiting for ticks'}</p></section>
+   <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Recent tick stream</h3><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{ticks.slice(-40).reverse().map((tick,i)=><span key={tick.epoch+'-'+i} style={{padding:'7px 9px',borderRadius:7,background:'var(--general-section-1)',fontWeight:700}}>{tick.lastDigit}</span>)}</div><p style={{fontSize:12,opacity:.65,marginTop:12}}>Latest quote: {(ticks.length ? ticks[ticks.length - 1].quote : 'Waiting for ticks')}</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Adaptive regime report</h3>{report?<><div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}><b>{report.stance.toUpperCase()}</b><span>Stress {report.distributionStress.toFixed(1)}</span><span>Drift {report.driftIndex.toFixed(1)}</span></div><p>Window: {report.windowSize} ticks · Age: {report.regimeAgeSec}s · Chi-square: {report.chiSquare.toFixed(2)}</p><ul style={{paddingLeft:18,marginTop:10}}>{report.notes.slice(0,5).map((note,i)=><li key={i} style={{marginBottom:5}}>{note}</li>)}</ul></>:<p>Collecting a sufficient sample for adaptive analysis.</p>}</section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Market integrity / manipulation watch</h3><div style={{fontSize:20,fontWeight:700,textTransform:'uppercase'}}>{manipulationReport?.level || 'warming'}</div><p style={{marginTop:8}}>Anomaly score: {manipulationReport?.score?.toFixed?.(1) ?? '—'} · {manipulationReport?.signals?.length ?? 0} observations</p><ul style={{paddingLeft:18,marginTop:10}}>{(manipulationReport?.signals || []).slice(0,4).map((signal:any,i:number)=><li key={i} style={{marginBottom:5}}>{signal.description || signal.message || String(signal)}</li>)}</ul><p style={{fontSize:12,opacity:.65,marginTop:8}}>Anomaly detection is diagnostic and does not establish market manipulation.</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Pattern analysis</h3>{strongest?<><div style={{fontSize:22,fontWeight:700}}>{strongest.type}</div><div style={{marginTop:6}}>Model estimate: {strongest.confidence.toFixed(1)}%</div><p style={{opacity:.7,marginTop:8}}>{strongest.strategy}</p><p style={{fontSize:12,marginTop:10}}>Exploratory analysis only. This is not a Hybrid Engine-approved signal and cannot authorize automated purchases.</p></>:<p>Waiting for enough live observations to calculate patterns.</p>}{predictions.slice(0,5).map((p,i)=><div key={p.type+i} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderTop:'1px solid var(--general-section-2)'}}><span>{p.type} · {p.timeframe}</span><b>{p.confidence.toFixed(1)}%</b></div>)}</section>

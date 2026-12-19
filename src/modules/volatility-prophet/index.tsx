@@ -73,13 +73,27 @@ const VolatilityProphet = () => {
     const prices = response?.history?.prices || response?.data?.history?.prices || [];
     const times = response?.history?.times || response?.data?.history?.times || [];
     const pip = Number(response?.pip_size || response?.data?.pip_size) || 0.01;
+    // Merge history with ticks that may have arrived while the history request
+    // was in flight. Replacing the live analyzer here would silently discard
+    // those newer observations and make the dashboard appear stale.
+    const historyTicks: Tick[] = prices.map((price: number, index: number) => ({
+     epoch: Number(times[index]) || 0,
+     quote: Number(price),
+     lastDigit: lastDigit(Number(price), decimalsFor(pip)),
+     symbol: market.symbol,
+     pipSize: pip,
+    })).filter((tick: Tick) => Number.isFinite(tick.quote) && tick.epoch > 0);
+    const liveTicks = tickBuffers.current.get(market.symbol) || [];
+    const mergedByEpoch = new Map<number, Tick>();
+    [...historyTicks, ...liveTicks].forEach(tick => mergedByEpoch.set(tick.epoch, tick));
+    const mergedTicks = Array.from(mergedByEpoch.values()).sort((a, b) => a.epoch - b.epoch).slice(-240);
     const instance = new PatternAnalyzer();
-    prices.forEach((price: number, index: number) => instance.addTick({ epoch: Number(times[index]) || 0, quote: Number(price), lastDigit: lastDigit(Number(price), decimalsFor(pip)), symbol: market.symbol, pipSize: pip }));
+    mergedTicks.forEach(tick => instance.addTick(tick));
     analyzers.current.set(market.symbol, instance);
     if (id) ids.push(String(id));
-    tickBuffers.current.set(market.symbol, prices.slice(-240).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));
+    tickBuffers.current.set(market.symbol, mergedTicks);
     if (market.symbol === selectedRef.current) {
-     setTicks(prices.slice(-120).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));
+     setTicks(mergedTicks.slice(-120));
      setPredictions(instance.analyzePredictions());
      setReport(instance.getAdaptiveReport());
     }

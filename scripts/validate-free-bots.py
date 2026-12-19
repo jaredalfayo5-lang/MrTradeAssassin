@@ -19,7 +19,7 @@ for path in files:
         raise SystemExit(f'{path.name}: root element must be <xml>')
     if not document.findall('.//block'):
         raise SystemExit(f'{path.name}: no Blockly blocks found')
-    if re.search(r'\\b\\d{8,}:[A-Za-z0-9_-]{25,}\\b|\\bsk-[A-Za-z0-9]{20,}\\b', raw):
+    if re.search(r'\b\d{8,}:[A-Za-z0-9_-]{25,}\b|\bsk-[A-Za-z0-9]{20,}\b', raw):
         raise SystemExit(f'{path.name}: possible embedded API credential detected')
     digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()
     if digest in seen:

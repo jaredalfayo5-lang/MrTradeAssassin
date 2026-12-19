@@ -38,9 +38,6 @@ export interface HybridPredictionAnalysis {
     calculatedAt: number;
 }
 
-const mean = (values: number[]): number =>
-    values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-
 /** Stable single-pass Welford moments for a bounded rolling sample. */
 function welford(values: number[]): { mean: number; stdDev: number } {
     let count = 0;

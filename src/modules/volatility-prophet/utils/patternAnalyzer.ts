@@ -393,7 +393,7 @@ export class PatternAnalyzer {
       .slice(0, 6); // Limit to top 6 most confident predictions
   }
 
-  private analyzeDistribution(digits: number[]) {
+  analyzeDistribution(digits: number[]) {
     return {
       even: digits.filter(d => d % 2 === 0).length / digits.length,
       odd: digits.filter(d => d % 2 !== 0).length / digits.length,
@@ -634,7 +634,7 @@ export class PatternAnalyzer {
     return confidence >= 60 && confidence <= 90 ? confidence : 0;
   }
 
-  private detectAdvancedPatterns(digits: number[]) {
+  detectAdvancedPatterns(digits: number[]) {
     return {
       hasRun: this.hasRunPattern(digits),
       hasAlternating: this.hasAlternatingPattern(digits),

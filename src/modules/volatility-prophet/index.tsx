@@ -56,7 +56,8 @@ const VolatilityProphet = () => {
    analyzers.current.set(symbol, instance);
    instance.addTick(tick);
    setMarketStatus(current => ({...current, [symbol]: (current[symbol] || 0) + 1}));
-   const cache = tickBuffers.current.get(symbol) || []; cache.push(tick); if (cache.length > 240) cache.shift(); tickBuffers.current.set(symbol, cache);\n   if (symbol === selectedRef.current) {
+   const cache = tickBuffers.current.get(symbol) || []; cache.push(tick); if (cache.length > 240) cache.shift(); tickBuffers.current.set(symbol, cache);
+   if (symbol === selectedRef.current) {
     setTicks(current => [...current.slice(-119), tick]);
     setPredictions(instance.analyzePredictions());
     setReport(instance.getAdaptiveReport());
@@ -75,7 +76,8 @@ const VolatilityProphet = () => {
     analyzers.current.set(market.symbol, instance);
     const id = response?.subscription?.id || response?.data?.subscription?.id;
     if (id) ids.push(String(id));
-    tickBuffers.current.set(market.symbol, prices.slice(-240).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));\n    if (market.symbol === selectedRef.current) {
+    tickBuffers.current.set(market.symbol, prices.slice(-240).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));
+    if (market.symbol === selectedRef.current) {
      setTicks(prices.slice(-120).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));
      setPredictions(instance.analyzePredictions());
      setReport(instance.getAdaptiveReport());

@@ -2,7 +2,7 @@ name: Node.js compatibility
 
 on:
   push:
-    branches: [master]
+    branches: [master, integrate-volatility-prophet]
   pull_request:
   workflow_dispatch:
 
@@ -38,6 +38,9 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Type-check application
+        run: npm run type-check
 
       - name: Run test suite
         run: npm test -- --ci

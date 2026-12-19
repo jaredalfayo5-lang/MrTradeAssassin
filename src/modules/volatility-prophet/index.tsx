@@ -84,16 +84,33 @@ const VolatilityProphet = () => {
      pipSize: pip,
     })).filter((tick: Tick) => Number.isFinite(tick.quote) && tick.epoch > 0);
     const liveTicks = tickBuffers.current.get(market.symbol) || [];
-    const mergedByEpoch = new Map<number, Tick>();
-    [...historyTicks, ...liveTicks].forEach(tick => mergedByEpoch.set(tick.epoch, tick));
-    const mergedTicks = Array.from(mergedByEpoch.values()).sort((a, b) => a.epoch - b.epoch).slice(-240);
+    // Epochs have one-second precision on Deriv; several legitimate ticks can
+    // share an epoch. Merge the two sources as multisets keyed by epoch+quote,
+    // retaining the greater occurrence count so overlap is removed without
+    // collapsing distinct same-second observations.
+    const tickKey = (tick: Tick) => `${tick.epoch}:${tick.quote}`;
+    const historyCounts = new Map<string, number>();
+    historyTicks.forEach(tick => {
+     const key = tickKey(tick);
+     historyCounts.set(key, (historyCounts.get(key) || 0) + 1);
+    });
+    const liveCounts = new Map<string, number>();
+    const mergedTicks = [...historyTicks];
+    liveTicks.forEach(tick => {
+     const key = tickKey(tick);
+     const count = (liveCounts.get(key) || 0) + 1;
+     liveCounts.set(key, count);
+     if (count > (historyCounts.get(key) || 0)) mergedTicks.push(tick);
+    });
+    mergedTicks.sort((a, b) => a.epoch - b.epoch);
+    const retainedTicks = mergedTicks.slice(-240);
     const instance = new PatternAnalyzer();
-    mergedTicks.forEach(tick => instance.addTick(tick));
+    retainedTicks.forEach(tick => instance.addTick(tick));
     analyzers.current.set(market.symbol, instance);
     if (id) ids.push(String(id));
-    tickBuffers.current.set(market.symbol, mergedTicks);
+    tickBuffers.current.set(market.symbol, retainedTicks);
     if (market.symbol === selectedRef.current) {
-     setTicks(mergedTicks.slice(-120));
+     setTicks(retainedTicks.slice(-120));
      setPredictions(instance.analyzePredictions());
      setReport(instance.getAdaptiveReport());
     }

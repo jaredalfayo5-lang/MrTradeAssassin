@@ -5,6 +5,8 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { PatternAnalyzer } from './utils/patternAnalyzer';
 import { MARKETS, type Market, type Tick, type Prediction } from './types/deriv';
 import type { AdaptiveReport } from './utils/adaptiveEngine';
+import { ManipulationTracker } from './utils/manipulationTracker';
+import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { Activity, AlertTriangle, BarChart3, Radio, ShieldCheck, Waves } from 'lucide-react';
 
 const PANEL = 'border border-solid border-[var(--general-section-1)] rounded-xl p-4';
@@ -27,6 +29,11 @@ const VolatilityProphet = () => {
  const [historyReady, setHistoryReady] = useState(false);
  const analyzer = useMemo(() => new PatternAnalyzer(), [selected.symbol]);
  const analyzers = useRef(new Map<string, PatternAnalyzer>());
+ const tickBuffers = useRef(new Map<string, Tick[]>());
+ const selectedRef = useRef(selected.symbol);
+ useEffect(() => { selectedRef.current = selected.symbol; const instance = analyzers.current.get(selected.symbol); const cached = tickBuffers.current.get(selected.symbol) || []; setTicks(cached.slice(-120)); if (instance) { setPredictions(instance.analyzePredictions()); setReport(instance.getAdaptiveReport()); } }, [selected.symbol]);
+ const manipulation = useMemo(() => new ManipulationTracker(), [selected.symbol]);
+ const manipulationReport = useMemo(() => manipulation.analyze(ticks.map(t => t.lastDigit)), [manipulation, ticks]);
  const subscriptions = useRef<string[]>([]);
 
  useEffect(() => {
@@ -51,7 +58,7 @@ const VolatilityProphet = () => {
    analyzers.current.set(symbol, instance);
    instance.addTick(tick);
    setMarketStatus(current => ({...current, [symbol]: (current[symbol] || 0) + 1}));
-   if (symbol === selected.symbol) {
+   const cache = tickBuffers.current.get(symbol) || []; cache.push(tick); if (cache.length > 240) cache.shift(); tickBuffers.current.set(symbol, cache);\n   if (symbol === selectedRef.current) {
     setTicks(current => [...current.slice(-119), tick]);
     setPredictions(instance.analyzePredictions());
     setReport(instance.getAdaptiveReport());
@@ -60,7 +67,7 @@ const VolatilityProphet = () => {
   const ids: string[] = [];
   Promise.all(symbols.map(async market => {
    try {
-    const response: any = await api.send({ ticks_history: market.symbol, count: 240, end: 'latest', style: 'ticks', subscribe: 1 });
+    const response: any = await doUntilDone(() => api.send({ ticks_history: market.symbol, count: 240, end: 'latest', style: 'ticks', subscribe: 1 }), [], api_base);
     if (!active) return;
     const prices = response?.history?.prices || response?.data?.history?.prices || [];
     const times = response?.history?.times || response?.data?.history?.times || [];
@@ -70,7 +77,7 @@ const VolatilityProphet = () => {
     analyzers.current.set(market.symbol, instance);
     const id = response?.subscription?.id || response?.data?.subscription?.id;
     if (id) ids.push(String(id));
-    if (market.symbol === selected.symbol) {
+    tickBuffers.current.set(market.symbol, prices.slice(-240).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));\n    if (market.symbol === selectedRef.current) {
      setTicks(prices.slice(-120).map((price: number, index: number) => ({epoch:Number(times[index])||0,quote:Number(price),lastDigit:lastDigit(Number(price),decimalsFor(pip)),symbol:market.symbol,pipSize:pip})));
      setPredictions(instance.analyzePredictions());
      setReport(instance.getAdaptiveReport());
@@ -82,9 +89,9 @@ const VolatilityProphet = () => {
    active = false;
    subscription?.unsubscribe?.();
    ids.forEach(id => { try { void api.forget(id); } catch (error) { console.warn('[Volatility Prophet] Subscription cleanup:', error); } });
-   analyzers.current.clear();
+   analyzers.current.clear(); tickBuffers.current.clear();
   };
- }, [connectionStatus, selected.symbol]);
+ }, [connectionStatus]);
 
  const frequency = useMemo(() => {
   const map = new Map<number,number>();
@@ -119,6 +126,7 @@ const VolatilityProphet = () => {
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:14}}>Digit frequency heatmap</h3><div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:8}}>{Array.from({length:10},(_,d)=>{const count=frequency.get(d)||0;return <div key={d} style={{textAlign:'center',padding:'14px 4px',borderRadius:8,background:'var(--general-section-1)',border:'1px solid var(--general-section-2)'}}><strong style={{fontSize:20}}>{d}</strong><div style={{fontSize:12,marginTop:5}}>{count}</div><div style={{height:4,borderRadius:4,background:'#16a34a',width:(count/maxFrequency*100)+'%',margin:'7px auto 0'}}/></div>})}</div><p style={{fontSize:12,opacity:.65,marginTop:10}}>Observed counts only; deviations are not proof of a future edge.</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Recent tick stream</h3><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{ticks.slice(-40).reverse().map((tick,i)=><span key={tick.epoch+'-'+i} style={{padding:'7px 9px',borderRadius:7,background:'var(--general-section-1)',fontWeight:700}}>{tick.lastDigit}</span>)}</div><p style={{fontSize:12,opacity:.65,marginTop:12}}>Latest quote: {ticks.at(-1)?.quote ?? 'Waiting for ticks'}</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Adaptive regime report</h3>{report?<><div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}><b>{report.stance.toUpperCase()}</b><span>Stress {report.distributionStress.toFixed(1)}</span><span>Drift {report.driftIndex.toFixed(1)}</span></div><p>Window: {report.windowSize} ticks · Age: {report.regimeAgeSec}s · Chi-square: {report.chiSquare.toFixed(2)}</p><ul style={{paddingLeft:18,marginTop:10}}>{report.notes.slice(0,5).map((note,i)=><li key={i} style={{marginBottom:5}}>{note}</li>)}</ul></>:<p>Collecting a sufficient sample for adaptive analysis.</p>}</section>
+   <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Market integrity / manipulation watch</h3><div style={{fontSize:20,fontWeight:700,textTransform:'uppercase'}}>{manipulationReport?.level || 'warming'}</div><p style={{marginTop:8}}>Anomaly score: {manipulationReport?.score?.toFixed?.(1) ?? '—'} · {manipulationReport?.signals?.length ?? 0} observations</p><ul style={{paddingLeft:18,marginTop:10}}>{(manipulationReport?.signals || []).slice(0,4).map((signal:any,i:number)=><li key={i} style={{marginBottom:5}}>{signal.description || signal.message || String(signal)}</li>)}</ul><p style={{fontSize:12,opacity:.65,marginTop:8}}>Anomaly detection is diagnostic and does not establish market manipulation.</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Pattern analysis</h3>{strongest?<><div style={{fontSize:22,fontWeight:700}}>{strongest.type}</div><div style={{marginTop:6}}>Model estimate: {strongest.confidence.toFixed(1)}%</div><p style={{opacity:.7,marginTop:8}}>{strongest.strategy}</p><p style={{fontSize:12,marginTop:10}}>Exploratory analysis only. This is not a Hybrid Engine-approved signal and cannot authorize automated purchases.</p></>:<p>Waiting for enough live observations to calculate patterns.</p>}{predictions.slice(0,5).map((p,i)=><div key={p.type+i} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderTop:'1px solid var(--general-section-2)'}}><span>{p.type} · {p.timeframe}</span><b>{p.confidence.toFixed(1)}%</b></div>)}</section>
   </div>
   <div className={PANEL} style={{marginTop:16,display:'flex',gap:10,alignItems:'flex-start'}}><AlertTriangle size={20}/><p style={{fontSize:13,opacity:.8}}>Volatility Prophet provides statistical analysis, not guaranteed forecasts. All observations are routed as research evidence only; validated automated signals remain under the Hybrid Prediction Engine's existing approval rules.</p></div>

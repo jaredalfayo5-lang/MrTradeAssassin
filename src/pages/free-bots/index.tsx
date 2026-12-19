@@ -155,7 +155,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     </div>
 
     <div className="free-bots-results">
-      <span>{visibleBots.length} community XML strategies</span>
+      <span>{visibleBots.length} bundled manual XML strategies</span>
       <span>Sources: <a href={SOURCES.ORSTAC} target="_blank" rel="noreferrer">ORSTAC · MIT</a> · <a href={SOURCES.BINARY} target="_blank" rel="noreferrer">Binary-Bot-XML · MIT</a></span>
     </div>
     <div className="free-bots-status" role="status">{status}</div>
@@ -166,7 +166,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
         <h3>{bot.name}</h3>
         <p>{bot.description}</p>
         <div className="free-bot-card__meta"><span>{bot.risk} risk profile</span><span>Editable XML · 1 tick</span></div>
-        <button type="button" disabled={!!loadingId} onClick={() => void loadBot(bot)}>{loadingId === bot.id ? "FETCHING XML…" : "LOAD INTO BOT BUILDER"}</button>
+        <button type="button" disabled={!!loadingId} onClick={() => void loadBot(bot)}>{loadingId === bot.id ? "LOADING XML…" : "LOAD INTO BOT BUILDER"}</button>
       </article>)}
     </div>
     </> : <>
@@ -180,6 +180,6 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
         </article>)}
       </div>
       <div className="free-bots-status" role="status">Automated bots never use imported XML signals. They require a validated Hybrid Engine model, a verified demo account and the existing risk gates. When no model is approved, they remain in HOLD.</div>
-    </>
+    </>}
   </section>;
 }

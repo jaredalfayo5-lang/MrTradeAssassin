@@ -42,5 +42,8 @@ jobs:
       - name: Type-check application
         run: node scripts/check-volatility-prophet-types.mjs
 
+      - name: Validate bundled Free Bots XML
+        run: python3 scripts/validate-free-bots.py
+
       - name: Run test suite
         run: npm test -- --ci

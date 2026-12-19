@@ -1,13 +1,13 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import "./free-bots.css";
+import { ADDITIONAL_BOTS, AUTOMATED_BOTS, LICENSE_COMMENT, type FreeBot } from "./bot-manifest";
+type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 
-type BotCategory = "DollarPrinter" | "Indicators" | "Digits" | "Rise / Fall" | "Candles" | "Volatility";
-type FreeBot = { id: string; name: string; category: BotCategory; risk: "Moderate" | "High"; description: string; source: string };
+type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 
-const SOURCE = "https://github.com/alanvito1/ORSTAC";
-const RAW_ROOT = "https://raw.githubusercontent.com/alanvito1/ORSTAC/master/";
+const SOURCES = { ORSTAC: "https://github.com/alanvito1/ORSTAC", BINARY: "https://github.com/Tr-reny/Binary-Bot-XML" };
 
-const BOTS: FreeBot[] = [
+const BASE_BOTS: BaseFreeBot[] = [
   { id:"dp-01",name:"MrTradeAssassin DollarPrinter — Original",category:"DollarPrinter",risk:"High",description:"DollarPrinter-family community strategy XML. Imported as an editable DBot workspace.",source:"Bots_XML/D/$DollarprinterbotOrignal$.xml" },
   { id:"dp-02",name:"MrTradeAssassin DollarPrinter — Original V2",category:"DollarPrinter",risk:"High",description:"Alternate DollarPrinter-family strategy file.",source:"Bots_XML/D/$DollarprinterbotOrignal$ (1) (1).xml" },
   { id:"dp-03",name:"MrTradeAssassin DollarPrinter — Candle Mine",category:"DollarPrinter",risk:"Moderate",description:"Candle-oriented DollarPrinter-family strategy.",source:"Bots_XML/D/DOLLAR PRINTER CANDLE MINE 2.xml" },
@@ -58,18 +58,14 @@ const BOTS: FreeBot[] = [
   { id:"vol-03",name:"MrTradeAssassin Volatility 100",category:"Volatility",risk:"High",description:"Volatility 100 contract strategy.",source:"Bots_XML/B/Binary Volatility 100.xml" },
   { id:"vol-04",name:"MrTradeAssassin Volatility 10 Barrier",category:"Volatility",risk:"High",description:"Volatility 10 barrier strategy.",source:"Bots_XML/B/bot barreira volatility 10 - 50 put.xml" }
 ];
-
-const LICENSE_COMMENT = " MrTradeAssassin branded import. Source collection: ORSTAC (alanvito1/ORSTAC).\nCopyright (c) 2025 Alan Victor.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.";
-
-function encodeSourcePath(path: string) {
-  return path.split("/").map(part => encodeURIComponent(part)).join("/");
-}
+const ORSTAC_BOTS: FreeBot[] = BASE_BOTS.map((bot, index) => ({ ...bot, sourceRepo: "ORSTAC", asset: `/free-bots/orstac-${String(index + 1).padStart(3, "0")}.xml` }));
+const BOTS: FreeBot[] = [...ORSTAC_BOTS, ...ADDITIONAL_BOTS];
 
 function prepareBrandedOneTickXml(source: string, bot: FreeBot) {
   const document = new DOMParser().parseFromString(source, "application/xml");
   if (document.getElementsByTagName("parsererror").length) throw new Error("The source file is not valid XML.");
   const root = document.documentElement;
-  root.insertBefore(document.createComment(LICENSE_COMMENT + " Strategy: " + bot.name), root.firstChild);
+  root.insertBefore(document.createComment(LICENSE_COMMENT[bot.sourceRepo] + "\nStrategy: " + bot.name), root.firstChild);
 
   Array.from(document.getElementsByTagName("field")).forEach((field: Element) => {
     if (field.getAttribute("name") === "DURATIONTYPE_LIST") field.textContent = "t";
@@ -96,20 +92,28 @@ function prepareBrandedOneTickXml(source: string, bot: FreeBot) {
 
 export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = () => {} }) {
   const [category, setCategory] = useState("All");
+  const [mode, setMode] = useState<"manual" | "automated">("manual");
   const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [status, setStatus] = useState("Choose a community strategy to import into the native DBot Builder. Importing never starts a trade.");
+  const [status, setStatus] = useState("Choose a manual XML strategy to import into the native DBot Builder. Importing never starts a trade.");
+  useEffect(() => {
+    const onSuccess = (event: Event) => { const detail = (event as CustomEvent<{ name?: string }>).detail; setStatus((detail?.name || "Bot") + " loaded successfully into DBot Builder. Review the blocks and risk settings before pressing Run."); };
+    const onFailure = (event: Event) => { const detail = (event as CustomEvent<{ name?: string }>).detail; setStatus("DBot Builder could not load " + (detail?.name || "the selected bot") + ". Choose another strategy or report the XML load error."); };
+    window.addEventListener("trade-assassin:free-bot-load-success", onSuccess);
+    window.addEventListener("trade-assassin:free-bot-load-error", onFailure);
+    return () => { window.removeEventListener("trade-assassin:free-bot-load-success", onSuccess); window.removeEventListener("trade-assassin:free-bot-load-error", onFailure); };
+  }, []);
   const visibleBots = useMemo(() => category === "All" ? BOTS : BOTS.filter(bot => bot.category === category), [category]);
 
   const loadBot = async (bot: FreeBot) => {
     if (loadingId) return;
     setLoadingId(bot.id);
-    setStatus("Fetching and validating " + bot.name + "…");
+    setStatus("Loading bundled XML and preparing " + bot.name + "…");
     try {
-      const response = await fetch(RAW_ROOT + encodeSourcePath(bot.source), { cache: "force-cache" });
-      if (!response.ok) throw new Error("Source download failed (HTTP " + response.status + ").");
+      const response = await fetch(bot.asset, { cache: "force-cache" });
+      if (!response.ok) throw new Error("Bundled XML asset unavailable (HTTP " + response.status + ").");
       const xml = prepareBrandedOneTickXml(await response.text(), bot);
       window.dispatchEvent(new CustomEvent("trade-assassin:inspect-import", { detail: { source: xml, name: bot.name + " — MrTradeAssassin" } }));
-      setStatus(bot.name + " is prepared and being loaded into DBot Builder. Review every block and risk setting before running.");
+      setStatus(bot.name + " is prepared and being loaded into DBot Builder. Importing does not start a trade.");
       onOpenBuilder();
     } catch (error: any) {
       setStatus("Could not load " + bot.name + ": " + (error?.message || "unknown import error"));
@@ -123,9 +127,9 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
       <div>
         <span className="free-bots-eyebrow">MRTRADEASSASSIN COMMUNITY LIBRARY</span>
         <h2>Trade Assassin Free Bots</h2>
-        <p>44 editable Deriv DBot strategies adapted from the MIT-licensed ORSTAC community collection. Imported XML is branded for MrTradeAssassin and normalized to a 1-tick contract duration.</p>
+        <p>96 manual XML strategies plus 4 automated Hybrid specialists. Manual imports load into the native DBot Builder; automated specialists use the single approved Hybrid Prediction Engine.</p>
       </div>
-      <span className="free-bots-count">{BOTS.length} XML BOTS</span>
+      <span className="free-bots-count">100 TOTAL BOTS</span>
     </div>
 
     <div className="free-bots-mode">
@@ -139,6 +143,11 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
       <span>Community XML may contain different risk-management logic. No bot is represented as profitable or guaranteed.</span>
     </div>
 
+    <div className="free-bots-mode-tabs" role="tablist" aria-label="Bot execution mode">
+      <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-active" : ""} onClick={() => setMode("manual")}>MANUAL XML BOTS <strong>96</strong></button>
+      <button type="button" role="tab" aria-selected={mode === "automated"} className={mode === "automated" ? "is-active" : ""} onClick={() => setMode("automated")}>AUTOMATED HYBRID BOTS <strong>4</strong></button>
+    </div>
+    {mode === "manual" ? <>
     <div className="free-bots-filters" aria-label="Filter strategies">
       {["All", "DollarPrinter", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
         <button type="button" key={item} className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>
@@ -147,7 +156,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
 
     <div className="free-bots-results">
       <span>{visibleBots.length} community XML strategies</span>
-      <span>Source: <a href={SOURCE} target="_blank" rel="noreferrer">ORSTAC GitHub · MIT licence</a></span>
+      <span>Sources: <a href={SOURCES.ORSTAC} target="_blank" rel="noreferrer">ORSTAC · MIT</a> · <a href={SOURCES.BINARY} target="_blank" rel="noreferrer">Binary-Bot-XML · MIT</a></span>
     </div>
     <div className="free-bots-status" role="status">{status}</div>
 
@@ -160,5 +169,17 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
         <button type="button" disabled={!!loadingId} onClick={() => void loadBot(bot)}>{loadingId === bot.id ? "FETCHING XML…" : "LOAD INTO BOT BUILDER"}</button>
       </article>)}
     </div>
+    </> : <>
+      <div className="free-bots-results"><span>4 Hybrid-gated automated specialists</span><span>Execution: demo account only · approved model required</span></div>
+      <div className="free-bots-grid">
+        {AUTOMATED_BOTS.map(bot => <article className="free-bot-card free-bot-card--automated" key={bot.id}>
+          <div className="free-bot-card__top"><span>AI</span><small>HYBRID ENGINE</small></div>
+          <h3>{bot.name}</h3><p>{bot.subtitle} · {bot.description}</p>
+          <div className="free-bot-card__meta"><span>{bot.contracts}</span><span>Demo-only · Hybrid-gated</span></div>
+          <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent("trade-assassin:select-hybrid-bot", { detail: { botId: bot.id } })); onOpenHybridBots(); }}>OPEN AUTOMATED BOT</button>
+        </article>)}
+      </div>
+      <div className="free-bots-status" role="status">Automated bots never use imported XML signals. They require a validated Hybrid Engine model, a verified demo account and the existing risk gates. When no model is approved, they remain in HOLD.</div>
+    </>
   </section>;
 }

@@ -111,6 +111,12 @@ const AppWrapper = observer(() => {
             if (workspace && BlocklyApi?.utils?.xml?.textToDom && BlocklyApi?.Xml?.clearWorkspaceAndLoadFromXml) {
                 try {
                     const xmlDom = BlocklyApi.utils.xml.textToDom(pendingFreeBot.xml);
+                    const blockNodes = Array.from(xmlDom.getElementsByTagName("block")) as Element[];
+                    if (!blockNodes.length) throw new Error("The selected XML contains no executable Blockly blocks.");
+                    if (BlocklyApi.Blocks) {
+                        const unknownTypes = Array.from(new Set(blockNodes.map(block => block.getAttribute("type") || "").filter(type => type && !BlocklyApi.Blocks[type])));
+                        if (unknownTypes.length) throw new Error("Unsupported DBot block type(s): " + unknownTypes.slice(0, 6).join(", "));
+                    }
                     // Use the same event-group convention as Deriv's saved-strategy loader.
                     // Several native Blockly blocks use this group to preserve imported
                     // duration, prediction and stake values while their dropdowns initialize.
@@ -123,6 +129,7 @@ const AppWrapper = observer(() => {
                     } finally {
                         BlocklyApi.Events?.setGroup?.(false);
                     }
+                    window.dispatchEvent(new CustomEvent("trade-assassin:free-bot-load-success", { detail: { name: pendingFreeBot.name } }));
                     setPendingFreeBot(null);
                 } catch (error) {
                     console.error('Unable to load Free Bot XML:', error);

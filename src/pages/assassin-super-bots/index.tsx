@@ -31,6 +31,14 @@ export default function AssassinSuperBots() {
     const selectedConfig = snapshot.configs[selected];
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
+    React.useEffect(() => {
+        const selectHybridBot = (event: Event) => {
+            const botId = String((event as CustomEvent<{ botId?: string }>).detail?.botId || '');
+            if (BOT_DEFS.some(bot => bot.id === botId)) setSelected(botId as AssassinBotId);
+        };
+        window.addEventListener('trade-assassin:select-hybrid-bot', selectHybridBot);
+        return () => window.removeEventListener('trade-assassin:select-hybrid-bot', selectHybridBot);
+    }, []);
     React.useEffect(() => { engine.setAccount(authData); }, [engine, authData]);
 
     const start = async (id: AssassinBotId) => {

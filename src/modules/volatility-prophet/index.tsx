@@ -6,6 +6,7 @@ import { PatternAnalyzer } from './utils/patternAnalyzer';
 import { MARKETS, type Market, type Tick, type Prediction } from './types/deriv';
 import type { AdaptiveReport } from './utils/adaptiveEngine';
 import { ManipulationTracker } from './utils/manipulationTracker';
+import { analyzeHybridMarket } from '@/services/hybrid-prediction-engine';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 
 const PANEL = 'border border-solid border-[var(--general-section-1)] rounded-xl p-4';
@@ -99,6 +100,18 @@ const VolatilityProphet = () => {
  const maxFrequency = Math.max(1,...Array.from(frequency.values()));
  const totalTicks = Object.values(marketStatus).reduce((sum,n)=>sum+n,0);
  const strongest = predictions.slice().sort((a,b)=>b.confidence-a.confidence)[0];
+ const hybridAnalysis = useMemo(() => analyzeHybridMarket(selected.symbol, ticks.map(t => t.quote)), [selected.symbol, ticks]);
+ const speakRecommendation = () => {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !strongest) return;
+  const contract = strongest.type === 'OVER' || strongest.type === 'UNDER' ? `${strongest.type} ${strongest.digit ?? 5}` : strongest.type;
+  const utterance = new SpeechSynthesisUtterance(`${selected.name}. ${contract}.`);
+  const voices = window.speechSynthesis.getVoices().filter(voice => voice.lang.toLowerCase().startsWith('en'));
+  const female = voices.find(voice => /female|samantha|victoria|karen|moira|tessa|fiona|serena|zira|hazel|susan|allison|ava|joanna|kendra|salli|nicole|amy|emma|libby|sonia|aria|jenny/i.test(voice.name));
+  if (female) utterance.voice = female;
+  utterance.lang = 'en-US';
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+ };
 
  return <div className='volatility-prophet-module' style={{padding:'20px',color:'var(--text-general)',background:'var(--general-main-1)',minHeight:'70vh'}}>
   <div className={PANEL} style={{background:'var(--general-section-1)',marginBottom:16}}>
@@ -125,7 +138,7 @@ const VolatilityProphet = () => {
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Recent tick stream</h3><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{ticks.slice(-40).reverse().map((tick,i)=><span key={tick.epoch+'-'+i} style={{padding:'7px 9px',borderRadius:7,background:'var(--general-section-1)',fontWeight:700}}>{tick.lastDigit}</span>)}</div><p style={{fontSize:12,opacity:.65,marginTop:12}}>Latest quote: {(ticks.length ? ticks[ticks.length - 1].quote : 'Waiting for ticks')}</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Adaptive regime report</h3>{report?<><div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}><b>{report.stance.toUpperCase()}</b><span>Stress {report.distributionStress.toFixed(1)}</span><span>Drift {report.driftIndex.toFixed(1)}</span></div><p>Window: {report.windowSize} ticks · Age: {report.regimeAgeSec}s · Chi-square: {report.chiSquare.toFixed(2)}</p><ul style={{paddingLeft:18,marginTop:10}}>{report.notes.slice(0,5).map((note,i)=><li key={i} style={{marginBottom:5}}>{note}</li>)}</ul></>:<p>Collecting a sufficient sample for adaptive analysis.</p>}</section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Market integrity / manipulation watch</h3><div style={{fontSize:20,fontWeight:700,textTransform:'uppercase'}}>{manipulationReport?.level || 'warming'}</div><p style={{marginTop:8}}>Anomaly score: {manipulationReport?.score?.toFixed?.(1) ?? '—'} · {manipulationReport?.signals?.length ?? 0} observations</p><ul style={{paddingLeft:18,marginTop:10}}>{(manipulationReport?.signals || []).slice(0,4).map((signal:any,i:number)=><li key={i} style={{marginBottom:5}}>{signal.description || signal.message || String(signal)}</li>)}</ul><p style={{fontSize:12,opacity:.65,marginTop:8}}>Anomaly detection is diagnostic and does not establish market manipulation.</p></section>
-   <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Pattern analysis</h3>{strongest?<><div style={{fontSize:22,fontWeight:700}}>{strongest.type}</div><div style={{marginTop:6}}>Model estimate: {strongest.confidence.toFixed(1)}%</div><p style={{opacity:.7,marginTop:8}}>{strongest.strategy}</p><p style={{fontSize:12,marginTop:10}}>Exploratory analysis only. This is not a Hybrid Engine-approved signal and cannot authorize automated purchases.</p></>:<p>Waiting for enough live observations to calculate patterns.</p>}{predictions.slice(0,5).map((p,i)=><div key={p.type+i} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderTop:'1px solid var(--general-section-2)'}}><span>{p.type} · {p.timeframe}</span><b>{p.confidence.toFixed(1)}%</b></div>)}</section>
+   <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Hybrid Engine context</h3><div style={{fontSize:20,fontWeight:700}}>{hybridAnalysis.status}</div><p style={{marginTop:8}}>Direction: {hybridAnalysis.direction} · Adaptive volatility: {hybridAnalysis.adaptive.regime} · Advisory score: {hybridAnalysis.advisoryScore}</p><p style={{fontSize:12,opacity:.7,marginTop:8}}>This is the shared Hybrid Prediction Engine analysis layer. No model approval or execution permission is inferred from this display.</p><ul style={{paddingLeft:18,marginTop:8}}>{hybridAnalysis.reasons.slice(0,3).map((reason,i)=><li key={i}>{reason}</li>)}</ul></section><section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Pattern analysis</h3>{strongest?<><div style={{fontSize:22,fontWeight:700}}>{strongest.type}</div><div style={{marginTop:6}}>Model estimate: {strongest.confidence.toFixed(1)}%</div><p style={{opacity:.7,marginTop:8}}>{strongest.strategy}</p><p style={{fontSize:12,marginTop:10}}>Exploratory analysis only. This is not a Hybrid Engine-approved signal and cannot authorize automated purchases.</p></>:<p>Waiting for enough live observations to calculate patterns.</p>}{predictions.slice(0,5).map((p,i)=><div key={p.type+i} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderTop:'1px solid var(--general-section-2)'}}><span>{p.type} · {p.timeframe}</span><b>{p.confidence.toFixed(1)}%</b></div>)}{strongest && <button type='button' onClick={speakRecommendation} style={{marginTop:12,padding:'9px 12px',borderRadius:8,background:'#b7f34b',color:'#10170b',fontWeight:700}}>Speak recommendation (English)</button>}</section>
   </div>
   <div className={PANEL} style={{marginTop:16,display:'flex',gap:10,alignItems:'flex-start'}}><span aria-hidden='true' style={{fontSize:20}}>⚠</span><p style={{fontSize:13,opacity:.8}}>Volatility Prophet provides statistical analysis, not guaranteed forecasts. All observations are routed as research evidence only; validated automated signals remain under the Hybrid Prediction Engine's existing approval rules.</p></div>
  </div>;

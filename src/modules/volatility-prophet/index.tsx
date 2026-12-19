@@ -7,7 +7,6 @@ import { MARKETS, type Market, type Tick, type Prediction } from './types/deriv'
 import type { AdaptiveReport } from './utils/adaptiveEngine';
 import { ManipulationTracker } from './utils/manipulationTracker';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
-import { Activity, AlertTriangle, BarChart3, Radio, ShieldCheck, Waves } from 'lucide-react';
 
 const PANEL = 'border border-solid border-[var(--general-section-1)] rounded-xl p-4';
 const symbols = MARKETS;
@@ -104,7 +103,7 @@ const VolatilityProphet = () => {
  return <div className='volatility-prophet-module' style={{padding:'20px',color:'var(--text-general)',background:'var(--general-main-1)',minHeight:'70vh'}}>
   <div className={PANEL} style={{background:'var(--general-section-1)',marginBottom:16}}>
    <div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',justifyContent:'space-between'}}>
-    <div><div style={{display:'flex',alignItems:'center',gap:10}}><Waves size={26}/><h2 style={{fontSize:24,fontWeight:700}}>Volatility Prophet Analysis</h2></div><p style={{opacity:.75,marginTop:5}}>Adaptive digit intelligence · live Deriv market analysis · pattern and regime monitoring</p></div>
+    <div><div style={{display:'flex',alignItems:'center',gap:10}}><span aria-hidden='true' style={{fontSize:26}}>〰</span><h2 style={{fontSize:24,fontWeight:700}}>Volatility Prophet Analysis</h2></div><p style={{opacity:.75,marginTop:5}}>Adaptive digit intelligence · live Deriv market analysis · pattern and regime monitoring</p></div>
     <div style={{display:'flex',alignItems:'center',gap:8}}><span style={{width:9,height:9,borderRadius:20,background:connected?'#16a34a':'#dc2626'}}/><strong>{connected?'DERIV CONNECTED':'WAITING FOR DERIV'}</strong></div>
    </div>
   </div>
@@ -116,10 +115,10 @@ const VolatilityProphet = () => {
    <span style={{marginLeft:12,opacity:.7}}>{historyReady?'History loaded':'Loading market history'} · {totalTicks.toLocaleString()} live ticks received across markets</span>
   </div>
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:12,marginBottom:16}}>
-   <div className={PANEL}><Radio size={20}/><div style={{fontSize:13,opacity:.7,marginTop:8}}>Live ticks</div><strong style={{fontSize:25}}>{ticks.length}</strong></div>
-   <div className={PANEL}><Activity size={20}/><div style={{fontSize:13,opacity:.7,marginTop:8}}>Adaptive regime</div><strong style={{fontSize:20,textTransform:'capitalize'}}>{report?.regime||'Warming up'}</strong></div>
-   <div className={PANEL}><BarChart3 size={20}/><div style={{fontSize:13,opacity:.7,marginTop:8}}>Entropy</div><strong style={{fontSize:25}}>{report?report.entropy.toFixed(3):'—'}</strong></div>
-   <div className={PANEL}><ShieldCheck size={20}/><div style={{fontSize:13,opacity:.7,marginTop:8}}>Adaptive confidence</div><strong style={{fontSize:25}}>{report?report.adaptiveConfidence.toFixed(0)+'%':'—'}</strong></div>
+   <div className={PANEL}><span aria-hidden='true' style={{fontSize:20}}>◉</span><div style={{fontSize:13,opacity:.7,marginTop:8}}>Live ticks</div><strong style={{fontSize:25}}>{ticks.length}</strong></div>
+   <div className={PANEL}><span aria-hidden='true' style={{fontSize:20}}>⌁</span><div style={{fontSize:13,opacity:.7,marginTop:8}}>Adaptive regime</div><strong style={{fontSize:20,textTransform:'capitalize'}}>{report?.regime||'Warming up'}</strong></div>
+   <div className={PANEL}><span aria-hidden='true' style={{fontSize:20}}>▥</span><div style={{fontSize:13,opacity:.7,marginTop:8}}>Entropy</div><strong style={{fontSize:25}}>{report?report.entropy.toFixed(3):'—'}</strong></div>
+   <div className={PANEL}><span aria-hidden='true' style={{fontSize:20}}>◈</span><div style={{fontSize:13,opacity:.7,marginTop:8}}>Adaptive confidence</div><strong style={{fontSize:25}}>{report?report.adaptiveConfidence.toFixed(0)+'%':'—'}</strong></div>
   </div>
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:16}}>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:14}}>Digit frequency heatmap</h3><div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:8}}>{Array.from({length:10},(_,d)=>{const count=frequency.get(d)||0;return <div key={d} style={{textAlign:'center',padding:'14px 4px',borderRadius:8,background:'var(--general-section-1)',border:'1px solid var(--general-section-2)'}}><strong style={{fontSize:20}}>{d}</strong><div style={{fontSize:12,marginTop:5}}>{count}</div><div style={{height:4,borderRadius:4,background:'#16a34a',width:(count/maxFrequency*100)+'%',margin:'7px auto 0'}}/></div>})}</div><p style={{fontSize:12,opacity:.65,marginTop:10}}>Observed counts only; deviations are not proof of a future edge.</p></section>
@@ -128,7 +127,7 @@ const VolatilityProphet = () => {
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Market integrity / manipulation watch</h3><div style={{fontSize:20,fontWeight:700,textTransform:'uppercase'}}>{manipulationReport?.level || 'warming'}</div><p style={{marginTop:8}}>Anomaly score: {manipulationReport?.score?.toFixed?.(1) ?? '—'} · {manipulationReport?.signals?.length ?? 0} observations</p><ul style={{paddingLeft:18,marginTop:10}}>{(manipulationReport?.signals || []).slice(0,4).map((signal:any,i:number)=><li key={i} style={{marginBottom:5}}>{signal.description || signal.message || String(signal)}</li>)}</ul><p style={{fontSize:12,opacity:.65,marginTop:8}}>Anomaly detection is diagnostic and does not establish market manipulation.</p></section>
    <section className={PANEL}><h3 style={{fontSize:18,fontWeight:700,marginBottom:12}}>Pattern analysis</h3>{strongest?<><div style={{fontSize:22,fontWeight:700}}>{strongest.type}</div><div style={{marginTop:6}}>Model estimate: {strongest.confidence.toFixed(1)}%</div><p style={{opacity:.7,marginTop:8}}>{strongest.strategy}</p><p style={{fontSize:12,marginTop:10}}>Exploratory analysis only. This is not a Hybrid Engine-approved signal and cannot authorize automated purchases.</p></>:<p>Waiting for enough live observations to calculate patterns.</p>}{predictions.slice(0,5).map((p,i)=><div key={p.type+i} style={{display:'flex',justifyContent:'space-between',padding:'8px 0',borderTop:'1px solid var(--general-section-2)'}}><span>{p.type} · {p.timeframe}</span><b>{p.confidence.toFixed(1)}%</b></div>)}</section>
   </div>
-  <div className={PANEL} style={{marginTop:16,display:'flex',gap:10,alignItems:'flex-start'}}><AlertTriangle size={20}/><p style={{fontSize:13,opacity:.8}}>Volatility Prophet provides statistical analysis, not guaranteed forecasts. All observations are routed as research evidence only; validated automated signals remain under the Hybrid Prediction Engine's existing approval rules.</p></div>
+  <div className={PANEL} style={{marginTop:16,display:'flex',gap:10,alignItems:'flex-start'}}><span aria-hidden='true' style={{fontSize:20}}>⚠</span><p style={{fontSize:13,opacity:.8}}>Volatility Prophet provides statistical analysis, not guaranteed forecasts. All observations are routed as research evidence only; validated automated signals remain under the Hybrid Prediction Engine's existing approval rules.</p></div>
  </div>;
 };
 export default VolatilityProphet;

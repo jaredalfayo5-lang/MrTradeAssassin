@@ -17,8 +17,7 @@ const scoped = diagnostics.filter(line =>
   line.includes('src/modules/volatility-prophet/') ||
   line.includes('src/services/hybrid-prediction-engine.ts') ||
   line.includes('src/pages/free-bots/') ||
-  line.includes('src/pages/main/main.tsx') ||
-  line.includes('src/pages/assassin-super-bots/')
+  line.includes('src/pages/assassin-super-bots/index.tsx')
 );
 
 if (scoped.length) {

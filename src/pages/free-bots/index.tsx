@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./free-bots.css";
 import { ADDITIONAL_BOTS, AUTOMATED_BOTS, LICENSE_COMMENT, type FreeBot } from "./bot-manifest";
 type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 
-type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 
 const SOURCES = { ORSTAC: "https://github.com/alanvito1/ORSTAC", BINARY: "https://github.com/Tr-reny/Binary-Bot-XML" };
 
@@ -161,7 +160,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     <div className="free-bots-status" role="status">{status}</div>
 
     <div className="free-bots-grid">
-      {visibleBots.map((bot, index) => <article className="free-bot-card" key={bot.id}>
+      {visibleBots.map(bot => <article className="free-bot-card" key={bot.id}>
         <div className="free-bot-card__top"><span>{String(BOTS.indexOf(bot) + 1).padStart(2, "0")}</span><small>{bot.category}</small></div>
         <h3>{bot.name}</h3>
         <p>{bot.description}</p>

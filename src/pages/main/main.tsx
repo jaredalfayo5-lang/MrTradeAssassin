@@ -46,6 +46,7 @@ import './main.scss';
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
 const AssassinSuperBots = lazy(() => import('../assassin-super-bots'));
+const VolatilityProphet = lazy(() => import('../../modules/volatility-prophet'));
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
@@ -81,7 +82,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'assassin_super_bots'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'assassin_super_bots', 'volatility_prophet'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -530,6 +531,20 @@ const AppWrapper = observer(() => {
                                 id='id-market-scanner'
                             >
                                 <div className='market-scanner-tab-hint'>Automatic market intelligence is already running in the floating AI assistant. Open the AI circle to view live recommendations and entry explanations.</div>
+                            </div>
+
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <Localize i18n_default_text='Volatility Prophet Analysis' />
+                                    </>
+                                }
+                                id='id-volatility-prophet'
+                            >
+                                <Suspense fallback={<ChunkLoader message={localize('Loading Volatility Prophet Analysis...')} />}>
+                                    <VolatilityProphet />
+                                </Suspense>
                             </div>
                             <div
                                 label={

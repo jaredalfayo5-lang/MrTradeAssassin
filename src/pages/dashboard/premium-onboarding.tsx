@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DBOT_TABS } from '@/constants/bot-contents';
 
 type Props = {
@@ -10,14 +10,25 @@ type Props = {
 const LESSON_KEY = 'mrta.academy.completed.v1';
 const REQUIRED_LESSONS = ['market-foundations', 'contract-types', 'risk-controls', 'model-authority'];
 
+const readAcademyCompletion = () => {
+    try {
+        const saved = JSON.parse(window.localStorage.getItem(LESSON_KEY) || '[]');
+        return Array.isArray(saved) && REQUIRED_LESSONS.every(id => saved.includes(id));
+    } catch {
+        return false;
+    }
+};
+
 export default function PremiumOnboarding({ isLoggedIn, isDemoAccount, onNavigate }: Props) {
-    const academyComplete = useMemo(() => {
-        try {
-            const saved = JSON.parse(window.localStorage.getItem(LESSON_KEY) || '[]');
-            return Array.isArray(saved) && REQUIRED_LESSONS.every(id => saved.includes(id));
-        } catch {
-            return false;
-        }
+    const [academyComplete, setAcademyComplete] = useState(readAcademyCompletion);
+    useEffect(() => {
+        const refresh = () => setAcademyComplete(readAcademyCompletion());
+        window.addEventListener('mrta:academy-progress', refresh);
+        window.addEventListener('storage', refresh);
+        return () => {
+            window.removeEventListener('mrta:academy-progress', refresh);
+            window.removeEventListener('storage', refresh);
+        };
     }, []);
 
     const steps = [

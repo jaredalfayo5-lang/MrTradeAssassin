@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 
 const config = JSON.parse(fs.readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 const globalHeaders = config.headers?.find((entry) => entry.source === "/(.*)")?.headers ?? [];
@@ -33,7 +34,10 @@ assert.match(worker, /request\.headers\.get\("Authorization"\)/, "AI Worker must
 assert.match(worker, /function validPayload/, "AI Worker must validate the complete signal payload");
 assert.match(worker, /env\.AI_ENABLED !== "true"/, "AI Worker must remain disabled unless explicitly enabled");
 
-const modelReadMigration = fs.readFileSync(new URL("../supabase/migrations/20261220120000_secure_public_model_read_with_rls.sql", import.meta.url), "utf8");
+const workerSyntax = spawnSync(process.execPath, ["--input-type=module", "--check"], { input: worker, encoding: "utf8" });
+assert.equal(workerSyntax.status, 0, `AI Worker source must parse as an ES module: ${workerSyntax.stderr || workerSyntax.stdout}`);
+
+const modelReadMigration = fs.readFileSync(new URL("../supabase/migrations/20261220103214_secure_public_model_read_with_rls.sql", import.meta.url), "utf8");
 assert.match(modelReadMigration, /security invoker/i, "Public validated-model RPC must execute with caller privileges");
 assert.ok(modelReadMigration.includes("to anon, authenticated\nusing (status in ('validated', 'active'));"), "Public model reads must be restricted by RLS to validated models");
 assert.ok(modelReadMigration.includes("grant select (model_name, model_version, status, artifact, feature_schema, validation_summary)"), "Public model access must use a narrow column grant");

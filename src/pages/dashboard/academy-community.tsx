@@ -29,7 +29,7 @@ const AcademyCommunity = () => {
             return next;
         });
     };
-    return <section className='ta-academy' aria-labelledby='ta-academy-title'>
+    return <section className='ta-academy' aria-labelledby='ta-academy-title' aria-busy={!ready}>
         <div className='ta-academy__header'>
             <div><span className='ta-academy__eyebrow'>MRTRADEASSASSIN LEARNING CENTER</span><h2 id='ta-academy-title'>ASSASSIN ACADEMY</h2><p>Practical lessons for understanding markets, contracts, risk controls and AI signal authority.</p></div>
             <div className='ta-academy__progress' aria-label={`Learning progress ${progress}%`}><strong>{progress}%</strong><span>{completed.length} of {LESSONS.length} lessons complete</span><div className='ta-academy__track'><span style={{ width: `${progress}%` }} /></div></div>
@@ -44,7 +44,7 @@ const AcademyCommunity = () => {
                         <span className='ta-academy__lesson-copy'><strong>{lesson.title}</strong><small>{lesson.level} · {lesson.duration}</small></span>
                         <span className='ta-academy__lesson-state'>{isComplete ? 'COMPLETED' : isExpanded ? 'OPEN' : 'VIEW LESSON'}</span>
                     </button>
-                    {isExpanded && <div className='ta-academy__lesson-body'><p>{lesson.summary}</p><ul>{lesson.points.map(point => <li key={point}>{point}</li>)}</ul><button type='button' className='ta-academy__complete' onClick={() => toggleComplete(lesson.id)}>{isComplete ? 'MARK AS NOT COMPLETE' : 'MARK LESSON COMPLETE'}</button></div>}
+                    {isExpanded && <div className='ta-academy__lesson-body'><p>{lesson.summary}</p><ul>{lesson.points.map(point => <li key={point}>{point}</li>)}</ul><button type='button' className='ta-academy__complete' disabled={!ready} onClick={() => toggleComplete(lesson.id)}>{!ready ? 'LOADING PROGRESS…' : isComplete ? 'MARK AS NOT COMPLETE' : 'MARK LESSON COMPLETE'}</button></div>}
                 </article>;
             })}
         </div>

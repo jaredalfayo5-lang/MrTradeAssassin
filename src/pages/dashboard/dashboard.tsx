@@ -11,10 +11,10 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-import CommandCenter from './command-center';
-import BacktestingLab from './backtesting-lab';
-import AcademyCommunity from './academy-community';
-import PremiumOnboarding from './premium-onboarding';
+const CommandCenter = React.lazy(() => import('./command-center'));
+const BacktestingLab = React.lazy(() => import('./backtesting-lab'));
+const AcademyCommunity = React.lazy(() => import('./academy-community'));
+const PremiumOnboarding = React.lazy(() => import('./premium-onboarding'));
 import { appendSuperAITick, getSuperAIMarketData, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
@@ -135,6 +135,43 @@ type TMobileIconGuide = {
     handleTabChange: (active_number: number) => void;
 };
 
+// Keep below-the-fold dashboard modules out of the initial render and defer
+// their code chunks until the user approaches them. Browsers without
+// IntersectionObserver retain the normal eager-render fallback.
+const DeferredDashboardModule = ({ children }: { children: React.ReactNode }) => {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [visible, setVisible] = useState(false);
+
+    useEffect(() => {
+        const node = containerRef.current;
+        if (!node) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            setVisible(true);
+            return;
+        }
+        const observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) {
+                setVisible(true);
+                observer.disconnect();
+            }
+        }, { rootMargin: '600px 0px' });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <div ref={containerRef}>
+            {visible ? (
+                <React.Suspense fallback={<div role='status' aria-live='polite' className='ta-module-loading'>Loading module…</div>}>
+                    {children}
+                </React.Suspense>
+            ) : (
+                <div className='ta-module-loading' aria-hidden='true' />
+            )}
+        </div>
+    );
+};
+
 const DashboardComponent = observer(({ handleTabChange }: TMobileIconGuide) => {
     const { load_modal, dashboard, client } = useStore();
     const { dashboard_strategies } = load_modal;
@@ -150,7 +187,7 @@ const DashboardComponent = observer(({ handleTabChange }: TMobileIconGuide) => {
                 })}
             >
                 <div className='tab__dashboard__content'>
-                    <div className='ta-dashboard-upgrade'><PremiumOnboarding isLoggedIn={client.is_logged_in} isDemoAccount={!!client.is_virtual} onNavigate={handleTabChange} /><CommandCenter /><BacktestingLab /><AcademyCommunity /><SignalCenter onLoaded={() => handleTabChange(DBOT_TABS.BOT_BUILDER)}/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['AI Market Scanner',DBOT_TABS.MARKET_SCANNER],['Assassin Super Bots',DBOT_TABS.ASSASSIN_SUPER_BOTS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
+                    <div className='ta-dashboard-upgrade'><DeferredDashboardModule><PremiumOnboarding isLoggedIn={client.is_logged_in} isDemoAccount={!!client.is_virtual} onNavigate={handleTabChange} /></DeferredDashboardModule><DeferredDashboardModule><CommandCenter /></DeferredDashboardModule><DeferredDashboardModule><BacktestingLab /></DeferredDashboardModule><DeferredDashboardModule><AcademyCommunity /></DeferredDashboardModule><DeferredDashboardModule><SignalCenter onLoaded={() => handleTabChange(DBOT_TABS.BOT_BUILDER)}/></DeferredDashboardModule><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['AI Market Scanner',DBOT_TABS.MARKET_SCANNER],['Assassin Super Bots',DBOT_TABS.ASSASSIN_SUPER_BOTS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
                     {client.is_logged_in && (
                         <Announcements is_mobile={!isDesktop} is_tablet={isTablet} handleTabChange={handleTabChange} />
                     )}

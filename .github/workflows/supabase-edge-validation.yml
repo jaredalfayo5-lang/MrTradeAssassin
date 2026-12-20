@@ -29,10 +29,10 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check model trainer
-        run: deno check supabase/functions/deriv-model-trainer/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
       - name: Type-check live forecast recorder
-        run: deno check supabase/functions/live-forecast-recorder/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/live-forecast-recorder/index.ts
       - name: Type-check AI market intelligence
-        run: deno check supabase/functions/ai-market-intelligence/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/ai-market-intelligence/index.ts
       - name: Type-check rate-limit-safe tick collector
-        run: deno check supabase/functions/deriv-tick-collector/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/deriv-tick-collector/index.ts

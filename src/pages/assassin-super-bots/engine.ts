@@ -536,6 +536,8 @@ export class AssassinSuperBotsEngine {
             this.message = `Settled ${current.market}: ${updated.status} (${profit >= 0 ? '+' : ''}${round(profit)} ${this.currency}).`;
         }
         this.trades = [...this.trades]; this.trades[index] = updated;
+        const dailyLossBlock = this.dailyLossBlockReason();
+        if (dailyLossBlock) { this.emergencyStop(); this.message = dailyLossBlock; }
         this.emit();
     }
 }

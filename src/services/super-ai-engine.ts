@@ -5,6 +5,7 @@
 import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { requestAIReview } from '@/services/ai-intelligence-service';
+export { getLatestAIReview } from '@/services/ai-intelligence-service';
 import { analyzeAIMarket, evaluateAISignal, type AIBotFamily, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
 export { MIN_LIVE_TICKS };
 

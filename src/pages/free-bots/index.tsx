@@ -7,15 +7,6 @@ type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 const SOURCES = { ORSTAC: "https://github.com/alanvito1/ORSTAC", BINARY: "https://github.com/Tr-reny/Binary-Bot-XML" };
 
 const BASE_BOTS: BaseFreeBot[] = [
-  { id:"dp-01",name:"MrTradeAssassin DollarPrinter — Original",category:"DollarPrinter",risk:"High",description:"DollarPrinter-family community strategy XML. Imported as an editable DBot workspace.",source:"Bots_XML/D/$DollarprinterbotOrignal$.xml" },
-  { id:"dp-02",name:"MrTradeAssassin DollarPrinter — Original V2",category:"DollarPrinter",risk:"High",description:"Alternate DollarPrinter-family strategy file.",source:"Bots_XML/D/$DollarprinterbotOrignal$ (1) (1).xml" },
-  { id:"dp-03",name:"MrTradeAssassin DollarPrinter — Candle Mine",category:"DollarPrinter",risk:"Moderate",description:"Candle-oriented DollarPrinter-family strategy.",source:"Bots_XML/D/DOLLAR PRINTER CANDLE MINE 2.xml" },
-  { id:"dp-04",name:"MrTradeAssassin DollarPrinter — KE",category:"DollarPrinter",risk:"High",description:"DollarPrinter community strategy variant.",source:"Bots_XML/D/Dollar printer ke .xml" },
-  { id:"dp-05",name:"MrTradeAssassin DollarPrinter — Binary",category:"DollarPrinter",risk:"High",description:"Binary-contract DollarPrinter-family strategy.",source:"Bots_XML/D/Dollar printer 💸💹binary-bot.xml" },
-  { id:"dp-06",name:"MrTradeAssassin DollarPrinter — FX Candle",category:"DollarPrinter",risk:"Moderate",description:"Candle-based DollarPrinter-family strategy.",source:"Bots_XML/D/dollar printer fx candle mine.xml" },
-  { id:"dp-07",name:"MrTradeAssassin New Dollar Printer — VXY",category:"DollarPrinter",risk:"High",description:"VXY community strategy variant.",source:"Bots_XML/N/New Dollar Printer Bot.VXY(@$).xml" },
-  { id:"dp-08",name:"MrTradeAssassin New Dollar Printer — Stake List",category:"DollarPrinter",risk:"High",description:"VXY stake-list strategy variant.",source:"Bots_XML/N/New Dollar Printer Bot.VXY(@$ Stake List.xml" },
-
   { id:"ind-01",name:"MrTradeAssassin RSI 10 / SMA 50",category:"Indicators",risk:"Moderate",description:"RSI and moving-average confirmation strategy.",source:"Bots_XML/0-9/1-CALL RSI10 SMA50 LESS-OK.xml" },
   { id:"ind-02",name:"MrTradeAssassin RSI Candle Signal",category:"Indicators",risk:"Moderate",description:"RSI-based candle confirmation strategy.",source:"Bots_XML/0-9/0_Danh tia_1_Bot_RSI_Call_tes_Suu tam_Nen Xanh_OK-Nghi Loss 60s.xml" },
   { id:"ind-03",name:"MrTradeAssassin RSI Smart Stop",category:"Indicators",risk:"Moderate",description:"RSI strategy with manual stop logic.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Nên đỏ Stop_Smart_Manual Stop Loss_Name.xml" },

@@ -305,14 +305,14 @@ export class AssassinSuperBotsEngine {
         this.failedSubscriptionCount = 0;
         this.historyReadySymbols.clear();
         this.lastStartupDurationMs = null;
-        this.message = 'Connecting to the Hybrid Prediction Engine and Deriv markets…'; this.emit();
+        this.message = 'Connecting to the AI Prediction Engine and Deriv markets…'; this.emit();
         // A slow or unavailable model registry must not block live market scanning.
         // Only approved models can produce executable predictions.
         void loadValidatedSuperAIModels().then(count => {
             this.validatedModelCount = count;
             if (this.started) {
                 this.message = count > 0
-                    ? `Loaded ${count} approved Hybrid Engine model(s). Live market scanning is active.`
+                    ? `Loaded ${count} approved AI Prediction Engine model(s). Live market scanning is active.`
                     : 'Live market scanning is active, but no model has passed validation yet. Bots remain in HOLD-only mode.';
                 this.emit();
             }
@@ -436,7 +436,7 @@ export class AssassinSuperBotsEngine {
                 ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`
                 : ` All ${subscribedMarkets} available market streams connected.`;
             this.message = (this.validatedModelCount > 0
-                ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; Hybrid Engine scanning is active.`
+                ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; AI Prediction Engine scanning is active.`
                 : 'Live Deriv streams connected. No model has passed validation yet; scanners are active in HOLD-only mode and will not place unvalidated trades.') + feedStatus;
             this.emit();
         });

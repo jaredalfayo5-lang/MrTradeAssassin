@@ -102,7 +102,10 @@ Deno.serve(async (req: Request) => {
       return json({ error: "invalid_openai_output" }, 502, corsOrigin);
     }
     const auditIdentity = accountId || String(accounts[0]?.account_id ?? "unselected-account");
-    const auditDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(auditIdentity));
+    const auditHmacKey = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(SERVICE_ROLE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+    );
+    const auditDigest = await crypto.subtle.sign("HMAC", auditHmacKey, new TextEncoder().encode(auditIdentity));
     const auditAccountKey = Array.from(new Uint8Array(auditDigest), byte => byte.toString(16).padStart(2, "0")).join("");
     const auditResponse = await fetch(SUPABASE_URL + "/rest/v1/ai_market_intelligence_reviews", {
       method: "POST",

@@ -4,7 +4,7 @@ import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './eng
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { parseStrategySettings } from '@/services/strategy-settings.service';
 import { selectAccountTrades } from '@/services/account-trade-scope.service';
-import { getLatestAIReview } from '@/services/super-ai-engine';
+import { getHybridBestSignal, getLatestAIReview } from '@/services/super-ai-engine';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'AI Prediction Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
@@ -23,6 +23,7 @@ export default function AssassinSuperBots() {
     const [error, setError] = React.useState('');
     const [showMarkets, setShowMarkets] = React.useState(false);
     const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
+    const [signalLoadStatus, setSignalLoadStatus] = React.useState('');
     const isDemo = !!isAuthorized && isConfirmedDemoAccount(authData);
     const isReal = !!isAuthorized && !isDemo;
     const activeLoginId = String((authData as any)?.loginid || '');
@@ -76,6 +77,36 @@ export default function AssassinSuperBots() {
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
     React.useEffect(() => {
+        const handleLoadResult = (event: Event) => {
+            const detail = (event as CustomEvent<{ ok?: boolean; message?: string }>).detail;
+            setSignalLoadStatus(detail?.message || (detail?.ok ? 'Signal loaded.' : 'Signal could not be loaded.'));
+        };
+        window.addEventListener('trade-assassin:approved-signal-load-result', handleLoadResult);
+        return () => window.removeEventListener('trade-assassin:approved-signal-load-result', handleLoadResult);
+    }, []);
+    const loadStrongestApprovedSignal = () => {
+        setSignalLoadStatus('Checking current markets for an approved AI signal…');
+        const candidates = snapshot.markets.map(market => ({ market, best: getHybridBestSignal(market.symbol) }))
+            .filter(item => item.best?.decision.status === 'SIGNAL' && item.best.decision.prediction)
+            .sort((a, b) => (b.best?.decision.prediction?.score || 0) - (a.best?.decision.prediction?.score || 0));
+        const selectedSignal = candidates[0];
+        if (!selectedSignal?.best?.decision.prediction) {
+            setSignalLoadStatus('No approved signal is currently available. WATCH and rejected candidates cannot be loaded.');
+            return;
+        }
+        const prediction = selectedSignal.best.decision.prediction;
+        window.dispatchEvent(new CustomEvent('trade-assassin:load-approved-signal', {
+            detail: {
+                symbol: selectedSignal.market.symbol,
+                contractType: prediction.type,
+                barrier: prediction.barrier,
+                predictedClass: prediction.predictedClass,
+                botId: selectedSignal.best.botId,
+            },
+        }));
+        setSignalLoadStatus('Approved signal found. Preparing native DBot Builder settings; no trade will be started.');
+    };
+    React.useEffect(() => {
         const selectHybridBot = (event: Event) => {
             const botId = String((event as CustomEvent<{ botId?: string }>).detail?.botId || '');
             if (BOT_DEFS.some(bot => bot.id === botId)) setSelected(botId as AssassinBotId);
@@ -110,8 +141,10 @@ export default function AssassinSuperBots() {
             <div className="as-wrap">
                 <header className="as-hero">
                     <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four contract families. One AI Prediction Engine combines approved model output, technical alignment and adaptive market-regime checks across the live Deriv feed.</div></div></div>
-                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
+                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button gold" disabled={!isAuthorized || !snapshot.markets.length} onClick={loadStrongestApprovedSignal}>LOAD APPROVED SIGNAL INTO DBOT</button><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
+
+                {signalLoadStatus && <div className="as-status" role="status" aria-live="polite">{signalLoadStatus}</div>}
 
                 <section className="as-stats">
                     <div className="as-stat"><span>ACTIVE BOTS</span><strong>{activeBots} / 4</strong></div>

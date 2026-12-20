@@ -17,9 +17,21 @@ export type TradeRecord = {
     proposalLatencyMs?: number; buyLatencyMs?: number;
     signalToPurchaseMs?: number; tickToPurchaseMs?: number; settlementDurationMs?: number;
 };
+export type EngineDiagnostics = {
+    expectedMarkets: number;
+    availableStreams: number;
+    failedSubscriptions: number;
+    freshMarkets: number;
+    staleMarkets: number;
+    historyReadyMarkets: number;
+    approvedModels: number;
+    lastTickAt: number | null;
+    startupDurationMs: number | null;
+};
 export type EngineSnapshot = {
     markets: Market[]; ticks: Record<string, number>; configs: Record<AssassinBotId, BotConfig>;
-    trades: TradeRecord[]; riskSettings: RiskSettings; connected: boolean; scanning: boolean; message: string;
+    trades: TradeRecord[]; riskSettings: RiskSettings; diagnostics: EngineDiagnostics;
+    connected: boolean; scanning: boolean; message: string;
 };
 const IDS: AssassinBotId[] = ['over-under', 'even-odd', 'matches-differs', 'rise-fall'];
 const STORAGE_KEY = 'mrta.assassin-super-bots.v3';
@@ -66,6 +78,11 @@ export class AssassinSuperBotsEngine {
     private startPromise: Promise<void> | null = null;
     private currency = 'USD';
     private validatedModelCount = 0;
+    private availableStreamCount = 0;
+    private failedSubscriptionCount = 0;
+    private historyReadySymbols = new Set<string>();
+    private startupStartedAt: number | null = null;
+    private lastStartupDurationMs: number | null = null;
 
     constructor() {
         const stored = readStored();
@@ -83,7 +100,24 @@ export class AssassinSuperBotsEngine {
     snapshot(): EngineSnapshot {
         const latest: Record<string, number> = {};
         this.ticks.forEach((values, symbol) => { if (values.length) latest[symbol] = values[values.length - 1]; });
-        return { markets: this.markets, ticks: latest, configs: this.configs, trades: this.trades, riskSettings: this.riskSettings, connected: this.connected, scanning: IDS.some(id => this.configs[id].enabled), message: this.message };
+        const now = Date.now();
+        const freshMarkets = this.markets.filter(market => {
+            const receivedAt = this.tickReceivedAt.get(market.symbol) || 0;
+            return receivedAt > 0 && now >= receivedAt && now - receivedAt <= 15000;
+        }).length;
+        const tickTimes = Array.from(this.tickReceivedAt.values());
+        const diagnostics: EngineDiagnostics = {
+            expectedMarkets: this.markets.length,
+            availableStreams: this.availableStreamCount,
+            failedSubscriptions: this.failedSubscriptionCount,
+            freshMarkets,
+            staleMarkets: Math.max(0, this.markets.length - freshMarkets),
+            historyReadyMarkets: this.historyReadySymbols.size,
+            approvedModels: this.validatedModelCount,
+            lastTickAt: tickTimes.length ? Math.max(...tickTimes) : null,
+            startupDurationMs: this.lastStartupDurationMs,
+        };
+        return { markets: this.markets, ticks: latest, configs: this.configs, trades: this.trades, riskSettings: this.riskSettings, diagnostics, connected: this.connected, scanning: IDS.some(id => this.configs[id].enabled), message: this.message };
     }
     private emit(persist = true) { if (persist) this.persist(); const state = this.snapshot(); this.listeners.forEach(listener => listener(state)); }
     private persist() {
@@ -182,6 +216,11 @@ export class AssassinSuperBotsEngine {
         this.stopMarketFeed(); this.emit();
     }
     private async startMarketFeed() {
+        this.startupStartedAt = Date.now();
+        this.availableStreamCount = 0;
+        this.failedSubscriptionCount = 0;
+        this.historyReadySymbols.clear();
+        this.lastStartupDurationMs = null;
         this.message = 'Connecting to the Hybrid Prediction Engine and Deriv markets…'; this.emit();
         // A slow or unavailable model registry must not block live market scanning.
         // Only approved models can produce executable predictions.
@@ -215,6 +254,7 @@ export class AssassinSuperBotsEngine {
             symbol: item.symbol, display_name: item.display_name,
             pip_size: (() => { const pip = safeNumber(item.pip_size ?? item.pip, 2); return pip > 0 && pip < 1 ? Math.max(0, Math.round(-Math.log10(pip))) : Math.max(0, Math.round(pip)); })(),
         }));
+        this.emit(false);
         this.ticks = new Map(this.markets.map(market => [market.symbol, []]));
         this.tickTimes = new Map(this.markets.map(market => [market.symbol, []]));
         this.tickReceivedAt = new Map();
@@ -233,6 +273,7 @@ export class AssassinSuperBotsEngine {
                 ]);
                 const seededBars: PriceBar[] = (candleResponse?.candles || []).map((bar: any) => ({ epoch: safeNumber(bar.epoch), open: safeNumber(bar.open), high: safeNumber(bar.high), low: safeNumber(bar.low), close: safeNumber(bar.close) })).filter((bar: PriceBar) => bar.epoch && bar.close > 0);
                 if (seededBars.length) this.bars.set(market.symbol, seededBars.slice(-120));
+                if (seededBars.length) this.historyReadySymbols.add(market.symbol);
                 const history = tickResponse?.history;
                 if (history?.prices?.length && history?.times?.length) {
                     const pairs = history.prices.map((price: any, index: number) => ({ quote: safeNumber(price, NaN), time: safeNumber(history.times[index]) * 1000 })).filter((item: any) => Number.isFinite(item.quote) && item.time > 0);
@@ -262,7 +303,9 @@ export class AssassinSuperBotsEngine {
                 if (subscriptionId) this.tickSubscriptionIds.push(String(subscriptionId));
                 if (response?.tick) this.onTick(response.tick);
                 subscribedMarkets += 1;
+                this.availableStreamCount = subscribedMarkets;
                 if (subscribedMarkets === 1) resolveFirstUsableStream();
+                this.emit(false);
             } catch (error: any) {
                 const code = String(error?.error?.code || error?.code || '');
                 const detail = String(error?.error?.message || error?.message || 'subscription failed');
@@ -270,10 +313,14 @@ export class AssassinSuperBotsEngine {
                 // The shared WebSocket listener can reuse that stream without a duplicate subscription.
                 if (/already.?subscribed/i.test(detail) || /already.?subscribed/i.test(code)) {
                     subscribedMarkets += 1;
+                    this.availableStreamCount = subscribedMarkets;
                     if (subscribedMarkets === 1) resolveFirstUsableStream();
+                    this.emit(false);
                     return;
                 }
                 subscriptionFailures.push(`${market.display_name}: ${detail}`);
+                this.failedSubscriptionCount = subscriptionFailures.length;
+                this.emit(false);
             }
         });
         const allSubscriptions = Promise.allSettled(this.tickRequests).then(() => {
@@ -281,6 +328,8 @@ export class AssassinSuperBotsEngine {
                 this.stopMarketFeed();
                 throw new Error(subscriptionFailures[0] || 'Deriv did not provide any usable market tick streams. Reconnect and retry.');
             }
+            this.lastStartupDurationMs = this.startupStartedAt ? Date.now() - this.startupStartedAt : null;
+            this.startupStartedAt = null;
             const feedStatus = subscriptionFailures.length
                 ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`
                 : ` All ${subscribedMarkets} available market streams connected.`;

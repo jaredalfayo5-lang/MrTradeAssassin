@@ -11,6 +11,8 @@ on:
       - 'src/services/__tests__/historical-backtest.service.test.ts'
       - 'src/services/market-scanner.service.ts'
       - 'src/services/__tests__/market-scanner.service.test.ts'
+      - 'src/services/continuous-market-intelligence.service.ts'
+      - 'src/services/__tests__/continuous-market-intelligence.service.test.ts'
   pull_request:
     paths:
       - 'src/pages/market-scanner/**'
@@ -19,6 +21,8 @@ on:
       - 'src/services/__tests__/historical-backtest.service.test.ts'
       - 'src/services/market-scanner.service.ts'
       - 'src/services/__tests__/market-scanner.service.test.ts'
+      - 'src/services/continuous-market-intelligence.service.ts'
+      - 'src/services/__tests__/continuous-market-intelligence.service.test.ts'
       - 'src/pages/main/main.tsx'
       - 'src/constants/bot-contents.ts'
       - '.github/workflows/market-scanner-validation.yml'

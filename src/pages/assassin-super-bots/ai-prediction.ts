@@ -1,8 +1,8 @@
 /**
- * Internal supervised-model specialist used only by the Hybrid Prediction Engine.
+ * Internal supervised-model specialist used only by the AI Prediction Engine.
  *
  * This module returns a model candidate, never an authorized trading signal.
- * The Hybrid Prediction Engine must apply live technical, adaptive-regime and
+ * The AI Prediction Engine must apply live technical, adaptive-regime and
  * validation gates before any bot or scanner can consume the candidate.
  */
 export type AIBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';

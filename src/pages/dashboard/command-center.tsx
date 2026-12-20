@@ -3,6 +3,7 @@ import { getAssassinSuperBotsEngine, type EngineSnapshot } from '../assassin-sup
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
+import { selectAccountTrades } from '@/services/account-trade-scope.service';
 
 const money = (value: number, currency: string) => `${currency} ${value.toFixed(2)}`;
 const number = (value: number) => new Intl.NumberFormat().format(value);
@@ -16,7 +17,7 @@ export default function CommandCenter() {
     React.useEffect(() => { if (authData) engine.setAccount(authData); }, [engine, authData]);
 
     const loginId = String(authData?.loginid || '');
-    const accountTrades = snapshot.trades.filter(trade => !!loginId && trade.accountLoginId === loginId);
+    const accountTrades = selectAccountTrades(snapshot.trades, loginId);
     const settled = accountTrades.filter(trade => trade.status === 'WON' || trade.status === 'LOST');
     const wins = settled.filter(trade => trade.status === 'WON').length;
     const losses = settled.filter(trade => trade.status === 'LOST').length;

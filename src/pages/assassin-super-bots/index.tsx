@@ -3,6 +3,7 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { parseStrategySettings } from '@/services/strategy-settings.service';
+import { selectAccountTrades } from '@/services/account-trade-scope.service';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Hybrid Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
@@ -24,7 +25,7 @@ export default function AssassinSuperBots() {
     const isDemo = !!isAuthorized && isConfirmedDemoAccount(authData);
     const isReal = !!isAuthorized && !isDemo;
     const activeLoginId = String((authData as any)?.loginid || '');
-    const trades = activeLoginId ? snapshot.trades.filter(trade => trade.accountLoginId === activeLoginId) : [];
+    const trades = selectAccountTrades(snapshot.trades, activeLoginId);
     const wins = trades.filter(trade => trade.status === 'WON').length;
     const losses = trades.filter(trade => trade.status === 'LOST').length;
     const open = trades.filter(trade => trade.status === 'OPEN').length;

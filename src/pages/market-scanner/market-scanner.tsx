@@ -27,7 +27,7 @@ type ActiveSymbol = {
 
 type ScannerSymbol = ActiveSymbol & { symbol: string; display_name: string };
 type ScanDiagnostics = {
-    discoveredMarkets: number; subscribedMarkets: number; liveTicks: number;
+    discoveredMarkets: number; subscribedMarkets: number; failedMarkets: number; liveTicks: number;
     candleHistories: number; contractsChecked: number; qualifiedSetups: number;
     lastAnalysisAt: number | null; blocker: string;
 };
@@ -315,10 +315,11 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     successfulSubscriptions++;
                 }
             }));
+            const failedSubscriptions = subscriptionResults.filter(result => result.status === 'rejected').length;
             subscriptionResults.forEach((result, index) => {
                 if (result.status === 'rejected') console.warn(`Market scanner could not subscribe to ${symbols[index]?.symbol}:`, result.reason);
             });
-            setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions,
+            setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions, failedMarkets: failedSubscriptions,
                 blocker: `Live stream active on ${successfulSubscriptions} markets. Loading indicator history and checking contracts…` }));
 
             if (currentSession !== session.current) return;
@@ -639,6 +640,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 <div><span>Live ticks received</span><strong>{diagnostics.liveTicks.toLocaleString()}</strong></div>
                 <div><span>History ready</span><strong>{diagnostics.candleHistories}/{diagnostics.discoveredMarkets || 0}</strong></div>
                 <div><span>Contracts checked</span><strong>{diagnostics.contractsChecked}</strong></div>
+                <div><span>Stream failures</span><strong>{diagnostics.failedMarkets}</strong></div>
             </section>
 
             <section className='market-scanner__recommendations' aria-live='polite'>

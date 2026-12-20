@@ -7,23 +7,23 @@ type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 const SOURCES = { ORSTAC: "https://github.com/alanvito1/ORSTAC", BINARY: "https://github.com/Tr-reny/Binary-Bot-XML" };
 
 const BASE_BOTS: BaseFreeBot[] = [
-  { id:"dp-01",name:"MrTradeAssassin DollarPrinter — Original",category:"DollarPrinter",risk:"High",description:"DollarPrinter-family community strategy XML. Imported as an editable DBot workspace.",source:"Bots_XML/D/$DollarprinterbotOrignal$.xml" },
-  { id:"dp-02",name:"MrTradeAssassin DollarPrinter — Original V2",category:"DollarPrinter",risk:"High",description:"Alternate DollarPrinter-family strategy file.",source:"Bots_XML/D/$DollarprinterbotOrignal$ (1) (1).xml" },
-  { id:"dp-03",name:"MrTradeAssassin DollarPrinter — Candle Mine",category:"DollarPrinter",risk:"Moderate",description:"Candle-oriented DollarPrinter-family strategy.",source:"Bots_XML/D/DOLLAR PRINTER CANDLE MINE 2.xml" },
-  { id:"dp-04",name:"MrTradeAssassin DollarPrinter — KE",category:"DollarPrinter",risk:"High",description:"DollarPrinter community strategy variant.",source:"Bots_XML/D/Dollar printer ke .xml" },
-  { id:"dp-05",name:"MrTradeAssassin DollarPrinter — Binary",category:"DollarPrinter",risk:"High",description:"Binary-contract DollarPrinter-family strategy.",source:"Bots_XML/D/Dollar printer 💸💹binary-bot.xml" },
-  { id:"dp-06",name:"MrTradeAssassin DollarPrinter — FX Candle",category:"DollarPrinter",risk:"Moderate",description:"Candle-based DollarPrinter-family strategy.",source:"Bots_XML/D/dollar printer fx candle mine.xml" },
-  { id:"dp-07",name:"MrTradeAssassin New Dollar Printer — VXY",category:"DollarPrinter",risk:"High",description:"VXY community strategy variant.",source:"Bots_XML/N/New Dollar Printer Bot.VXY(@$).xml" },
-  { id:"dp-08",name:"MrTradeAssassin New Dollar Printer — Stake List",category:"DollarPrinter",risk:"High",description:"VXY stake-list strategy variant.",source:"Bots_XML/N/New Dollar Printer Bot.VXY(@$ Stake List.xml" },
+  { id:"ind-01",name:"MrTradeAssassin Candle Miner",category:"Indicators",risk:"Moderate",description:"Candle and trend confirmation strategy.",source:"Bundled MrTradeAssassin strategy 01" },
+  { id:"ind-02",name:"MrTradeAssassin Precision Candle",category:"Indicators",risk:"Moderate",description:"Alternative candle-based entry strategy.",source:"Bundled MrTradeAssassin strategy 02" },
+  { id:"ind-03",name:"MrTradeAssassin Trend Pulse",category:"Indicators",risk:"High",description:"Trend-sensitive strategy with configurable risk controls.",source:"Bundled MrTradeAssassin strategy 03" },
+  { id:"ind-04",name:"MrTradeAssassin Smart Entry",category:"Indicators",risk:"Moderate",description:"Signal-confirmation strategy for manual review.",source:"Bundled MrTradeAssassin strategy 04" },
+  { id:"ind-05",name:"MrTradeAssassin Market Compass",category:"Indicators",risk:"Moderate",description:"Multi-condition indicator strategy.",source:"Bundled MrTradeAssassin strategy 05" },
+  { id:"ind-06",name:"MrTradeAssassin Momentum Lens",category:"Indicators",risk:"Moderate",description:"Momentum and moving-average strategy.",source:"Bundled MrTradeAssassin strategy 06" },
+  { id:"ind-07",name:"MrTradeAssassin Signal Matrix",category:"Indicators",risk:"Moderate",description:"Multi-timeframe indicator strategy.",source:"Bundled MrTradeAssassin strategy 07" },
+  { id:"ind-08",name:"MrTradeAssassin Trend Sentinel",category:"Indicators",risk:"High",description:"Trend-following strategy with configurable settings.",source:"Bundled MrTradeAssassin strategy 08" },
 
-  { id:"ind-01",name:"MrTradeAssassin RSI 10 / SMA 50",category:"Indicators",risk:"Moderate",description:"RSI and moving-average confirmation strategy.",source:"Bots_XML/0-9/1-CALL RSI10 SMA50 LESS-OK.xml" },
-  { id:"ind-02",name:"MrTradeAssassin RSI Candle Signal",category:"Indicators",risk:"Moderate",description:"RSI-based candle confirmation strategy.",source:"Bots_XML/0-9/0_Danh tia_1_Bot_RSI_Call_tes_Suu tam_Nen Xanh_OK-Nghi Loss 60s.xml" },
-  { id:"ind-03",name:"MrTradeAssassin RSI Smart Stop",category:"Indicators",risk:"Moderate",description:"RSI strategy with manual stop logic.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Nên đỏ Stop_Smart_Manual Stop Loss_Name.xml" },
-  { id:"ind-04",name:"MrTradeAssassin RSI Trend Entry",category:"Indicators",risk:"Moderate",description:"RSI trend-entry strategy.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Vao lenh cham_OK_Name.xml" },
-  { id:"ind-05",name:"MrTradeAssassin Bollinger V3",category:"Indicators",risk:"Moderate",description:"Bollinger-band entry logic.",source:"Bots_XML/0-9/2 -MyBot -BollingerV3_Cham Dang test(5).xml" },
-  { id:"ind-06",name:"MrTradeAssassin Bollinger / SMA",category:"Indicators",risk:"Moderate",description:"Bollinger bands with SMA confirmation.",source:"Bots_XML/0-9/2-MyBot -Bollinger 20-2-2 -SMA9-18-D15s-V2.xml" },
-  { id:"ind-07",name:"MrTradeAssassin Bollinger Multi-Timeframe",category:"Indicators",risk:"Moderate",description:"Multi-timeframe Bollinger strategy.",source:"Bots_XML/B/BOT BOLLINGER M1 M5 M15 FOX TRADER.xml" },
-  { id:"ind-08",name:"MrTradeAssassin Bollinger Bands",category:"Indicators",risk:"Moderate",description:"Bollinger-band strategy.",source:"Bots_XML/B/Bandas de Bollinger (Versao 1.1).xml" },
+  { id:"ind-16",name:"MrTradeAssassin RSI 10 / SMA 50",category:"Indicators",risk:"Moderate",description:"RSI and moving-average confirmation strategy.",source:"Bots_XML/0-9/1-CALL RSI10 SMA50 LESS-OK.xml" },
+  { id:"ind-17",name:"MrTradeAssassin RSI Candle Signal",category:"Indicators",risk:"Moderate",description:"RSI-based candle confirmation strategy.",source:"Bots_XML/0-9/0_Danh tia_1_Bot_RSI_Call_tes_Suu tam_Nen Xanh_OK-Nghi Loss 60s.xml" },
+  { id:"ind-18",name:"MrTradeAssassin RSI Smart Stop",category:"Indicators",risk:"Moderate",description:"RSI strategy with manual stop logic.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Nên đỏ Stop_Smart_Manual Stop Loss_Name.xml" },
+  { id:"ind-19",name:"MrTradeAssassin RSI Trend Entry",category:"Indicators",risk:"Moderate",description:"RSI trend-entry strategy.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Vao lenh cham_OK_Name.xml" },
+  { id:"ind-20",name:"MrTradeAssassin Bollinger V3",category:"Indicators",risk:"Moderate",description:"Bollinger-band entry logic.",source:"Bots_XML/0-9/2 -MyBot -BollingerV3_Cham Dang test(5).xml" },
+  { id:"ind-21",name:"MrTradeAssassin Bollinger / SMA",category:"Indicators",risk:"Moderate",description:"Bollinger bands with SMA confirmation.",source:"Bots_XML/0-9/2-MyBot -Bollinger 20-2-2 -SMA9-18-D15s-V2.xml" },
+  { id:"ind-22",name:"MrTradeAssassin Bollinger Multi-Timeframe",category:"Indicators",risk:"Moderate",description:"Multi-timeframe Bollinger strategy.",source:"Bots_XML/B/BOT BOLLINGER M1 M5 M15 FOX TRADER.xml" },
+  { id:"ind-23",name:"MrTradeAssassin Bollinger Bands",category:"Indicators",risk:"Moderate",description:"Bollinger-band strategy.",source:"Bots_XML/B/Bandas de Bollinger (Versao 1.1).xml" },
   { id:"ind-09",name:"MrTradeAssassin Bollinger M1 / M5 / M15",category:"Indicators",risk:"Moderate",description:"Multi-timeframe Bollinger analysis.",source:"Bots_XML/B/Binary Bollinger Band Time frame M1 M5 M15.xml" },
   { id:"ind-10",name:"MrTradeAssassin SMA / EMA / BB",category:"Indicators",risk:"Moderate",description:"Combined moving-average and Bollinger confirmation.",source:"Bots_XML/0-9/0_0_30_7_18_CALL SMA EMA BB NEN CHOT 5$_Name_Use.xml" },
   { id:"ind-11",name:"MrTradeAssassin SMA / EMA Confirmation",category:"Indicators",risk:"Moderate",description:"SMA and EMA confirmation logic.",source:"Bots_XML/0-9/0_0_CALL SMA EMA BB NEN CHOT 5$_30_7_18_Name.xml" },
@@ -70,7 +70,7 @@ function prepareBrandedOneTickXml(source: string, bot: FreeBot) {
     if (field.getAttribute("name") === "DURATIONTYPE_LIST") field.textContent = "t";
     if (field.getAttribute("name") === "TEXT") {
       const value = field.textContent || "";
-      if (/\bby\s+[A-Z][^<]{2,}|https?:\/\/|www\.|telegram|whatsapp|t\.me\//i.test(value)) field.textContent = "MrTradeAssassin";
+      if (/dollar\s*printer(?:\.com)?|\bby\s+[A-Z][^<]{2,}|https?:\/\/|www\.|telegram|whatsapp|t\.me\//i.test(value)) field.textContent = "MrTradeAssassin";
     }
   });
 
@@ -125,7 +125,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     <div className="free-bots-heading">
       <div>
         <span className="free-bots-eyebrow">MRTRADEASSASSIN COMMUNITY LIBRARY</span>
-        <h2>Trade Assassin Free Bots</h2>
+        <h2>MrTradeAssassin Free Bots</h2>
         <p>96 manual XML strategies plus 4 automated Hybrid specialists. Manual imports load into the native DBot Builder; automated specialists use the single approved Hybrid Prediction Engine.</p>
       </div>
       <span className="free-bots-count">100 TOTAL BOTS</span>
@@ -148,7 +148,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     </div>
     {mode === "manual" ? <>
     <div className="free-bots-filters" aria-label="Filter strategies">
-      {["All", "DollarPrinter", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
+      {["All", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
         <button type="button" key={item} className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>
       ))}
     </div>

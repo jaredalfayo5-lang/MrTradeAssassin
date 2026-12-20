@@ -11,10 +11,18 @@ module.exports = async function handler(req, res) {
         return res.status(405).json({ error: 'method_not_allowed' });
     }
 
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
     const origin = String(req.headers.origin || '');
-    if (!host || origin !== `https://${host}`) {
+    const isLocalHost = host === 'localhost' || host.startsWith('localhost:') ||
+        host === '127.0.0.1' || host.startsWith('127.0.0.1:');
+    if ((host !== 'mrtradeassassin.vercel.app' && !isLocalHost) ||
+        origin !== `${isLocalHost ? 'http' : 'https'}://${host}`) {
         return res.status(403).json({ error: 'same_origin_required' });
+    }
+
+    const contentLength = Number(req.headers['content-length'] || 0);
+    if (contentLength > 16000) {
+        return res.status(413).json({ error: 'payload_too_large' });
     }
 
     const endpoint = String(process.env.CLOUDFLARE_MTA_AI_URL || '').replace(/\/+$/, '');
@@ -27,6 +35,10 @@ module.exports = async function handler(req, res) {
     if (typeof body === 'string') {
         try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'invalid_json' }); }
     }
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Buffer.byteLength(JSON.stringify(body), 'utf8') > 16000) {
+        return res.status(413).json({ error: 'payload_too_large' });
+    }
     const { botId, symbol, market, contractType, barrier, score, analysis, recentQuotes } = body;
     if (!ALLOWED_BOTS.has(botId) || !ALLOWED_CONTRACTS.has(contractType) ||
         typeof symbol !== 'string' || !/^[A-Z0-9_]{2,20}$/.test(symbol) ||
@@ -37,7 +49,10 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'invalid_signal_payload' });
     }
 
-    const key = `${botId}:${symbol}`;
+    const clientIp = String(req.headers['x-vercel-forwarded-for'] ||
+        req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'unknown')
+        .split(',')[0].trim().slice(0, 64);
+    const key = `${clientIp}:${botId}:${symbol}`;
     const now = Date.now();
     const last = recentRequests.get(key) || 0;
     if (now - last < 4000) {

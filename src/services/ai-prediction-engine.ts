@@ -189,6 +189,9 @@ export type AIModelCandidate = {
     detail: string;
     validationAccuracy: number;
     validationBrier: number;
+    predictedClass?: number;
+    probabilities?: number[];
+    modelVersion?: string;
 };
 export type AISignalDecision = {
     status: 'SIGNAL' | 'HOLD' | 'WAITING';

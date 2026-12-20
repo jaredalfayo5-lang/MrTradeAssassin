@@ -36,6 +36,15 @@ const BotBuilder = observer(() => {
     }, [onMount, onUnmount]);
 
     React.useEffect(() => {
+        const handleApprovedSignalLoadResult = (event: Event) => {
+            const detail = (event as CustomEvent<{ ok?: boolean; message?: string }>).detail;
+            if (detail?.message) botNotification(detail.message);
+        };
+        window.addEventListener('trade-assassin:approved-signal-load-result', handleApprovedSignalLoadResult);
+        return () => window.removeEventListener('trade-assassin:approved-signal-load-result', handleApprovedSignalLoadResult);
+    }, []);
+
+    React.useEffect(() => {
         const workspace = window.Blockly?.derivWorkspace;
         if (workspace && is_running && !is_blockly_listener_registered.current) {
             is_blockly_listener_registered.current = true;

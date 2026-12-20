@@ -3,7 +3,6 @@ import { getAccountId, getAccountType, isDemoAccount, removeUrlParameter } from 
 /* [/AI] */
 import CommonStore from '@/stores/common-store';
 import { DerivWSAccountsService } from '@/services/derivws-accounts.service';
-import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { TAuthData } from '@/types/api-types';
 import { clearAuthData } from '@/utils/auth-utils';
 import { handleBackendError, isBackendError } from '@/utils/error-handler';
@@ -152,49 +151,40 @@ class APIBase {
     }
 
     /**
-     * Fail closed on real-account purchases unless the current OAuth session
-     * explicitly grants trade scope and the authenticated socket matches the
-     * account selected by the user. This wraps the shared API connection so
-     * every module using api_base.api receives the same purchase protection.
+     * Enforce demo-only purchases at the shared Deriv socket boundary.
+     * This protects native DBot, imported XML strategies, and every other
+     * module that sends a buy request through api_base.api.
      */
-    private installRealAccountTradeGuard() {
+    private installDemoOnlyPurchaseGuard() {
         const api = this.api;
         if (!api) return;
 
         const originalSend = api.send.bind(api);
         api.send = (request: unknown) => {
             if (request && typeof request === 'object' && Object.prototype.hasOwnProperty.call(request, 'buy')) {
-                const authenticatedLoginId = (this.account_info as { loginid?: string }).loginid;
+                const authenticatedLoginId = String((this.account_info as { loginid?: string }).loginid || '');
                 const selectedLoginId = getAccountId();
-                const isRealAccount = !!authenticatedLoginId && !isDemoAccount(authenticatedLoginId);
+                const expectedLoginId = this.account_id;
+                const verifiedDemoAccount =
+                    !!authenticatedLoginId &&
+                    isDemoAccount(authenticatedLoginId) &&
+                    this.is_authorized &&
+                    !!selectedLoginId &&
+                    selectedLoginId === authenticatedLoginId &&
+                    !!expectedLoginId &&
+                    expectedLoginId === authenticatedLoginId;
 
-                if (isRealAccount) {
-                    const authInfo = OAuthTokenExchangeService.getAuthInfo();
-                    const grantedScopes = (authInfo?.scope || '').split(/\s+/).filter(Boolean);
-                    const expectedLoginId = this.account_id;
-                    const accountMatches =
-                        !!selectedLoginId &&
-                        selectedLoginId === authenticatedLoginId &&
-                        !!expectedLoginId &&
-                        expectedLoginId === authenticatedLoginId;
-                    const hasTradePermission = !!authInfo?.access_token && grantedScopes.includes('trade');
-
-                    if (!this.is_authorized || !accountMatches || !hasTradePermission) {
-                        const error = Object.assign(
-                            new Error(
-                                !hasTradePermission
-                                    ? 'Real-account trading is blocked: the current OAuth session does not have trade permission.'
-                                    : 'Real-account trading is blocked: the selected account does not match the authenticated Deriv account.'
-                            ),
-                            {
-                                error: {
-                                    code: 'AuthorizationRequired',
-                                    message: 'Real-account purchase authorization failed. Reconnect and verify the selected account and trade permission.',
-                                },
-                            }
-                        );
-                        return Promise.reject(error);
-                    }
+                if (!verifiedDemoAccount) {
+                    const error = Object.assign(
+                        new Error('Trading is disabled unless the authenticated Deriv account is verified as a demo account.'),
+                        {
+                            error: {
+                                code: 'AuthorizationRequired',
+                                message: 'Demo-only purchase protection blocked this request. Select and authorize a verified Deriv demo account.',
+                            },
+                        }
+                    );
+                    return Promise.reject(error);
                 }
             }
 
@@ -224,7 +214,7 @@ class APIBase {
             }
 
             this.api = await generateDerivApiInstance();
-            this.installRealAccountTradeGuard();
+            this.installDemoOnlyPurchaseGuard();
 
             this.api?.connection.addEventListener('open', this.onsocketopen.bind(this));
             this.api?.connection.addEventListener('close', this.onsocketclose.bind(this));

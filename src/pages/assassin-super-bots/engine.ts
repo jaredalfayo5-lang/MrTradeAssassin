@@ -304,7 +304,11 @@ export class AssassinSuperBotsEngine {
                 if (response?.tick) this.onTick(response.tick);
                 subscribedMarkets += 1;
                 this.availableStreamCount = subscribedMarkets;
-                if (subscribedMarkets === 1) resolveFirstUsableStream();
+                if (subscribedMarkets === 1) {
+                    resolveFirstUsableStream();
+                    this.lastStartupDurationMs = this.startupStartedAt ? Date.now() - this.startupStartedAt : null;
+                    this.startupStartedAt = null;
+                }
                 this.emit(false);
             } catch (error: any) {
                 const code = String(error?.error?.code || error?.code || '');
@@ -314,7 +318,11 @@ export class AssassinSuperBotsEngine {
                 if (/already.?subscribed/i.test(detail) || /already.?subscribed/i.test(code)) {
                     subscribedMarkets += 1;
                     this.availableStreamCount = subscribedMarkets;
-                    if (subscribedMarkets === 1) resolveFirstUsableStream();
+                    if (subscribedMarkets === 1) {
+                        resolveFirstUsableStream();
+                        this.lastStartupDurationMs = this.startupStartedAt ? Date.now() - this.startupStartedAt : null;
+                        this.startupStartedAt = null;
+                    }
                     this.emit(false);
                     return;
                 }
@@ -328,7 +336,7 @@ export class AssassinSuperBotsEngine {
                 this.stopMarketFeed();
                 throw new Error(subscriptionFailures[0] || 'Deriv did not provide any usable market tick streams. Reconnect and retry.');
             }
-            this.lastStartupDurationMs = this.startupStartedAt ? Date.now() - this.startupStartedAt : null;
+            if (this.startupStartedAt) this.lastStartupDurationMs = Date.now() - this.startupStartedAt;
             this.startupStartedAt = null;
             const feedStatus = subscriptionFailures.length
                 ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`

@@ -63,6 +63,7 @@ export class AssassinSuperBotsEngine {
     private message = 'Connect and authorize a Deriv account to start.';
     private connected = false;
     private started = false;
+    private startPromise: Promise<void> | null = null;
     private currency = 'USD';
     private validatedModelCount = 0;
 
@@ -155,7 +156,14 @@ export class AssassinSuperBotsEngine {
         }
         if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) throw new Error('Deriv is not authorized. Log in and wait for the account connection.');
         const authenticatedLogin = this.assertDemoAccount();
-        if (!this.started) await this.startMarketFeed();
+        if (!this.started) {
+            // Concurrent START clicks share one initialization sequence instead of
+            // creating duplicate Deriv subscriptions and competing feed listeners.
+            if (!this.startPromise) {
+                this.startPromise = this.startMarketFeed().finally(() => { this.startPromise = null; });
+            }
+            await this.startPromise;
+        }
         // Re-check after asynchronous market/model initialization to close account-switch races.
         this.assertDemoAccount(authenticatedLogin);
         this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: true } };

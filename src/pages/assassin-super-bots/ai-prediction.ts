@@ -29,7 +29,7 @@ type Model = {
     sampleCount: number;
 };
 const LOOKBACK = 20;
-const HORIZON = 5;
+const HORIZON = 1;
 const FEATURE_COUNT = 76;
 const STRIDE = 5;
 const MIN_SAMPLES = 400;

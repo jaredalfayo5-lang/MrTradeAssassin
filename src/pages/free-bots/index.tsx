@@ -134,12 +134,12 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     </div>
 
     <div className="free-bots-mode-tabs" role="tablist" aria-label="Bot execution mode">
-      <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-active" : ""} onClick={() => setMode("manual")}>MANUAL XML BOTS <strong>96</strong></button>
+      <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-active" : ""} onClick={() => setMode("manual")}>MANUAL XML BOTS <strong>88</strong></button>
       <button type="button" role="tab" aria-selected={mode === "automated"} className={mode === "automated" ? "is-active" : ""} onClick={() => setMode("automated")}>AUTOMATED HYBRID BOTS <strong>4</strong></button>
     </div>
     {mode === "manual" ? <>
     <div className="free-bots-filters" aria-label="Filter strategies">
-      {["All", "DollarPrinter", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
+      {["All", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
         <button type="button" key={item} className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>
       ))}
     </div>

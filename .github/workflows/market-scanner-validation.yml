@@ -14,6 +14,10 @@ on:
       - 'src/services/__tests__/market-scanner.service.test.ts'
       - 'src/services/continuous-market-intelligence.service.ts'
       - 'src/services/__tests__/continuous-market-intelligence.service.test.ts'
+      - 'src/services/strategy-settings.service.ts'
+      - 'src/services/__tests__/strategy-settings.service.test.ts'
+      - 'src/services/strategy-settings.service.ts'
+      - 'src/services/__tests__/strategy-settings.service.test.ts'
   pull_request:
     paths:
       - 'src/pages/market-scanner/**'

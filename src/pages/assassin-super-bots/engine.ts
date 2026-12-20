@@ -77,6 +77,7 @@ export class AssassinSuperBotsEngine {
     private connected = false;
     private started = false;
     private startPromise: Promise<void> | null = null;
+    private pendingBotStarts = 0;
     private startupGeneration = 0;
     private botStartGeneration: Record<AssassinBotId, number> = { 'over-under': 0, 'even-odd': 0, 'matches-differs': 0, 'rise-fall': 0 };
     private currency = 'USD';
@@ -188,37 +189,49 @@ export class AssassinSuperBotsEngine {
     }
     async startBot(id: AssassinBotId) {
         const requestGeneration = ++this.botStartGeneration[id];
-        const lossBlock = this.dailyLossBlockReason();
-        if (lossBlock) {
-            this.emergencyStop();
-            this.message = lossBlock;
-            this.emit();
-            throw new Error(lossBlock);
-        }
-        if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) throw new Error('Deriv is not authorized. Log in and wait for the account connection.');
-        const authenticatedLogin = this.assertDemoAccount();
-        if (!this.started) {
-            // Concurrent START clicks share one initialization sequence instead of
-            // creating duplicate Deriv subscriptions and competing feed listeners.
-            if (!this.startPromise) {
-                this.startPromise = this.startMarketFeed().finally(() => { this.startPromise = null; });
+        this.pendingBotStarts += 1;
+        try {
+            const lossBlock = this.dailyLossBlockReason();
+            if (lossBlock) {
+                this.emergencyStop();
+                this.message = lossBlock;
+                this.emit();
+                throw new Error(lossBlock);
             }
-            await this.startPromise;
+            if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) throw new Error('Deriv is not authorized. Log in and wait for the account connection.');
+            const authenticatedLogin = this.assertDemoAccount();
+            if (!this.started) {
+                // Concurrent START clicks share one initialization sequence instead of
+                // creating duplicate Deriv subscriptions and competing feed listeners.
+                if (!this.startPromise) {
+                    this.startPromise = this.startMarketFeed().finally(() => { this.startPromise = null; });
+                }
+                await this.startPromise;
+            }
+            // Re-check after asynchronous market/model initialization to close account-switch races.
+            this.assertDemoAccount(authenticatedLogin);
+            if (requestGeneration !== this.botStartGeneration[id]) {
+                throw new Error(`${id} start was cancelled before market initialization completed.`);
+            }
+            if (!this.started) throw new Error('Market feed startup was cancelled. Start the bot again after reconnecting.');
+            this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: true } };
+            this.message = `${id} scanner armed on ${this.markets.length} verified Volatility symbols.`;
+            this.emit();
+        } finally {
+            this.pendingBotStarts = Math.max(0, this.pendingBotStarts - 1);
+            // A STOP during concurrent initialization must not tear down another
+            // bot's pending startup. The last cancelled request owns final cleanup.
+            if (this.pendingBotStarts === 0 && !IDS.some(bot => this.configs[bot].enabled) && this.started) {
+                this.stopMarketFeed();
+                this.emit();
+            }
         }
-        // Re-check after asynchronous market/model initialization to close account-switch races.
-        this.assertDemoAccount(authenticatedLogin);
-        if (requestGeneration !== this.botStartGeneration[id]) {
-            throw new Error(`${id} start was cancelled before market initialization completed.`);
-        }
-        this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: true } };
-        this.message = `${id} scanner armed on ${this.markets.length} verified Volatility symbols.`;
-        this.emit();
     }
     stopBot(id: AssassinBotId) {
         this.botStartGeneration[id] += 1;
         this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: false } };
         this.message = `${id} scanner stopped.`;
-        if (!IDS.some(bot => this.configs[bot].enabled)) this.stopMarketFeed();
+        if (!IDS.some(bot => this.configs[bot].enabled) && this.pendingBotStarts === 0) this.stopMarketFeed();
         this.emit();
     }
     emergencyStop() {

@@ -4,9 +4,9 @@ const URL = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"];
 const LOOKBACK = 20;
-const HORIZON = 5;
+const HORIZON = 1;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v10-compact-chronological";
+const VERSION = "walkforward-logistic-v11-one-tick-chronological";
 const TRAINING_TICK_LIMIT = 20000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
@@ -249,7 +249,7 @@ Deno.serve(async(req:Request)=>{
         const modelName=family+":"+symbol;
         await rpc("record_training_evaluation",{
           p_model_name:modelName,p_model_version:VERSION,p_symbol:symbol,p_contract_type:family,
-          p_target:family==="rise-fall"?"five_tick_direction":family==="over-under"?"next_digit_over_4":family==="even-odd"?"next_digit_parity":"next_digit_0_to_9",
+          p_target:family==="rise-fall"?"one_tick_direction":family==="over-under"?"next_digit_over_4":family==="even-odd"?"next_digit_parity":"next_digit_0_to_9",
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,

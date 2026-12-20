@@ -14,6 +14,7 @@ import './dashboard.scss';
 import CommandCenter from './command-center';
 import BacktestingLab from './backtesting-lab';
 import AcademyCommunity from './academy-community';
+import PremiumOnboarding from './premium-onboarding';
 import { appendSuperAITick, getSuperAIMarketData, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
@@ -149,7 +150,7 @@ const DashboardComponent = observer(({ handleTabChange }: TMobileIconGuide) => {
                 })}
             >
                 <div className='tab__dashboard__content'>
-                    <div className='ta-dashboard-upgrade'><CommandCenter /><BacktestingLab /><AcademyCommunity /><SignalCenter onLoaded={() => handleTabChange(DBOT_TABS.BOT_BUILDER)}/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['AI Market Scanner',DBOT_TABS.MARKET_SCANNER],['Assassin Super Bots',DBOT_TABS.ASSASSIN_SUPER_BOTS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
+                    <div className='ta-dashboard-upgrade'><PremiumOnboarding isLoggedIn={client.is_logged_in} isDemoAccount={!!client.is_virtual} onNavigate={handleTabChange} /><CommandCenter /><BacktestingLab /><AcademyCommunity /><SignalCenter onLoaded={() => handleTabChange(DBOT_TABS.BOT_BUILDER)}/><nav className='ta-module-navigation'><h3>MODULE NAVIGATION</h3><div className='ta-module-navigation__grid'>{[['Bot Builder',DBOT_TABS.BOT_BUILDER],['Charts',DBOT_TABS.CHART],['Tutorials',DBOT_TABS.TUTORIAL],['Trade Assassin Free Bots',DBOT_TABS.FREE_BOTS],['AI Market Scanner',DBOT_TABS.MARKET_SCANNER],['Assassin Super Bots',DBOT_TABS.ASSASSIN_SUPER_BOTS]].map(([label,tab])=><button type='button' key={label} onClick={()=>handleTabChange(tab as number)}>{label}</button>)}</div></nav></div>
                     {client.is_logged_in && (
                         <Announcements is_mobile={!isDesktop} is_tablet={isTablet} handleTabChange={handleTabChange} />
                     )}

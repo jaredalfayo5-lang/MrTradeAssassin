@@ -11,7 +11,7 @@ describe('bot performance comparison', () => {
     const m = compareBotPerformance(records)[1];
     expect(m.trades).toBe(10); expect(m.wins).toBe(8); expect(m.losses).toBe(2);
     expect(m.worstLossStreak).toBe(2); expect(m.sampleReady).toBe(true);
-    expect(m.netProfit).toBeCloseTo(4.4); expect(m.averageProfit).toBeCloseTo(0.36);
+    expect(m.netProfit).toBeCloseTo(4.4); expect(m.averageProfit).toBeCloseTo(0.44);
   });
   it('ignores unresolved and malformed outcomes', () => {
     const m = compareBotPerformance([trade('rise-fall','WON',Number.NaN,1),trade('rise-fall','OPEN',5,2)])[3];

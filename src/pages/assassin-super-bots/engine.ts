@@ -47,8 +47,66 @@ const safeNumber = (value: unknown, fallback = 0) => Number.isFinite(Number(valu
 const round = (value: number, places = 2) => Number(value.toFixed(places));
 const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 
-function readStored(): { configs?: Record<AssassinBotId, BotConfig>; trades?: TradeRecord[] } {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+function isRecord(value: unknown): value is Record<string, any> {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readStored(): {
+    configs?: Partial<Record<AssassinBotId, Partial<BotConfig>>>;
+    trades?: TradeRecord[];
+    riskSettings?: Partial<RiskSettings>;
+} {
+    try {
+        if (typeof window === 'undefined' || !window.localStorage) return {};
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+        if (!isRecord(parsed)) return {};
+
+        const rawConfigs = isRecord(parsed.configs) ? parsed.configs : {};
+        const configs: Partial<Record<AssassinBotId, Partial<BotConfig>>> = {};
+        IDS.forEach(id => {
+            const raw = rawConfigs[id];
+            if (!isRecord(raw)) return;
+            configs[id] = {
+                stake: safeNumber(raw.stake, DEFAULT_CONFIGS[id].stake),
+                minScore: safeNumber(raw.minScore, DEFAULT_CONFIGS[id].minScore),
+                maxTrades: safeNumber(raw.maxTrades, DEFAULT_CONFIGS[id].maxTrades),
+                // Persisted armed states are never restored after a reload.
+                enabled: false,
+            };
+        });
+
+        const validStatuses = new Set(['OPEN', 'WON', 'LOST', 'UNKNOWN']);
+        const trades = Array.isArray(parsed.trades)
+            ? parsed.trades.filter((item: unknown): item is TradeRecord =>
+                isRecord(item)
+                && typeof item.id === 'string'
+                && IDS.includes(item.botId as AssassinBotId)
+                && validStatuses.has(String(item.status))
+            ).slice(0, 500).map((item: TradeRecord) => ({
+                ...item,
+                score: safeNumber(item.score),
+                contractId: safeNumber(item.contractId),
+                buyPrice: safeNumber(item.buyPrice),
+                payout: Number.isFinite(Number(item.payout)) ? Number(item.payout) : undefined,
+                profit: Number.isFinite(Number(item.profit)) ? Number(item.profit) : undefined,
+                purchasedAt: safeNumber(item.purchasedAt),
+                settledAt: Number.isFinite(Number(item.settledAt)) ? Number(item.settledAt) : undefined,
+            }))
+            : [];
+
+        const rawRisk = isRecord(parsed.riskSettings) ? parsed.riskSettings : {};
+        return {
+            configs,
+            trades,
+            riskSettings: {
+                maxDailyLoss: safeNumber(rawRisk.maxDailyLoss, DEFAULT_RISK_SETTINGS.maxDailyLoss),
+                maxStake: safeNumber(rawRisk.maxStake, DEFAULT_RISK_SETTINGS.maxStake),
+            },
+        };
+    } catch (error) {
+        console.warn('Stored Assassin bot data was invalid; safe defaults will be used.', error);
+        return {};
+    }
 }
 type PriceBar = { epoch: number; open: number; high: number; low: number; close: number };
 

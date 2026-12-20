@@ -8,6 +8,7 @@ export interface BacktestResult {
     netPoints: number;
     maxDrawdownPoints: number;
     lookback: number;
+    scenario?: { stake: number; netPayoutPerWin: number; estimatedNet: number; breakEvenWinRate: number };
     disclaimer: string;
 }
 
@@ -17,7 +18,7 @@ export interface BacktestResult {
  * At each step, compare the latest observed quote with the prior-window mean;
  * evaluate the direction against the next observed quote.
  */
-export const runDirectionalBaselineBacktest = (input: number[], lookback = 10): BacktestResult => {
+export const runDirectionalBaselineBacktest = (input: number[], lookback = 10, scenario?: { stake: number; netPayoutPerWin: number }): BacktestResult => {
     const quotes = input.filter(value => Number.isFinite(value) && value > 0);
     const window = Math.max(5, Math.min(100, Math.floor(Number(lookback) || 10)));
     let wins = 0;
@@ -57,6 +58,7 @@ export const runDirectionalBaselineBacktest = (input: number[], lookback = 10): 
         netPoints,
         maxDrawdownPoints,
         lookback: window,
-        disclaimer: 'Offline one-step directional baseline only. No contract payout, spread, latency, stake, or execution costs are modelled. Results are not a forecast and do not represent Hybrid Engine approval or authorize trades.',
+        ...(scenario && Number.isFinite(scenario.stake) && scenario.stake > 0 && Number.isFinite(scenario.netPayoutPerWin) && scenario.netPayoutPerWin > 0 ? { scenario: { stake: scenario.stake, netPayoutPerWin: scenario.netPayoutPerWin, estimatedNet: wins * scenario.netPayoutPerWin - losses * scenario.stake, breakEvenWinRate: (scenario.stake / (scenario.stake + scenario.netPayoutPerWin)) * 100 } } : {}),
+        disclaimer: 'Offline one-step directional baseline only. No contract payout, spread, latency, stake, or execution costs are modelled. Optional payout scenario is user-supplied and hypothetical, not a Deriv quote. Results are not a forecast and do not represent Hybrid Engine approval or authorize trades.',
     };
 };

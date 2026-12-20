@@ -33,7 +33,12 @@ export default function CommandCenter() {
     const balanceLabel = Number.isFinite(balance) ? money(balance, currency) : 'Unavailable';
     const exportJournal = () => {
         const columns = ['purchasedAt', 'botId', 'symbol', 'market', 'contractType', 'barrier', 'score', 'buyPrice', 'profit', 'status', 'contractId', 'settledAt'];
-        const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+        const cell = (value: unknown) => {
+            const raw = String(value ?? '');
+            // Neutralize spreadsheet formula injection in user-controlled text fields.
+            const safe = typeof value === 'string' && /^[=+@\\t\\r]/.test(raw) ? `'${raw}` : raw;
+            return `"${safe.replace(/"/g, '""')}"`;
+        };
         const csv = [columns.join(','), ...accountTrades.map(trade => columns.map(key => cell((trade as any)[key])).join(','))].join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -41,7 +46,8 @@ export default function CommandCenter() {
         link.href = url;
         link.download = `mrtradeassassin-trade-journal-${loginId || 'account'}.csv`;
         link.click();
-        URL.revokeObjectURL(url);
+        // Keep the object URL alive until the browser has started the download.
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
     return (

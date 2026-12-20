@@ -70,7 +70,7 @@ function prepareBrandedOneTickXml(source: string, bot: FreeBot) {
     if (field.getAttribute("name") === "DURATIONTYPE_LIST") field.textContent = "t";
     if (field.getAttribute("name") === "TEXT") {
       const value = field.textContent || "";
-      if (/\bby\s+[A-Z][^<]{2,}|https?:\/\/|www\.|telegram|whatsapp|t\.me\//i.test(value)) field.textContent = "MrTradeAssassin";
+      if (/dollar\s*printer(?:\.com)?|\bby\s+[A-Z][^<]{2,}|https?:\/\/|www\.|telegram|whatsapp|t\.me\//i.test(value)) field.textContent = "MrTradeAssassin";
     }
   });
 

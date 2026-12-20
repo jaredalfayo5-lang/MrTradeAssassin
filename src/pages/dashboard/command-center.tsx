@@ -1,0 +1,84 @@
+import React from 'react';
+import { getAssassinSuperBotsEngine, type EngineSnapshot } from '../assassin-super-bots/engine';
+import { useApiBase } from '@/hooks/useApiBase';
+import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { isConfirmedDemoAccount } from '@/utils/account-helpers';
+
+const money = (value: number, currency: string) => `${currency} ${value.toFixed(2)}`;
+const number = (value: number) => new Intl.NumberFormat().format(value);
+
+export default function CommandCenter() {
+    const { authData, isAuthorized, connectionStatus } = useApiBase();
+    const [engine] = React.useState(() => getAssassinSuperBotsEngine());
+    const [snapshot, setSnapshot] = React.useState<EngineSnapshot>(() => engine.snapshot());
+
+    React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
+    React.useEffect(() => { engine.setAccount(authData); }, [engine, authData]);
+
+    const loginId = String(authData?.loginid || '');
+    const accountTrades = snapshot.trades.filter(trade => !!loginId && trade.accountLoginId === loginId);
+    const settled = accountTrades.filter(trade => trade.status === 'WON' || trade.status === 'LOST');
+    const wins = settled.filter(trade => trade.status === 'WON').length;
+    const losses = settled.filter(trade => trade.status === 'LOST').length;
+    const open = accountTrades.filter(trade => trade.status === 'OPEN').length;
+    const pnl = settled.reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
+    const winRate = settled.length ? (wins / settled.length) * 100 : 0;
+    const activeBots = Object.values(snapshot.configs).filter(config => config.enabled).length;
+    const demo = !!isAuthorized && isConfirmedDemoAccount(authData);
+    const connected = connectionStatus === CONNECTION_STATUS.OPENED && !!isAuthorized;
+    const currency = authData?.currency || 'USD';
+    const balance = Number(authData?.balance);
+    const balanceLabel = Number.isFinite(balance) ? money(balance, currency) : 'Unavailable';
+
+    return (
+        <section className="mta-command" aria-labelledby="mta-command-title">
+            <style>{`
+                .mta-command{margin:0 auto 18px;max-width:1480px;padding:clamp(14px,2vw,22px);border:1px solid #2b3b4e;border-radius:16px;color:#edf4fc;background:radial-gradient(ellipse at 90% 0%,rgba(53,214,232,.10),transparent 34%),linear-gradient(145deg,#101b29,#080f19);font-family:Inter,system-ui,sans-serif}
+                .mta-command__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.mta-command__eyebrow{color:#b7f34b;font-size:10px;font-weight:900;letter-spacing:2px}.mta-command h2{margin:6px 0;font-size:clamp(19px,2.6vw,27px);letter-spacing:-.5px}.mta-command__sub{margin:0;color:#9eafc2;font-size:12px;line-height:1.55;max-width:720px}
+                .mta-command__status{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.mta-command__pill{padding:7px 10px;border-radius:30px;border:1px solid #3b5068;background:#152438;color:#c8d7e8;font-size:10px;font-weight:850}.mta-command__pill--good{border-color:#267b58;background:#123629;color:#8cf0bf}.mta-command__pill--warn{border-color:#856a2f;background:#332a18;color:#f3d48a}
+                .mta-command__metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:16px}.mta-command__metric{min-width:0;padding:12px;border:1px solid #293a4e;border-radius:11px;background:rgba(16,29,44,.9)}.mta-command__metric span{display:block;color:#92a4b8;font-size:10px}.mta-command__metric strong{display:block;margin-top:7px;color:#f4f8fc;font-size:clamp(15px,2vw,21px);overflow-wrap:anywhere}.mta-command__metric strong.positive{color:#8ce5b7}.mta-command__metric strong.negative{color:#ff9a9a}
+                .mta-command__lower{display:grid;grid-template-columns:1.15fr 1fr;gap:10px;margin-top:11px}.mta-command__panel{padding:13px;border:1px solid #293a4e;border-radius:11px;background:#0c1724}.mta-command__panel h3{margin:0 0 9px;font-size:12px;color:#e9f1fa}.mta-command__guard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mta-command__guard-item{padding:9px;border-radius:8px;background:#132235;color:#b9c8d8;font-size:10px;line-height:1.45}.mta-command__guard-item strong{display:block;color:#9deac1;font-size:11px;margin-bottom:3px}.mta-command__message{margin:9px 0 0;color:#9eafc2;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+                @media(max-width:900px){.mta-command__metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.mta-command{padding:12px}.mta-command__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mta-command__lower{grid-template-columns:1fr}.mta-command__guard{grid-template-columns:1fr 1fr}}
+            `}</style>
+            <div className="mta-command__head">
+                <div>
+                    <span className="mta-command__eyebrow">MRTRADEASSASSIN · OPERATIONS</span>
+                    <h2 id="mta-command-title">ASSASSIN COMMAND CENTER</h2>
+                    <p className="mta-command__sub">A live overview of your connected Deriv account, bot activity, and recorded demo performance. Figures are based on locally recorded Assassin Super Bots activity for the selected account.</p>
+                </div>
+                <div className="mta-command__status">
+                    <span className={`mta-command__pill ${connected ? 'mta-command__pill--good' : 'mta-command__pill--warn'}`}>{connected ? 'DERIV CONNECTED' : 'NOT CONNECTED'}</span>
+                    <span className={`mta-command__pill ${demo ? 'mta-command__pill--good' : 'mta-command__pill--warn'}`}>{demo ? 'DEMO ACCOUNT' : isAuthorized ? 'LIVE ACCOUNT · EXECUTION BLOCKED' : 'DEMO-ONLY EXECUTION'}</span>
+                </div>
+            </div>
+            <div className="mta-command__metrics">
+                <div className="mta-command__metric"><span>ACCOUNT BALANCE</span><strong>{isAuthorized ? balanceLabel : 'Sign in to view'}</strong></div>
+                <div className="mta-command__metric"><span>ACTIVE BOTS</span><strong>{activeBots} / 4</strong></div>
+                <div className="mta-command__metric"><span>OPEN CONTRACTS</span><strong>{open}</strong></div>
+                <div className="mta-command__metric"><span>RECORDED WINS</span><strong className="positive">{number(wins)}</strong></div>
+                <div className="mta-command__metric"><span>RECORDED LOSSES</span><strong className="negative">{number(losses)}</strong></div>
+                <div className="mta-command__metric"><span>SETTLED NET P/L</span><strong className={pnl >= 0 ? 'positive' : 'negative'}>{money(pnl, currency)}</strong></div>
+            </div>
+            <div className="mta-command__lower">
+                <div className="mta-command__panel">
+                    <h3>PERFORMANCE INTELLIGENCE</h3>
+                    <div className="mta-command__guard">
+                        <div className="mta-command__guard-item"><strong>{settled.length} settled</strong>Recorded contracts for this account</div>
+                        <div className="mta-command__guard-item"><strong>{winRate.toFixed(1)}% win rate</strong>Wins divided by settled wins and losses</div>
+                    </div>
+                    <p className="mta-command__message">This is recorded bot history, not an independently verified account statement. Unresolved contracts are excluded from net P/L and win rate.</p>
+                </div>
+                <div className="mta-command__panel">
+                    <h3>RISK GUARDIAN · CURRENT ENGINE GUARDRAILS</h3>
+                    <div className="mta-command__guard">
+                        <div className="mta-command__guard-item"><strong>Demo-only purchases</strong>Real-money accounts are blocked by the bot engine.</div>
+                        <div className="mta-command__guard-item"><strong>Loss-streak pause</strong>A bot pauses after three consecutive settled losses.</div>
+                        <div className="mta-command__guard-item"><strong>Exposure cap</strong>Maximum four simultaneous open bot contracts.</div>
+                        <div className="mta-command__guard-item"><strong>Per-bot cap</strong>One to three open contracts per bot, based on its configuration.</div>
+                    </div>
+                    <p className="mta-command__message">Daily-loss limits and a site-wide manual emergency-stop control are not yet implemented in this phase.</p>
+                </div>
+            </div>
+        </section>
+    );
+}

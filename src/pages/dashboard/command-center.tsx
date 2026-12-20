@@ -14,7 +14,8 @@ export default function CommandCenter() {
     const [snapshot, setSnapshot] = React.useState<EngineSnapshot>(() => engine.snapshot());
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
-    React.useEffect(() => { if (authData) engine.setAccount(authData); }, [engine, authData]);
+    // Clear the engine's active account on logout as well as setting it on login.
+    React.useEffect(() => { engine.setAccount(authData || null); }, [engine, authData]);
 
     const loginId = String(authData?.loginid || '');
     const accountTrades = selectAccountTrades(snapshot.trades, loginId);

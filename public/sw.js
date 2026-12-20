@@ -1,6 +1,6 @@
 /* MrTradeAssassin offline shell and static-asset cache. Never cache API, auth, or trading data. */
 const CACHE_PREFIX = 'mta-shell-';
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 const SHELL_URLS = ['/', '/index.html', '/mrtradeassassin-logo.webp', '/manifest.webmanifest'];
 const MAX_STATIC_ENTRIES = 100;
@@ -78,19 +78,29 @@ self.addEventListener('fetch', event => {
   }
 
   if (!isCacheableStaticRequest(request, url)) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request);
-    if (cached) return cached;
+  const refreshStaticAsset = async cache => {
     try {
-      const response = await fetch(request);
-      if (response && response.ok) {
+      const response = await networkWithTimeout(request);
+      if (response && response.ok && response.type !== 'opaque') {
         await cache.put(request, response.clone());
         await trimCache(cache);
       }
       return response;
     } catch (_) {
-      return new Response('', { status: 504, statusText: 'Network unavailable' });
+      return null;
     }
+  };
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
+    if (cached) {
+      // Return cached assets immediately on slow connections, then refresh in
+      // the background so users do not remain pinned to stale unversioned files.
+      event.waitUntil(refreshStaticAsset(cache));
+      return cached;
+    }
+    const response = await refreshStaticAsset(cache);
+    return response || new Response('', { status: 504, statusText: 'Network unavailable' });
   })());
 });

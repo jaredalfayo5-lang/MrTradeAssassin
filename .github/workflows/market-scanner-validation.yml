@@ -16,6 +16,8 @@ on:
       - 'src/services/__tests__/continuous-market-intelligence.service.test.ts'
       - 'src/services/strategy-settings.service.ts'
       - 'src/services/__tests__/strategy-settings.service.test.ts'
+      - 'src/services/account-trade-scope.service.ts'
+      - 'src/services/__tests__/account-trade-scope.service.test.ts'
       - 'src/services/strategy-settings.service.ts'
       - 'src/services/__tests__/strategy-settings.service.test.ts'
   pull_request:

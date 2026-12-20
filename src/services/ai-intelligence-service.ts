@@ -1,6 +1,7 @@
 /**
  * Asynchronous OpenAI review channel.
  * Reviews model diagnostics only; it never emits or authorizes a trade signal.
+ * Review caches and throttles are scoped to the selected Deriv account.
  */
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 
@@ -14,8 +15,13 @@ const latestReviews = new Map<string, AIReview>();
 const pending = new Map<string, Promise<void>>();
 const lastRequested = new Map<string, number>();
 
-export function getLatestAIReview(symbol: string, family: string): AIReview | null {
-    return latestReviews.get(symbol + ':' + family) || null;
+const reviewCacheKey = (accountId: string, symbol: string, family: string) =>
+    [accountId || 'unselected-account', symbol, family].join(':');
+const throttleKeyFor = (accountId: string, symbol: string) =>
+    [accountId || 'unselected-account', symbol].join(':');
+
+export function getLatestAIReview(symbol: string, family: string, accountId = ''): AIReview | null {
+    return latestReviews.get(reviewCacheKey(accountId, symbol, family)) || null;
 }
 
 /** Fire-and-forget, throttled review. A failure never changes the quantitative decision. */
@@ -31,8 +37,9 @@ export function requestAIReview(input: {
     reasons: string[];
     accountId?: string;
 }): void {
-    const reviewKey = input.symbol + ':' + input.family;
-    const throttleKey = input.symbol;
+    const accountId = input.accountId || '';
+    const reviewKey = reviewCacheKey(accountId, input.symbol, input.family);
+    const throttleKey = throttleKeyFor(accountId, input.symbol);
     const now = Date.now();
     if (pending.has(throttleKey) || now - (lastRequested.get(throttleKey) || 0) < 300_000) return;
     const token = OAuthTokenExchangeService.getAccessToken();
@@ -46,7 +53,7 @@ export function requestAIReview(input: {
             validationAccuracy: input.validationAccuracy, validationBrier: input.validationBrier,
             probabilities: input.probabilities, regime: input.regime,
             technicalDirection: input.technicalDirection, reasons: input.reasons.slice(0, 6),
-            accountId: input.accountId || '',
+            accountId,
         }),
     }).then(async response => {
         if (!response.ok) return;

@@ -22,4 +22,4 @@ alter table public.ai_market_intelligence_reviews enable row level security;
 revoke all on public.ai_market_intelligence_reviews from anon, authenticated;
 grant all on public.ai_market_intelligence_reviews to service_role;
 
-comment on column public.ai_market_intelligence_reviews.account_id is 'SHA-256 hash of the Deriv account identifier; raw account identifiers are not stored.';
+comment on column public.ai_market_intelligence_reviews.account_id is 'HMAC-SHA-256 pseudonymous key of the Deriv account identifier using the server-side service-role secret; raw account identifiers are not stored.';

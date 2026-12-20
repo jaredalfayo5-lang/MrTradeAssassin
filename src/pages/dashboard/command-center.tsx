@@ -22,6 +22,8 @@ export default function CommandCenter() {
     const losses = settled.filter(trade => trade.status === 'LOST').length;
     const open = accountTrades.filter(trade => trade.status === 'OPEN').length;
     const pnl = settled.reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    const dailyPnl = settled.filter(trade => (trade.settledAt || 0) >= dayStart.getTime()).reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
     const winRate = settled.length ? (wins / settled.length) * 100 : 0;
     const activeBots = Object.values(snapshot.configs).filter(config => config.enabled).length;
     const demo = !!isAuthorized && isConfirmedDemoAccount(authData);
@@ -75,8 +77,14 @@ export default function CommandCenter() {
                         <div className="mta-command__guard-item"><strong>Loss-streak pause</strong>A bot pauses after three consecutive settled losses.</div>
                         <div className="mta-command__guard-item"><strong>Exposure cap</strong>Maximum four simultaneous open bot contracts.</div>
                         <div className="mta-command__guard-item"><strong>Per-bot cap</strong>One to three open contracts per bot, based on its configuration.</div>
+                        <div className="mta-command__guard-item"><strong>Daily loss limit</strong>{money(snapshot.riskSettings.maxDailyLoss, currency)} maximum settled daily loss.</div>
+                        <div className="mta-command__guard-item"><strong>Maximum stake</strong>{money(snapshot.riskSettings.maxStake, currency)} per contract.</div>
                     </div>
-                    <p className="mta-command__message">Daily-loss limits and a site-wide manual emergency-stop control are not yet implemented in this phase.</p>
+                    <div className="mta-command__guard">
+                        <label className="mta-command__guard-item">Daily loss limit ({currency})<input aria-label="Daily loss limit" type="number" min="1" max="1000" step="0.5" value={snapshot.riskSettings.maxDailyLoss} onChange={event => engine.updateRiskSettings({ maxDailyLoss: Number(event.target.value), maxStake: snapshot.riskSettings.maxStake })} /></label>
+                        <label className="mta-command__guard-item">Maximum stake ({currency})<input aria-label="Maximum stake per contract" type="number" min="0.35" max="100" step="0.05" value={snapshot.riskSettings.maxStake} onChange={event => engine.updateRiskSettings({ maxDailyLoss: snapshot.riskSettings.maxDailyLoss, maxStake: Number(event.target.value) })} /></label>
+                    </div>
+                    <p className="mta-command__message">Today's settled bot P/L: {money(dailyPnl, currency)}. Reaching the configured loss limit stops all bots. The existing emergency-stop control remains available in Assassin Super Bots. Limits use locally recorded settlements on this browser and are not a broker-side guarantee.</p>
                 </div>
             </div>
         </section>

@@ -2,7 +2,7 @@ name: Node.js compatibility
 
 on:
   push:
-    branches: [master, integrate-volatility-prophet, reliability/poor-network-startup]
+    branches: [master, integrate-volatility-prophet, reliability/poor-network-startup, 'branding-cleanup/**']
   pull_request:
   workflow_dispatch:
 

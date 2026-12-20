@@ -27,7 +27,8 @@ module.exports = async function handler(req, res) {
     const codeVerifier = typeof body.code_verifier === 'string' ? body.code_verifier : '';
     const redirectUri = typeof body.redirect_uri === 'string' ? body.redirect_uri : '';
 
-    if (!code || !codeVerifier || !redirectUri) {
+    if (!code || code.length > 2048 || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier) ||
+        !redirectUri || redirectUri.length > 2048) {
         return res.status(400).json({
             error: 'invalid_request',
             error_description: 'Authorization code, PKCE verifier and redirect URI are required.',
@@ -41,9 +42,15 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'invalid_redirect_uri', error_description: 'Invalid redirect URI.' });
     }
 
-    const requestHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    const requestOrigin = requestHost ? (requestHost.includes('localhost') ? 'http://' : 'https://') + requestHost : '';
-    if (callback.origin !== requestOrigin || (callback.protocol !== 'https:' && callback.hostname !== 'localhost')) {
+    const requestHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    const isLocalHost = requestHost === 'localhost' || requestHost.startsWith('localhost:') ||
+        requestHost === '127.0.0.1' || requestHost.startsWith('127.0.0.1:');
+    const isProductionHost = requestHost === 'mrtradeassassin.vercel.app';
+    const requestOrigin = requestHost ? (isLocalHost ? 'http://' : 'https://') + requestHost : '';
+    const requestOriginHeader = String(req.headers.origin || '');
+    if ((!isProductionHost && !isLocalHost) || callback.origin !== requestOrigin ||
+        requestOriginHeader !== callback.origin || callback.username || callback.password ||
+        callback.hash || (callback.protocol !== 'https:' && callback.hostname !== 'localhost' && callback.hostname !== '127.0.0.1')) {
         return res.status(400).json({
             error: 'invalid_redirect_uri',
             error_description: 'Redirect URI must match the current MrTradeAssassin site origin.',

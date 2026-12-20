@@ -1,9 +1,18 @@
 name: Market Scanner Validation
 
 on:
+  push:
+    branches:
+      - 'features/**'
+    paths:
+      - 'src/pages/market-scanner/**'
+      - 'src/pages/dashboard/**'
+      - 'src/services/market-scanner.service.ts'
+      - 'src/services/__tests__/market-scanner.service.test.ts'
   pull_request:
     paths:
       - 'src/pages/market-scanner/**'
+      - 'src/pages/dashboard/**'
       - 'src/services/market-scanner.service.ts'
       - 'src/services/__tests__/market-scanner.service.test.ts'
       - 'src/pages/main/main.tsx'

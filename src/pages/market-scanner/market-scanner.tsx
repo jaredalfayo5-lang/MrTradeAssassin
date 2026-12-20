@@ -5,7 +5,7 @@ import { useStore } from '@/hooks/useStore';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
-import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
+import { ContractAvailability, DigitTick, isMarketDataFresh, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
 import { appendSuperAITick, getHybridSignalDecision, getSuperAIMarketData, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
@@ -480,9 +480,9 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 // stops delivering ticks, even while a longer analysis cycle is in progress.
                 setRecommendations(current => current.filter(item => {
                     const market = getSuperAIMarketData(item.symbol);
-                    return Boolean(market?.lastTickAt && now - market.lastTickAt <= 15_000);
+                    return Boolean(market && isMarketDataFresh(market.lastTickAt, now));
                 }));
-                setSetups(current => current.filter(item => now - item.updatedAt <= 15_000));
+                setSetups(current => current.filter(item => isMarketDataFresh(item.updatedAt, now)));
                 void refreshRecommendations();
             }, 1_000);
 

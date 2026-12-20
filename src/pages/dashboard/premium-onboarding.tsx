@@ -34,7 +34,7 @@ export default function PremiumOnboarding({ isLoggedIn, isDemoAccount, onNavigat
     const steps = [
         { title: 'Connect your Deriv account', detail: 'Use the existing secure Deriv login and account selector.', complete: isLoggedIn, action: null, actionLabel: 'USE DERIV LOGIN' },
         { title: 'Select a demo account', detail: 'Keep practice separate from real-money trading. Super Bots reject live accounts.', complete: isLoggedIn && isDemoAccount, action: null, actionLabel: 'CHECK ACCOUNT MODE' },
-        { title: 'Complete Assassin Academy', detail: 'Pass all four knowledge checks and review the risk controls.', complete: academyComplete, action: DBOT_TABS.DASHBOARD, actionLabel: 'VIEW ACADEMY' },
+        { title: 'Complete Assassin Academy', detail: 'Pass all four knowledge checks and review the risk controls.', complete: academyComplete, action: 'academy', actionLabel: 'VIEW ACADEMY' },
         { title: 'Inspect the live market scanner', detail: 'Understand approved signals versus WATCH-only observations.', complete: false, action: DBOT_TABS.MARKET_SCANNER, actionLabel: 'OPEN SCANNER' },
         { title: 'Configure your first bot', detail: 'Review stake, daily-loss and contract settings before arming a demo bot.', complete: false, action: DBOT_TABS.ASSASSIN_SUPER_BOTS, actionLabel: 'CONFIGURE BOTS' },
     ];
@@ -61,7 +61,7 @@ export default function PremiumOnboarding({ isLoggedIn, isDemoAccount, onNavigat
                         <span className='mta-onboarding__number' aria-hidden='true'>{step.complete ? '✓' : String(index + 1).padStart(2, '0')}</span>
                         <div className='mta-onboarding__copy'><strong>{step.title}</strong><span>{step.detail}</span></div>
                         {step.action !== null ? (
-                            <button type='button' onClick={() => onNavigate(step.action as number)}>{step.actionLabel}</button>
+                            <button type='button' onClick={() => step.action === 'academy' ? document.getElementById('ta-academy-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : onNavigate(step.action as number)}>{step.actionLabel}</button>
                         ) : (
                             <span className='mta-onboarding__state'>{step.complete ? 'VERIFIED' : step.actionLabel}</span>
                         )}

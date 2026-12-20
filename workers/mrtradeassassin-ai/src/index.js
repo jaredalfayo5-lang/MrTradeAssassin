@@ -77,7 +77,7 @@ export default {
     if (request.method !== "POST" || url.pathname !== "/v1/analyze") {
       return json({ error: "Not found" }, 404, origin);
     }
-    if (!env.API_SECRET || request.headers.get("Authorization") !== \`Bearer \${env.API_SECRET}\`) {
+    if (!env.API_SECRET || request.headers.get("Authorization") !== "Bearer " + env.API_SECRET) {
       return json({ error: "Unauthorized" }, 401, origin);
     }
     if (env.AI_ENABLED !== "true") {

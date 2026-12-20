@@ -50,6 +50,36 @@ const AssassinSuperBots = lazy(() => import('../assassin-super-bots'));
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
 
+class AssassinSuperBotsErrorBoundary extends React.Component<
+    React.PropsWithChildren,
+    { hasError: boolean }
+> {
+    state = { hasError: false };
+
+    static getDerivedStateFromError() {
+        return { hasError: true };
+    }
+
+    componentDidCatch(error: Error, info: React.ErrorInfo) {
+        console.error('Assassin Super Bots module failed to render:', error, info.componentStack);
+    }
+
+    render() {
+        if (this.state.hasError) {
+            return (
+                <section role="alert" aria-live="assertive" style={{
+                    margin: '1.2rem', padding: '1.6rem', borderRadius: '1rem',
+                    border: '1px solid #8b3030', background: '#24151b', color: '#f7d7dc',
+                }}>
+                    <h2 style={{ marginTop: 0 }}>Assassin Super Bots could not load</h2>
+                    <p>The rest of MrTradeAssassin is still available. Return to Dashboard, then reopen Assassin Super Bots. If the problem repeats, report it to support.</p>
+                </section>
+            );
+        }
+        return this.props.children;
+    }
+}
+
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
     const { dashboard, load_modal, run_panel, quick_strategy, summary_card, blockly_store } = useStore();
@@ -548,9 +578,11 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-assassin-super-bots'
                             >
-                                <Suspense fallback={<ChunkLoader message={localize('Loading Assassin Super Bots...')} />}>
-                                    <AssassinSuperBots />
-                                </Suspense>
+                                <AssassinSuperBotsErrorBoundary key={active_tab}>
+                                    <Suspense fallback={<ChunkLoader message={localize('Loading Assassin Super Bots...')} />}>
+                                        <AssassinSuperBots />
+                                    </Suspense>
+                                </AssassinSuperBotsErrorBoundary>
                             </div>
 
                         </Tabs>

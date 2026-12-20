@@ -214,7 +214,7 @@ export function evaluateAISignal(
     }
     if (analysis.status !== 'READY' || analysis.technical.status !== 'READY') {
         const lastReason = analysis.reasons[analysis.reasons.length - 1];
-        return { status: 'HOLD', prediction: null, analysis, reason: lastReason || 'Hybrid analysis is not aligned; holding.' };
+        return { status: 'HOLD', prediction: null, analysis, reason: lastReason || 'AI Prediction Engine analysis is not aligned; holding.' };
     }
     if (analysis.adaptive.regime === 'SHIFTING' || analysis.agreement !== 'ALIGNED') {
         return { status: 'HOLD', prediction: null, analysis, reason: 'Adaptive regime shift detected. AI Prediction Engine is holding until market conditions stabilize.' };

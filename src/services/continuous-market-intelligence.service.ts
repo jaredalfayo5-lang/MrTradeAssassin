@@ -25,3 +25,9 @@ export const isValidMarketCandle = (candle: MarketCandle): boolean =>
     && candle.epoch > 0 && candle.open > 0 && candle.high > 0 && candle.low > 0 && candle.close > 0
     && candle.high >= Math.max(candle.open, candle.close)
     && candle.low <= Math.min(candle.open, candle.close);
+
+
+/** True only while a market tick timestamp is recent and not in the future. */
+export const isMarketDataFresh = (lastTickAt: number, now = Date.now(), maxAgeMs = 15_000): boolean =>
+    Number.isFinite(lastTickAt) && Number.isFinite(now) && Number.isFinite(maxAgeMs)
+    && lastTickAt > 0 && now >= lastTickAt && maxAgeMs >= 0 && now - lastTickAt <= maxAgeMs;

@@ -9,6 +9,20 @@ files = sorted(asset_dir.glob('*.xml'))
 if len(files) != 96:
     raise SystemExit(f'Expected 96 bundled manual XML bots; found {len(files)}')
 
+manual_source = (root / 'src/pages/free-bots/index.tsx').read_text(encoding='utf-8')
+manifest_source = (root / 'src/pages/free-bots/bot-manifest.ts').read_text(encoding='utf-8')
+base_match = re.search(r'const BASE_BOTS:.*?= \\[(.*?)\\n\\];', manual_source, re.DOTALL)
+additional_match = re.search(r'export const ADDITIONAL_BOTS: FreeBot\\[\\] = \\[(.*?)\\];', manifest_source, re.DOTALL)
+if not base_match or not additional_match:
+    raise SystemExit('Could not locate the manual bot catalog definitions')
+manual_ids = re.findall(r'\\bid\\s*:\\s*[\"\\']([^\"\\']+)[\"\\']', base_match.group(1))
+manual_ids += re.findall(r'[\"\\']id[\"\\']\\s*:\\s*[\"\\']([^\"\\']+)[\"\\']', additional_match.group(1))
+if len(manual_ids) != 96:
+    raise SystemExit(f'Expected 96 manual bot catalog entries; found {len(manual_ids)}')
+if len(set(manual_ids)) != len(manual_ids):
+    duplicates = sorted({bot_id for bot_id in manual_ids if manual_ids.count(bot_id) > 1})
+    raise SystemExit('Duplicate manual bot IDs: ' + ', '.join(duplicates))
+
 seen = set()
 for path in files:
     raw = path.read_text(encoding='utf-8-sig')

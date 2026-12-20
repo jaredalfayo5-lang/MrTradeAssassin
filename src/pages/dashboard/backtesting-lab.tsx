@@ -27,9 +27,9 @@ export default function BacktestingLab() {
         if (!file) return;
         if (file.size > 5 * 1024 * 1024) { setError('CSV file must be 5 MB or smaller.'); return; }
         try {
-            const lines = (await file.text()).split(/\\r?\\n/).filter(line => line.trim());
+            const lines = (await file.text()).split(/[\r\n]+/).filter(line => line.trim());
             const values = lines.map(line => {
-                const cells = line.split(/[;,\\t]/).map(cell => Number(cell.trim().replace(/^\"|\"$/g, ''))).filter(value => Number.isFinite(value) && value > 0);
+                const cells = line.split(/[;,\t]/).map(cell => Number(cell.trim().replace(/^\"|\"$/g, ''))).filter(value => Number.isFinite(value) && value > 0);
                 return cells.length ? cells[cells.length - 1] : null;
             }).filter((value): value is number => value !== null);
             if (values.length < 20) { setError('CSV needs at least 20 numeric tick prices. Use one quote column, or place the quote in the last numeric column.'); return; }

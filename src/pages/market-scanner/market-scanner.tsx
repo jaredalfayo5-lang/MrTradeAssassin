@@ -205,6 +205,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         trend: prediction.type === 'CALL' ? 'Bullish' as const : prediction.type === 'PUT' ? 'Bearish' as const : 'Sideways' as const,
                         score: prediction.score,
                         quality: prediction.score >= 75 ? 'High' as const : 'Moderate' as const,
+                        signalStatus: decision.status === 'SIGNAL' && Boolean(decision.prediction) ? 'APPROVED' as const : 'WATCH_ONLY' as const,
                         samples: ticks.length,
                         updatedAt: ticks[ticks.length - 1]?.epoch * 1000 || now,
                     };
@@ -659,14 +660,14 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
 
             <div className='market-scanner__panel'>
                 <div className='market-scanner__panel-heading'>
-                    <div><h3>Market opportunity ranking</h3><p>Ranked by trend alignment, short-term momentum and observed tick consistency.</p></div>
+                    <div><h3>Market opportunity ranking</h3><p>Ranked by live market context. WATCH ONLY candidates are descriptive and cannot authorize a trade; only an approved Hybrid Engine model can qualify a signal.</p></div>
                     <span>{rankedSetups.length} / {MAX_MARKETS} markets</span>
                 </div>
                 {error && <div className='market-scanner__error' role='alert'>{error}</div>}
                 {rankedSetups.length > 0 ? (
                     <div className='market-scanner__table-wrap'>
                         <table className='market-scanner__table'>
-                            <thead><tr><th>Market</th><th>Trend</th><th>Change</th><th>Momentum</th><th>Tick volatility</th><th>Score</th><th>Quality</th></tr></thead>
+                            <thead><tr><th>Market</th><th>Trend</th><th>Change</th><th>Momentum</th><th>Tick volatility</th><th>Score</th><th>Signal authority</th></tr></thead>
                             <tbody>
                                 {rankedSetups.map(item => (
                                     <tr key={item.symbol}>
@@ -676,7 +677,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                                         <td>{item.momentumPct >= 0 ? '+' : ''}{item.momentumPct.toFixed(3)}%</td>
                                         <td>{item.volatilityPct.toFixed(4)}%</td>
                                         <td><strong>{item.score}/100</strong></td>
-                                        <td><span className={`market-scanner__quality market-scanner__quality--${item.quality.toLowerCase()}`}>{item.quality}</span></td>
+                                        <td><span className={`market-scanner__quality market-scanner__quality--${item.signalStatus === 'APPROVED' ? 'high' : 'moderate'}`}>{item.signalStatus === 'APPROVED' ? 'APPROVED MODEL' : 'WATCH ONLY'}</span></td>
                                     </tr>
                                 ))}
                             </tbody>

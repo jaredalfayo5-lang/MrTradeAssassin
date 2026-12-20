@@ -147,12 +147,14 @@ export class AssassinSuperBotsEngine {
         return login;
     }
     resetTradeHistory() {
-        // Keep OPEN contracts so their Deriv settlement events can still be reconciled.
-        const openContracts = this.trades.filter(trade => trade.status === 'OPEN');
-        this.trades = openContracts;
+        // Reset only the currently selected account. Preserve other accounts and
+        // retain this account's OPEN contracts so settlement events remain reconcilable.
+        const otherAccountTrades = this.trades.filter(trade => trade.accountLoginId !== this.accountLoginId);
+        const openContracts = this.trades.filter(trade => trade.accountLoginId === this.accountLoginId && trade.status === 'OPEN');
+        this.trades = [...otherAccountTrades, ...openContracts].slice(0, 500);
         this.message = openContracts.length
-            ? `Settled trade history and performance statistics reset to 00. ${openContracts.length} open contract(s) were retained for settlement tracking.`
-            : 'Trade history and performance statistics reset to 00.';
+            ? `This account's settled history and statistics reset to 00. ${openContracts.length} open contract(s) were retained for settlement tracking; other account histories were preserved.`
+            : "This account's trade history and statistics reset to 00; other account histories were preserved.";
         this.emit();
     }
     updateRiskSettings(patch: Partial<RiskSettings>) {
@@ -458,8 +460,9 @@ export class AssassinSuperBotsEngine {
             return;
         }
         const now = Date.now();
-        const openCount = this.trades.filter(trade => trade.botId === id && trade.status === 'OPEN').length;
-        if (openCount >= config.maxTrades || this.trades.filter(trade => trade.status === 'OPEN').length >= 4) return;
+        const accountOpenTrades = this.trades.filter(trade => trade.accountLoginId === this.accountLoginId && trade.status === 'OPEN');
+        const openCount = accountOpenTrades.filter(trade => trade.botId === id).length;
+        if (openCount >= config.maxTrades || accountOpenTrades.length >= 4) return;
         const candidates: { market: Market; signal: any; quotes: number[]; score: number }[] = [];
         for (const market of this.markets) {
             const allQuotes = this.ticks.get(market.symbol) || [];

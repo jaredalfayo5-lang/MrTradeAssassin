@@ -129,8 +129,10 @@ export class AssassinSuperBotsEngine {
     setAccount(account: { is_virtual?: number; currency?: string; balance?: number } | null) {
         const nextLoginId = String((account as any)?.loginid || '');
         if (nextLoginId !== this.accountLoginId) {
-            if (this.accountLoginId && IDS.some(id => this.configs[id].enabled)) this.emergencyStop();
-            this.reconciledLoginId = ''; 
+            // A feed may still be initializing before any bot is marked enabled.
+            // Account changes must cancel that pending startup as well as armed bots.
+            if (this.accountLoginId && (this.startPromise || this.started || IDS.some(id => this.configs[id].enabled))) this.emergencyStop();
+            this.reconciledLoginId = '';
         }
         this.accountLoginId = nextLoginId;
         this.currency = account?.currency || 'USD';

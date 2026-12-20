@@ -4,6 +4,7 @@
  */
 import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
+import { requestAIReview } from '@/services/ai-intelligence-service';
 import { analyzeHybridMarket, evaluateHybridSignal, type HybridBotFamily, type HybridPredictionAnalysis, type HybridSignalDecision } from '@/services/hybrid-prediction-engine';
 export { MIN_LIVE_TICKS };
 
@@ -92,6 +93,18 @@ export function getHybridSignalDecision(symbol: string, botId: AIBotId): HybridS
         ? predictWithAI(symbol, botId, market.quotes, market.decimals)
         : null;
     const decision = evaluateHybridSignal(analysis, prediction, botId as HybridBotFamily);
+    if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
+        requestAIReview({
+            symbol, family: botId, modelVersion: prediction.modelVersion,
+            validationAccuracy: prediction.validationAccuracy / 100,
+            validationBrier: prediction.validationBrier,
+            probabilities: prediction.probabilities,
+            regime: analysis.adaptive.regime,
+            technicalDirection: analysis.direction,
+            reasons: analysis.reasons,
+            accountId: localStorage.getItem('active_loginid') || '',
+        });
+    }
     if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
         const accessToken = OAuthTokenExchangeService.getAccessToken();
         const epoch = Math.floor(market.lastTickAt / 1000);

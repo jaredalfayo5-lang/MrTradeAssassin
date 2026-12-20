@@ -11,7 +11,7 @@ export default function BacktestingLab() {
     const [error, setError] = React.useState('');
 
     const run = () => {
-        const values = raw.split(/[\\s,;]+/).map(value => Number(value.trim())).filter(value => Number.isFinite(value) && value > 0);
+        const values = raw.split(/[\s,;]+/).map(value => Number(value.trim())).filter(value => Number.isFinite(value) && value > 0);
         if (values.length < 20) {
             setError('Paste at least 20 positive tick prices, separated by commas, spaces, or new lines.');
             setResult(null);

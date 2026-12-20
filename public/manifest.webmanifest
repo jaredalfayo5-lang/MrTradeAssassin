@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "MrTradeAssassin",
+  "short_name": "MrTradeAssassin",
+  "description": "MrTradeAssassin trading workspace",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05080D",
+  "theme_color": "#05080D",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/mrtradeassassin-logo.webp",
+      "sizes": "any",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}

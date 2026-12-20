@@ -20,6 +20,12 @@ assert.match(oauth, /requestOriginHeader !== callback\.origin/, "OAuth token exc
 assert.match(oauth, /!isProductionHost && !isLocalHost/, "OAuth token exchange must reject unknown hosts");
 assert.match(oauth, /code\.length > 2048/, "OAuth authorization codes must be size bounded");
 
+const aiEndpoint = fs.readFileSync(new URL("../api/assassin-ai.js", import.meta.url), "utf8");
+assert.match(aiEndpoint, /host !== 'mrtradeassassin\\.vercelapp'/, "AI endpoint must reject unapproved hosts");
+assert.match(aiEndpoint, /origin !==/, "AI endpoint must enforce same-origin requests");
+assert.match(aiEndpoint, /contentLength > 16000/, "AI endpoint must reject oversized requests");
+assert.match(aiEndpoint, /x-vercel-forwarded-for/, "AI endpoint must scope its local throttle to the client");
+
 const modelReadMigration = fs.readFileSync(new URL("../supabase/migrations/20261220120000_secure_public_model_read_with_rls.sql", import.meta.url), "utf8");
 assert.match(modelReadMigration, /security invoker/i, "Public validated-model RPC must execute with caller privileges");
 assert.ok(modelReadMigration.includes("to anon, authenticated\nusing (status in ('validated', 'active'));"), "Public model reads must be restricted by RLS to validated models");

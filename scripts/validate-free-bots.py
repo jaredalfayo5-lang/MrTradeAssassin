@@ -25,7 +25,7 @@ for path in files:
     if digest in seen:
         raise SystemExit(f'{path.name}: duplicate XML content')
     seen.add(digest)
-notices = (root / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
+for path in (root / 'src/pages/free-bots/index.tsx', root / 'src/pages/free-bots/bot-manifest.ts'):\n    if re.search(r'dollar\\s*printer(?:\\.com)?', path.read_text(encoding='utf-8'), re.IGNORECASE):\n        raise SystemExit(f'{path.relative_to(root)}: forbidden third-party bot branding detected')\nnotices = (root / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
 for required in ('Copyright (c) 2025 Alan Victor', 'Copyright (c) 2022 Reny kipkoech', 'MIT License'):
     if required not in notices:
         raise SystemExit(f'Third-party notices missing: {required}')

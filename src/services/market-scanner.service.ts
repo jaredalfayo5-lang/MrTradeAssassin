@@ -13,6 +13,8 @@ export interface MarketSetup {
     trend: 'Bullish' | 'Bearish' | 'Sideways';
     score: number;
     quality: 'High' | 'Moderate' | 'Low';
+    /** Signal authority is separate from a descriptive market-quality score. */
+    signalStatus?: 'APPROVED' | 'WATCH_ONLY';
     samples: number;
     updatedAt: number;
 }

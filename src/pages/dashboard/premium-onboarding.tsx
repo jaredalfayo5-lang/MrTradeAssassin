@@ -23,13 +23,13 @@ export default function PremiumOnboarding({ isLoggedIn, isDemoAccount, onNavigat
     const steps = [
         { title: 'Connect your Deriv account', detail: 'Use the existing secure Deriv login and account selector.', complete: isLoggedIn, action: null, actionLabel: 'USE DERIV LOGIN' },
         { title: 'Select a demo account', detail: 'Keep practice separate from real-money trading. Super Bots reject live accounts.', complete: isLoggedIn && isDemoAccount, action: null, actionLabel: 'CHECK ACCOUNT MODE' },
-        { title: 'Complete Assassin Academy', detail: 'Pass all four knowledge checks and review the risk controls.', complete: academyComplete, action: DBOT_TABS.TUTORIAL, actionLabel: 'OPEN ACADEMY' },
+        { title: 'Complete Assassin Academy', detail: 'Pass all four knowledge checks and review the risk controls.', complete: academyComplete, action: DBOT_TABS.DASHBOARD, actionLabel: 'VIEW ACADEMY' },
         { title: 'Inspect the live market scanner', detail: 'Understand approved signals versus WATCH-only observations.', complete: false, action: DBOT_TABS.MARKET_SCANNER, actionLabel: 'OPEN SCANNER' },
         { title: 'Configure your first bot', detail: 'Review stake, daily-loss and contract settings before arming a demo bot.', complete: false, action: DBOT_TABS.ASSASSIN_SUPER_BOTS, actionLabel: 'CONFIGURE BOTS' },
     ];
 
-    const completed = steps.filter(step => step.complete).length;
-    const progress = Math.round((completed / steps.length) * 100);
+    const completed = steps.slice(0, 3).filter(step => step.complete).length;
+    const progress = Math.round((completed / 3) * 100);
 
     return (
         <section className='mta-onboarding' aria-labelledby='mta-onboarding-title'>
@@ -40,7 +40,7 @@ export default function PremiumOnboarding({ isLoggedIn, isDemoAccount, onNavigat
                     <p>Set up your workspace in a safe order. Your progress is based on account state and completed Academy lessons.</p>
                 </div>
                 <div className='mta-onboarding__progress' role='progressbar' aria-label='Launch sequence progress' aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-                    <strong>{progress}%</strong><span>{completed} of {steps.length} milestones</span>
+                    <strong>{progress}%</strong><span>{completed} of 3 setup milestones</span>
                     <div><span style={{ width: progress + '%' }} /></div>
                 </div>
             </div>

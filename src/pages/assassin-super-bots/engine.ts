@@ -7,6 +7,7 @@ export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'ris
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
 export type Market = { symbol: string; display_name: string; pip_size: number };
 export type BotConfig = { stake: number; minScore: number; maxTrades: number; enabled: boolean };
+export type RiskSettings = { maxDailyLoss: number; maxStake: number };
 export type TradeRecord = {
     id: string; botId: AssassinBotId; symbol: string; market: string; contractType: ContractType;
     barrier?: string; score: number; contractId: number; transactionId?: number;
@@ -18,10 +19,11 @@ export type TradeRecord = {
 };
 export type EngineSnapshot = {
     markets: Market[]; ticks: Record<string, number>; configs: Record<AssassinBotId, BotConfig>;
-    trades: TradeRecord[]; connected: boolean; scanning: boolean; message: string;
+    trades: TradeRecord[]; riskSettings: RiskSettings; connected: boolean; scanning: boolean; message: string;
 };
 const IDS: AssassinBotId[] = ['over-under', 'even-odd', 'matches-differs', 'rise-fall'];
 const STORAGE_KEY = 'mrta.assassin-super-bots.v3';
+const DEFAULT_RISK_SETTINGS: RiskSettings = { maxDailyLoss: 10, maxStake: 5 };
 const DEFAULT_CONFIGS: Record<AssassinBotId, BotConfig> = {
     'over-under': { stake: 1, minScore: 60, maxTrades: 1, enabled: false },
     'even-odd': { stake: 1, minScore: 60, maxTrades: 1, enabled: false },
@@ -46,6 +48,7 @@ export class AssassinSuperBotsEngine {
     private scanTimers = new Map<AssassinBotId, ReturnType<typeof setTimeout>>();
     private uiEmitTimer: ReturnType<typeof setTimeout> | null = null;
     private configs = { ...DEFAULT_CONFIGS };
+    private riskSettings: RiskSettings = { ...DEFAULT_RISK_SETTINGS };
     private trades: TradeRecord[] = [];
     private tickSubscription: any = null;
     private contractSubscription: any = null;
@@ -66,6 +69,8 @@ export class AssassinSuperBotsEngine {
     constructor() {
         const stored = readStored();
         this.configs = { ...DEFAULT_CONFIGS, ...(stored.configs || {}) };
+        const storedRisk = (stored as any).riskSettings || {};
+        this.riskSettings = { maxDailyLoss: Math.max(1, Math.min(1000, safeNumber(storedRisk.maxDailyLoss, DEFAULT_RISK_SETTINGS.maxDailyLoss))), maxStake: Math.max(0.35, Math.min(100, safeNumber(storedRisk.maxStake, DEFAULT_RISK_SETTINGS.maxStake))) };
         IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(55, safeNumber(this.configs[id].minScore, 60)) }; });
         this.trades = (stored.trades || []).slice(0, 500);
         IDS.forEach(id => { const savedScore = safeNumber(stored.configs?.[id]?.minScore, 60); this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), minScore: savedScore >= 90 ? 60 : Math.max(55, Math.min(95, savedScore)), enabled: false }; });
@@ -77,11 +82,11 @@ export class AssassinSuperBotsEngine {
     snapshot(): EngineSnapshot {
         const latest: Record<string, number> = {};
         this.ticks.forEach((values, symbol) => { if (values.length) latest[symbol] = values[values.length - 1]; });
-        return { markets: this.markets, ticks: latest, configs: this.configs, trades: this.trades, connected: this.connected, scanning: IDS.some(id => this.configs[id].enabled), message: this.message };
+        return { markets: this.markets, ticks: latest, configs: this.configs, trades: this.trades, riskSettings: this.riskSettings, connected: this.connected, scanning: IDS.some(id => this.configs[id].enabled), message: this.message };
     }
     private emit(persist = true) { if (persist) this.persist(); const state = this.snapshot(); this.listeners.forEach(listener => listener(state)); }
     private persist() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ configs: this.configs, trades: this.trades.slice(0, 500) })); } catch (error) { console.warn('Could not persist Assassin bot history in this browser', error); }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ configs: this.configs, trades: this.trades.slice(0, 500), riskSettings: this.riskSettings })); } catch (error) { console.warn('Could not persist Assassin bot history in this browser', error); }
     }
     setAccount(account: { is_virtual?: number; currency?: string; balance?: number } | null) {
         const nextLoginId = String((account as any)?.loginid || '');
@@ -115,9 +120,27 @@ export class AssassinSuperBotsEngine {
             : 'Trade history and performance statistics reset to 00.';
         this.emit();
     }
+    updateRiskSettings(patch: Partial<RiskSettings>) {
+        this.riskSettings = {
+            maxDailyLoss: Math.max(1, Math.min(1000, safeNumber(patch.maxDailyLoss, this.riskSettings.maxDailyLoss))),
+            maxStake: Math.max(0.35, Math.min(100, safeNumber(patch.maxStake, this.riskSettings.maxStake))),
+        };
+        IDS.forEach(id => { if (this.configs[id].stake > this.riskSettings.maxStake) this.configs[id] = { ...this.configs[id], stake: this.riskSettings.maxStake }; });
+        this.emit();
+    }
+    private dailyNetProfit(loginId = this.accountLoginId, now = Date.now()) {
+        const start = new Date(now); start.setHours(0, 0, 0, 0);
+        return this.trades.filter(trade => trade.accountLoginId === loginId && (trade.status === 'WON' || trade.status === 'LOST') && (trade.settledAt || 0) >= start.getTime() && Number.isFinite(trade.profit)).reduce((sum, trade) => sum + safeNumber(trade.profit), 0);
+    }
+    private dailyLossBlockReason() {
+        const net = this.dailyNetProfit();
+        return net <= -this.riskSettings.maxDailyLoss
+            ? `Daily loss limit reached (${round(Math.abs(net))} ${this.currency} against ${round(this.riskSettings.maxDailyLoss)} ${this.currency}). All bots are paused until manually re-armed after review.`
+            : null;
+    }
     updateConfig(id: AssassinBotId, patch: Partial<BotConfig>) {
         const next = { ...this.configs[id], ...patch };
-        next.stake = Math.max(0.35, Math.min(100, safeNumber(next.stake, 1)));
+        next.stake = Math.max(0.35, Math.min(this.riskSettings.maxStake, safeNumber(next.stake, 1)));
         next.minScore = Math.max(55, Math.min(95, safeNumber(next.minScore, 60)));
         next.maxTrades = Math.max(1, Math.min(3, Math.floor(safeNumber(next.maxTrades, 1))));
         this.configs = { ...this.configs, [id]: next }; this.emit();
@@ -348,6 +371,13 @@ export class AssassinSuperBotsEngine {
     private async evaluateBest(id: AssassinBotId) {
         const config = this.configs[id];
         if (!config.enabled || this.inFlight.has(id)) return;
+        const dailyLossBlock = this.dailyLossBlockReason();
+        if (dailyLossBlock) {
+            this.emergencyStop();
+            this.message = dailyLossBlock;
+            this.emit();
+            return;
+        }
         const performanceBlock = this.performanceBlockReason(id);
         if (performanceBlock) {
             this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: false } };
@@ -420,6 +450,9 @@ export class AssassinSuperBotsEngine {
     }
     private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
         const authenticatedLogin = this.assertDemoAccount();
+        const dailyLossBlock = this.dailyLossBlockReason();
+        if (dailyLossBlock) { this.emergencyStop(); throw new Error(dailyLossBlock); }
+        if (stake > this.riskSettings.maxStake) throw new Error(`Risk Guardian blocked stake above the configured cap of ${this.riskSettings.maxStake} ${this.currency}.`);
         if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization was lost.');
         const request: any = {
             proposal: 1, amount: stake, basis: 'stake', contract_type: signal.type,
@@ -443,6 +476,9 @@ export class AssassinSuperBotsEngine {
         }
         // Proposal calls are asynchronous: re-validate the exact account immediately before purchase.
         this.assertDemoAccount(authenticatedLogin);
+        const finalDailyLossBlock = this.dailyLossBlockReason();
+        if (finalDailyLossBlock) { this.emergencyStop(); throw new Error(finalDailyLossBlock); }
+        if (stake > this.riskSettings.maxStake) throw new Error('Risk Guardian blocked this purchase because the configured stake cap changed during proposal validation.');
         const buyRequestedAt = Date.now();
         const buyResponse: any = await doUntilDone(() => api_base.api!.send({ buy: proposal.id, price: askPrice }), [], api_base);
         const purchasedAt = Date.now();

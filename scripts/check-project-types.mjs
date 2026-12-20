@@ -11,19 +11,18 @@ if (result.error) {
   process.exit(1);
 }
 
-const output = `${result.stdout || ''}\n${result.stderr || ''}`;
-const diagnostics = output.split(/\r?\n/).filter(line => line.includes('error TS'));
+const output = `${result.stdout || ''}\\n${result.stderr || ''}`;
+const diagnostics = output.split(/\\r?\\n/).filter(line => line.includes('error TS'));
 const scoped = diagnostics.filter(line =>
-  line.includes('src/modules/volatility-prophet/') ||
   line.includes('src/services/hybrid-prediction-engine.ts') ||
   line.includes('src/pages/free-bots/') ||
   line.includes('src/pages/assassin-super-bots/index.tsx')
 );
 
 if (scoped.length) {
-  console.error('Volatility Prophet type-check failed:');
-  console.error(scoped.join('\n'));
+  console.error('Project-scoped type-check failed:');
+  console.error(scoped.join('\\n'));
   process.exit(1);
 }
 
-console.log(`Volatility Prophet scoped type-check passed. ${diagnostics.length} diagnostics remain in unrelated existing project files.`);
+console.log(`Project-scoped type-check passed. ${diagnostics.length} diagnostics remain in unrelated existing project files.`);

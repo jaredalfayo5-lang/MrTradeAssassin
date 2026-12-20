@@ -320,7 +320,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 if (result.status === 'rejected') console.warn(`Market scanner could not subscribe to ${symbols[index]?.symbol}:`, result.reason);
             });
             setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions, failedMarkets: failedSubscriptions,
-                blocker: `Live stream active on ${successfulSubscriptions} markets. Loading indicator history and checking contracts…` }));
+                blocker: `Live stream active on ${successfulSubscriptions} markets; ${failedSubscriptions} subscription failures. Loading indicator history and checking contracts…` }));
 
             if (currentSession !== session.current) return;
             updateRankings();

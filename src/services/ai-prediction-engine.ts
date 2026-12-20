@@ -259,3 +259,11 @@ export function evaluateAISignal(
         reason: 'Approved model, live technical analysis and adaptive regime checks are aligned.',
     };
 }
+
+/** Temporary compatibility exports; all signal authority now lives in this module. */
+export type HybridPredictionAnalysis = AIPredictionAnalysis;
+export type HybridBotFamily = AIBotFamily;
+export type HybridModelPrediction = AIModelCandidate;
+export type HybridSignalDecision = AISignalDecision;
+export const analyzeHybridMarket = analyzeAIMarket;
+export const evaluateHybridSignal = evaluateAISignal;

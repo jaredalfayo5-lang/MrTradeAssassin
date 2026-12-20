@@ -335,6 +335,8 @@ export class AssassinSuperBotsEngine {
         });
         const allSubscriptions = Promise.allSettled(this.tickRequests).then(() => {
             if (subscribedMarkets === 0) {
+                this.lastStartupDurationMs = this.startupStartedAt ? Date.now() - this.startupStartedAt : this.lastStartupDurationMs;
+                this.startupStartedAt = null;
                 this.stopMarketFeed();
                 throw new Error(subscriptionFailures[0] || 'Deriv did not provide any usable market tick streams. Reconnect and retry.');
             }

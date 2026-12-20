@@ -32,7 +32,7 @@ type ScanDiagnostics = {
     lastAnalysisAt: number | null; blocker: string;
 };
 const EMPTY_DIAGNOSTICS: ScanDiagnostics = {
-    discoveredMarkets: 0, subscribedMarkets: 0, liveTicks: 0, candleHistories: 0,
+    discoveredMarkets: 0, subscribedMarkets: 0, failedMarkets: 0, liveTicks: 0, candleHistories: 0,
     contractsChecked: 0, qualifiedSetups: 0, lastAnalysisAt: null,
     blocker: 'Automatic scanner is waiting for the Deriv market feed.',
 };

@@ -2,7 +2,7 @@ name: Node.js compatibility
 
 on:
   push:
-    branches: [master, integrate-volatility-prophet, reliability/poor-network-startup, 'branding-cleanup/**']
+    branches: [master, integrate-volatility-prophet, reliability/poor-network-startup, 'branding-cleanup/**', 'features/**']
   pull_request:
   workflow_dispatch:
 
@@ -50,6 +50,9 @@ jobs:
 
       - name: Check security baseline
         run: node scripts/check-security-baseline.mjs
+
+      - name: Validate offline service worker syntax
+        run: node --check public/sw.js
 
       - name: Run test suite
         run: npm test -- --ci

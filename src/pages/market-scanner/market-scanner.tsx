@@ -5,7 +5,7 @@ import { useStore } from '@/hooks/useStore';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { MarketSetup, MarketTick } from '@/services/market-scanner.service';
-import { ContractAvailability, DigitTick, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
+import { ContractAvailability, DigitTick, isMarketDataFresh, MarketCandle, TradeRecommendation } from '@/services/continuous-market-intelligence.service';
 import { appendSuperAITick, getHybridSignalDecision, getSuperAIMarketData, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
@@ -27,12 +27,12 @@ type ActiveSymbol = {
 
 type ScannerSymbol = ActiveSymbol & { symbol: string; display_name: string };
 type ScanDiagnostics = {
-    discoveredMarkets: number; subscribedMarkets: number; liveTicks: number;
+    discoveredMarkets: number; subscribedMarkets: number; failedMarkets: number; liveTicks: number;
     candleHistories: number; contractsChecked: number; qualifiedSetups: number;
     lastAnalysisAt: number | null; blocker: string;
 };
 const EMPTY_DIAGNOSTICS: ScanDiagnostics = {
-    discoveredMarkets: 0, subscribedMarkets: 0, liveTicks: 0, candleHistories: 0,
+    discoveredMarkets: 0, subscribedMarkets: 0, failedMarkets: 0, liveTicks: 0, candleHistories: 0,
     contractsChecked: 0, qualifiedSetups: 0, lastAnalysisAt: null,
     blocker: 'Automatic scanner is waiting for the Deriv market feed.',
 };
@@ -205,6 +205,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         trend: prediction.type === 'CALL' ? 'Bullish' as const : prediction.type === 'PUT' ? 'Bearish' as const : 'Sideways' as const,
                         score: prediction.score,
                         quality: prediction.score >= 75 ? 'High' as const : 'Moderate' as const,
+                        signalStatus: decision.status === 'SIGNAL' && Boolean(decision.prediction) ? 'APPROVED' as const : 'WATCH_ONLY' as const,
                         samples: ticks.length,
                         updatedAt: ticks[ticks.length - 1]?.epoch * 1000 || now,
                     };
@@ -314,11 +315,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                     successfulSubscriptions++;
                 }
             }));
+            const failedSubscriptions = subscriptionResults.filter(result => result.status === 'rejected').length;
             subscriptionResults.forEach((result, index) => {
                 if (result.status === 'rejected') console.warn(`Market scanner could not subscribe to ${symbols[index]?.symbol}:`, result.reason);
             });
-            setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions,
-                blocker: `Live stream active on ${successfulSubscriptions} markets. Loading indicator history and checking contracts…` }));
+            setDiagnostics(current => ({ ...current, subscribedMarkets: successfulSubscriptions, failedMarkets: failedSubscriptions,
+                blocker: `Live stream active on ${successfulSubscriptions} markets; ${failedSubscriptions} subscription failures. Loading indicator history and checking contracts…` }));
 
             if (currentSession !== session.current) return;
             updateRankings();
@@ -359,9 +361,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         const minuteCandles = candleCache?.minute || toCandles(oneMinuteResponse?.candles);
                         const fifteenCandles = candleCache?.fifteen || toCandles(fifteenMinuteResponse?.candles);
                         if (!candleCache) marketCandleCache.current.set(symbol, { minute: minuteCandles, fifteen: fifteenCandles, contracts: contractData });
+                        const readyCandleHistories = [...marketCandleCache.current.values()]
+                            .filter(cache => cache.minute.length >= 60 && cache.fifteen.length >= 55).length;
+                        const checkedContractMarkets = marketCandleCache.current.size;
                         setDiagnostics(current => ({ ...current,
-                            candleHistories: current.candleHistories + (minuteCandles.length >= 60 && fifteenCandles.length >= 55 ? 1 : 0),
-                            contractsChecked: current.contractsChecked + 1,
+                            candleHistories: readyCandleHistories,
+                            contractsChecked: checkedContractMarkets,
                             blocker: 'Hybrid Prediction Engine is validating live ticks and Deriv contract availability…',
                         }));
                         const liveTicks = tickWindows.current.get(symbol) || [];
@@ -469,7 +474,17 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             void refreshRecommendations();
             if (currentSession !== session.current) return;
             if (recommendationTimer.current) clearInterval(recommendationTimer.current);
-            recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 1_000);
+            recommendationTimer.current = setInterval(() => {
+                const now = Date.now();
+                // Expire displayed recommendations and rankings promptly if a market feed
+                // stops delivering ticks, even while a longer analysis cycle is in progress.
+                setRecommendations(current => current.filter(item => {
+                    const market = getSuperAIMarketData(item.symbol);
+                    return Boolean(market && isMarketDataFresh(market.lastTickAt, now));
+                }));
+                setSetups(current => current.filter(item => isMarketDataFresh(item.updatedAt, now)));
+                void refreshRecommendations();
+            }, 1_000);
 
             setStatus(`Live analysis active across ${successfulSubscriptions} of ${symbols.length} synthetic markets. Recommendations require multi-timeframe and live-tick confirmation.`);
         } catch (scanError) {
@@ -604,8 +619,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             <header className='market-scanner__header'>
                 <div className='market-scanner__intro'>
                     <p className='market-scanner__eyebrow'>TRADE ASSASSIN INTELLIGENCE</p>
-                    <h2>AI Market Scanner 1.0</h2>
-                    <p className='market-scanner__subtitle'>Automatic site-wide monitoring of synthetic markets, multi-timeframe trend analysis and digit-contract validation. The scanner starts when the Deriv feed connects.</p>
+                    <h2>AI Market Scanner 2.0</h2>
+                    <p className='market-scanner__subtitle'>Live synthetic-market monitoring with signal-authority checks, market-feed freshness expiry, multi-timeframe context and contract validation. Approved signals only; WATCH candidates remain non-executable.</p>
                 </div>
                 <div className='market-scanner__actions'>
                     {isScanning ? (
@@ -638,6 +653,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                 <div><span>Live ticks received</span><strong>{diagnostics.liveTicks.toLocaleString()}</strong></div>
                 <div><span>History ready</span><strong>{diagnostics.candleHistories}/{diagnostics.discoveredMarkets || 0}</strong></div>
                 <div><span>Contracts checked</span><strong>{diagnostics.contractsChecked}</strong></div>
+                <div><span>Stream failures</span><strong>{diagnostics.failedMarkets}</strong></div>
             </section>
 
             <section className='market-scanner__recommendations' aria-live='polite'>
@@ -659,14 +675,14 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
 
             <div className='market-scanner__panel'>
                 <div className='market-scanner__panel-heading'>
-                    <div><h3>Market opportunity ranking</h3><p>Ranked by trend alignment, short-term momentum and observed tick consistency.</p></div>
+                    <div><h3>Market opportunity ranking</h3><p>Ranked by live market context. WATCH ONLY candidates are descriptive and cannot authorize a trade; only an approved Hybrid Engine model can qualify a signal.</p></div>
                     <span>{rankedSetups.length} / {MAX_MARKETS} markets</span>
                 </div>
                 {error && <div className='market-scanner__error' role='alert'>{error}</div>}
                 {rankedSetups.length > 0 ? (
                     <div className='market-scanner__table-wrap'>
                         <table className='market-scanner__table'>
-                            <thead><tr><th>Market</th><th>Trend</th><th>Change</th><th>Momentum</th><th>Tick volatility</th><th>Score</th><th>Quality</th></tr></thead>
+                            <thead><tr><th>Market</th><th>Trend</th><th>Change</th><th>Momentum</th><th>Tick volatility</th><th>Score</th><th>Signal authority</th></tr></thead>
                             <tbody>
                                 {rankedSetups.map(item => (
                                     <tr key={item.symbol}>
@@ -676,7 +692,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                                         <td>{item.momentumPct >= 0 ? '+' : ''}{item.momentumPct.toFixed(3)}%</td>
                                         <td>{item.volatilityPct.toFixed(4)}%</td>
                                         <td><strong>{item.score}/100</strong></td>
-                                        <td><span className={`market-scanner__quality market-scanner__quality--${item.quality.toLowerCase()}`}>{item.quality}</span></td>
+                                        <td><span className={`market-scanner__quality market-scanner__quality--${item.signalStatus === 'APPROVED' ? 'high' : 'moderate'}`}>{item.signalStatus === 'APPROVED' ? 'APPROVED MODEL' : 'WATCH ONLY'}</span></td>
                                     </tr>
                                 ))}
                             </tbody>

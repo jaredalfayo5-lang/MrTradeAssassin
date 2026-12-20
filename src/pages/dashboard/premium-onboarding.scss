@@ -1,0 +1,22 @@
+.mta-onboarding{margin:0 auto 18px;max-width:1480px;padding:clamp(14px,2vw,22px);border:1px solid rgba(155,227,74,.28);border-radius:16px;background:radial-gradient(ellipse at 90% 0%,rgba(155,227,74,.10),transparent 36%),linear-gradient(145deg,#101a25,#080f18);color:#f2f6fa;font-family:Inter,system-ui,sans-serif}
+.mta-onboarding__header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap}
+.mta-onboarding__eyebrow{color:#a9e95b;font-size:10px;font-weight:900;letter-spacing:1.7px}
+.mta-onboarding h2{margin:6px 0;font-size:clamp(17px,2.4vw,24px);letter-spacing:.2px}
+.mta-onboarding__header p{max-width:700px;margin:0;color:#aab8c7;font-size:12px;line-height:1.55}
+.mta-onboarding__progress{display:flex;min-width:160px;flex-direction:column;gap:4px}
+.mta-onboarding__progress strong{color:#b7f34b;font-size:25px}
+.mta-onboarding__progress>span{color:#9aaabd;font-size:10px}
+.mta-onboarding__progress>div{height:6px;margin-top:4px;overflow:hidden;border-radius:10px;background:#293746}
+.mta-onboarding__progress>div>span{display:block;height:100%;border-radius:10px;background:#a9e95b;transition:width .2s ease}
+.mta-onboarding__steps{display:grid;gap:8px;margin:16px 0 0;padding:0;list-style:none}
+.mta-onboarding__steps li{display:flex;align-items:center;gap:12px;min-width:0;padding:11px 12px;border:1px solid #28394a;border-radius:10px;background:rgba(15,28,42,.75)}
+.mta-onboarding__steps li.is-complete{border-color:rgba(110,202,147,.45)}
+.mta-onboarding__number{display:grid;flex:0 0 30px;width:30px;height:30px;place-items:center;border-radius:50%;background:#203144;color:#c7d6e4;font-size:11px;font-weight:900}
+.mta-onboarding__steps li.is-complete .mta-onboarding__number{background:#173b2c;color:#a5efc4}
+.mta-onboarding__copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.mta-onboarding__copy strong{font-size:12px}
+.mta-onboarding__copy span{color:#9eafc0;font-size:10px;line-height:1.4}
+.mta-onboarding__steps button{flex:0 0 auto;min-height:34px;padding:7px 10px;border:1px solid #617b45;border-radius:7px;background:#1a2a1a;color:#d4f6a5;font-size:9px;font-weight:900;cursor:pointer}
+.mta-onboarding__state{flex:0 0 auto;color:#a5efc4;font-size:9px;font-weight:900;letter-spacing:.5px}
+.mta-onboarding__note{margin:12px 0 0;color:#8293a5;font-size:10px;line-height:1.5}
+@media(max-width:600px){.mta-onboarding{padding:13px}.mta-onboarding__progress{width:100%}.mta-onboarding__steps li{align-items:flex-start;flex-wrap:wrap}.mta-onboarding__copy{flex-basis:calc(100% - 44px)}.mta-onboarding__steps button,.mta-onboarding__state{margin-left:42px}.mta-onboarding__steps button{min-height:40px}}

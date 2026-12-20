@@ -35,8 +35,6 @@ const STRIDE = 5;
 const MIN_SAMPLES = 400;
 // Minimum live quotes required by the exact feature and forward-label window.
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
-type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
-const CACHE = new Map<string, CachedModel>();
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string; horizon?: number }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
@@ -174,19 +172,6 @@ function trainAndValidate(samples: Sample[]): Model | null {
         digitAccuracy, digitBrier: digitScore, directionAccuracy: directionScore, directionBrier: directionError,
         trainedAt: Date.now(), sampleCount: samples.length,
     };
-}
-function getModel(symbol: string, quotes: number[], decimals: number) {
-    if (quotes.length < 2050) return null;
-    const cached = CACHE.get(symbol);
-    // Keep inference cheap on every tick. Retrain on a time cadence rather than
-    // a length delta: the 5,000-tick ring buffer stops growing once full.
-    const shouldTrain = !cached || Date.now() - cached.model.trainedAt >= 60000;
-    if (!shouldTrain && cached) return cached.model;
-    const samples = buildSamples(quotes, decimals);
-    const model = trainAndValidate(samples);
-    if (!model) return null;
-    CACHE.set(symbol, { model, trainedLength: quotes.length, lastQuote: quotes[quotes.length - 1] });
-    return model;
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);

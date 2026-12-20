@@ -166,7 +166,7 @@ export default function AssassinSuperBots() {
                         <h3 style={{ margin: '5px 0 2px', fontSize: 14 }}>LATEST MODEL AUDIT — {selected.toUpperCase()}</h3>
                         <div className="as-mini">Reviews inspect model quality and anomalies only. They cannot create, modify or authorize a trading signal.</div>
                         {latestReviews.length ? latestReviews.map(({ market, review }) => <div className="as-review-row" key={market.symbol}>
-                            <div className="as-review-meta"><strong>{market.display_name} · {market.symbol}</strong><span>{review?.assessment?.replaceAll('_', ' ')} · {time(review?.reviewedAt)}</span></div>
+                            <div className="as-review-meta"><strong>{market.display_name} · {market.symbol}</strong><span>{review?.assessment?.replace(/_/g, ' ')} · {time(review?.reviewedAt)}</span></div>
                             {review?.notes.length ? <ul className="as-review-notes">{review.notes.map((note, index) => <li key={index}>{note}</li>)}</ul> : <div className="as-mini">No anomaly notes returned.</div>}
                         </div>) : <div className="as-empty" style={{ marginTop: 10 }}>No completed OpenAI audit for this contract family yet. Reviews are requested asynchronously after an approved signal and may be unavailable until the server-side OpenAI service and audit ledger are configured.</div>}
                     </section>

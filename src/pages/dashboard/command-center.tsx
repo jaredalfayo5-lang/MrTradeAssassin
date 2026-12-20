@@ -4,6 +4,7 @@ import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { selectAccountTrades } from '@/services/account-trade-scope.service';
+import { compareBotPerformance } from '@/services/bot-performance.service';
 
 const money = (value: number, currency: string) => `${currency} ${value.toFixed(2)}`;
 const number = (value: number) => new Intl.NumberFormat().format(value);
@@ -28,11 +29,7 @@ export default function CommandCenter() {
     const dailyPnl = settled.filter(trade => (trade.settledAt || 0) >= dayStart.getTime()).reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
     const winRate = settled.length ? (wins / settled.length) * 100 : 0;
     const activeBots = Object.values(snapshot.configs).filter(config => config.enabled).length;
-    const botPerformance = (['over-under', 'even-odd', 'matches-differs', 'rise-fall'] as const).map(botId => {
-        const records = settled.filter(trade => trade.botId === botId);
-        const botWins = records.filter(trade => trade.status === 'WON').length;
-        return { botId, trades: records.length, wins: botWins, winRate: records.length ? (botWins / records.length) * 100 : 0, pnl: records.reduce((sum, trade) => sum + Number(trade.profit || 0), 0) };
-    });
+    const botPerformance = compareBotPerformance(settled);
     const recentTrades = accountTrades.slice(0, 8);
     const demo = !!isAuthorized && isConfirmedDemoAccount(authData);
     const connected = connectionStatus === CONNECTION_STATUS.OPENED && !!isAuthorized;
@@ -101,10 +98,11 @@ export default function CommandCenter() {
                     </div>
                     <div className="mta-command__table-wrap">
                         <table className="mta-command__table">
-                            <thead><tr><th>BOT</th><th>SETTLED</th><th>WINS</th><th>WIN RATE</th><th>NET P/L</th></tr></thead>
-                            <tbody>{botPerformance.map(item => <tr key={item.botId}><td>{item.botId.toUpperCase()}</td><td>{item.trades}</td><td>{item.wins}</td><td>{item.winRate.toFixed(1)}%</td><td className={item.pnl >= 0 ? 'positive' : 'negative'}>{money(item.pnl, currency)}</td></tr>)}</tbody>
+                            <thead><tr><th>BOT</th><th>SETTLED</th><th>W/L</th><th>WIN RATE</th><th>NET P/L</th><th>AVG / TRADE</th><th>WORST LOSS STREAK</th><th>ASSESSMENT</th></tr></thead>
+                            <tbody>{botPerformance.map(item => <tr key={item.botId}><td>{item.botId.toUpperCase()}</td><td>{item.trades}</td><td>{item.wins}/{item.losses}</td><td>{item.winRate.toFixed(1)}%</td><td className={item.netProfit >= 0 ? 'positive' : 'negative'}>{money(item.netProfit, currency)}</td><td>{money(item.averageProfit, currency)}</td><td>{item.worstLossStreak}</td><td>{item.sampleReady ? 'SAMPLE READY' : 'INSUFFICIENT SAMPLE'}</td></tr>)}</tbody>
                         </table>
                     </div>
+                    <p className="mta-command__message">Descriptive history only, not a prediction or ranking. Sample-ready requires at least 10 settled outcomes; open contracts are excluded.</p>
                     <h3 style={{ marginTop: 16 }}>RECENT TRADE ACTIVITY</h3>
                     <div className="mta-command__table-wrap">
                         <table className="mta-command__table">

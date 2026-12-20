@@ -38,7 +38,7 @@ export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
 const CACHE = new Map<string, CachedModel>();
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
-type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string; horizon?: number }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
 export function setValidatedModels(models: any[]) {
     VALIDATED_MODELS.clear();
@@ -49,7 +49,7 @@ export function setValidatedModels(models: any[]) {
         if (!symbol || !(['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as AIBotId[]).includes(family as AIBotId) || !Array.isArray(artifact?.weights)) continue;
         if (model?.validation_summary?.passed !== true) continue;
         // Reject old or incompatible artifacts instead of applying mismatched weights.
-        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== "compact-v1") continue;
+        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== "compact-v1" || model.feature_schema?.horizon !== HORIZON) continue;
         const validWeights = family === "matches-differs"
             ? (artifact.weights as number[][]).length === 10 && (artifact.weights as number[][]).every(row => row.length === FEATURE_COUNT + 1)
             : (artifact.weights as number[]).length === FEATURE_COUNT + 1;

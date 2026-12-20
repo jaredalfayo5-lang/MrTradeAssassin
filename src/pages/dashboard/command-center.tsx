@@ -13,7 +13,7 @@ export default function CommandCenter() {
     const [snapshot, setSnapshot] = React.useState<EngineSnapshot>(() => engine.snapshot());
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
-    React.useEffect(() => { engine.setAccount(authData); }, [engine, authData]);
+    React.useEffect(() => { if (authData) engine.setAccount(authData); }, [engine, authData]);
 
     const loginId = String(authData?.loginid || '');
     const accountTrades = snapshot.trades.filter(trade => !!loginId && trade.accountLoginId === loginId);

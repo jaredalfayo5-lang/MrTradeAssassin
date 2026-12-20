@@ -104,7 +104,7 @@ export function getHybridSignalDecision(symbol: string, botId: AIBotId): HybridS
                 headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
                 body: JSON.stringify({
                     predictionKey: key, symbol, contractType: botId, modelVersion: prediction.modelVersion,
-                    issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: botId === 'rise-fall' ? 5 : 1,
+                    issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: 1,
                     decimals: market.decimals, predictedClass: prediction.predictedClass,
                     probabilities: prediction.probabilities,
                     accountId: localStorage.getItem('active_loginid') || '',

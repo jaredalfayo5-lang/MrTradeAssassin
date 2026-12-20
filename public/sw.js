@@ -91,16 +91,16 @@ self.addEventListener('fetch', event => {
     }
   };
 
+  const cachePromise = caches.open(CACHE_NAME);
+  const refreshPromise = cachePromise.then(cache => refreshStaticAsset(cache));
+  // Extend the fetch event synchronously; refresh continues after the cached
+  // response is returned, without delaying the page on slow connections.
+  event.waitUntil(refreshPromise);
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await cachePromise;
     const cached = await cache.match(request);
-    if (cached) {
-      // Return cached assets immediately on slow connections, then refresh in
-      // the background so users do not remain pinned to stale unversioned files.
-      event.waitUntil(refreshStaticAsset(cache));
-      return cached;
-    }
-    const response = await refreshStaticAsset(cache);
+    if (cached) return cached;
+    const response = await refreshPromise;
     return response || new Response('', { status: 504, statusText: 'Network unavailable' });
   })());
 });

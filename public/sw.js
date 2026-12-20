@@ -14,7 +14,7 @@ self.addEventListener('install', event => {
         const response = await fetch(url, { cache: 'reload' });
         if (response.ok) await cache.put(url, response);
       } catch (_) {
-        // Installation should still succeed on an unstable connection.
+        // Do not fail installation just because the network briefly drops.
       }
     }));
     await self.skipWaiting();
@@ -47,8 +47,9 @@ async function networkWithTimeout(request) {
 
 async function trimCache(cache) {
   const keys = await cache.keys();
-  if (keys.length <= MAX_STATIC_ENTRIES) return;
-  await Promise.all(keys.slice(0, keys.length - MAX_STATIC_ENTRIES).map(key => cache.delete(key)));
+  if (keys.length > MAX_STATIC_ENTRIES) {
+    await Promise.all(keys.slice(0, keys.length - MAX_STATIC_ENTRIES).map(key => cache.delete(key)));
+  }
 }
 
 self.addEventListener('fetch', event => {
@@ -66,7 +67,7 @@ self.addEventListener('fetch', event => {
           return response;
         }
       } catch (_) {
-        // Fall through to the last known application shell.
+        // Serve the last successful app shell if navigation times out.
       }
       return (await cache.match(request)) || (await cache.match('/')) || (await cache.match('/index.html')) ||
         new Response('MrTradeAssassin is temporarily unavailable. Reconnect and try again.', {
@@ -80,17 +81,16 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request);
-    const refresh = fetch(request).then(async response => {
+    if (cached) return cached;
+    try {
+      const response = await networkWithTimeout(request);
       if (response && response.ok) {
         await cache.put(request, response.clone());
         await trimCache(cache);
       }
       return response;
-    }).catch(() => undefined);
-    if (cached) {
-      event.waitUntil(refresh);
-      return cached;
+    } catch (_) {
+      return new Response('', { status: 504, statusText: 'Network unavailable' });
     }
-    return (await refresh) || new Response('', { status: 504, statusText: 'Network unavailable' });
   })());
 });

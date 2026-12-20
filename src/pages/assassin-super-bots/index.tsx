@@ -2,6 +2,7 @@ import React from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './engine';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
+import { parseStrategySettings } from '@/services/strategy-settings.service';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Hybrid Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
@@ -57,28 +58,11 @@ export default function AssassinSuperBots() {
         const reader = new FileReader();
         reader.onload = () => {
             try {
-                const payload = JSON.parse(String(reader.result || '{}'));
-                if (payload?.format !== 'mrtradeassassin-strategy-settings' || payload?.version !== 1 || !payload?.configs || typeof payload.configs !== 'object') {
-                    throw new Error('Unsupported strategy settings file.');
-                }
-                let imported = 0;
-                BOT_DEFS.forEach(bot => {
-                    const config = payload.configs[bot.id];
-                    if (!config || typeof config !== 'object') return;
-                    engine.updateConfig(bot.id, {
-                        stake: Number(config.stake),
-                        minScore: Number(config.minScore),
-                        maxTrades: Number(config.maxTrades),
-                    });
-                    imported += 1;
-                });
-                if (payload.riskSettings && typeof payload.riskSettings === 'object') {
-                    engine.updateRiskSettings({
-                        maxDailyLoss: Number(payload.riskSettings.maxDailyLoss),
-                        maxStake: Number(payload.riskSettings.maxStake),
-                    });
-                }
-                setStrategyTransferStatus(imported ? `Imported settings for ${imported} bot profile(s). All bots remain stopped; review limits before starting.` : 'No valid bot profiles were found.');
+                const payload = parseStrategySettings(JSON.parse(String(reader.result || '{}')));
+                // Parse and validate the complete file before changing any live settings.
+                engine.updateRiskSettings(payload.riskSettings);
+                BOT_DEFS.forEach(bot => engine.updateConfig(bot.id, payload.configs[bot.id]));
+                setStrategyTransferStatus('Imported all four bot profiles and risk settings. All bots remain stopped; review limits before starting.');
             } catch (reason: any) {
                 setStrategyTransferStatus(reason?.message || 'Could not read strategy settings.');
             }

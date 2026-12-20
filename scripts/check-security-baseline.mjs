@@ -22,7 +22,7 @@ assert.match(oauth, /code\.length > 2048/, "OAuth authorization codes must be si
 
 const modelReadMigration = fs.readFileSync(new URL("../supabase/migrations/20261220120000_secure_public_model_read_with_rls.sql", import.meta.url), "utf8");
 assert.match(modelReadMigration, /security invoker/i, "Public validated-model RPC must execute with caller privileges");
-assert.match(modelReadMigration, /create policy[\\s\\S]*?to anon, authenticated[\\s\\S]*?using \\(status in \\('validated', 'active'\\)\\)/i, "Public model reads must be restricted by RLS to validated models");
-assert.match(modelReadMigration, /grant select \\(model_name, model_version, status, artifact, feature_schema, validation_summary\\)/i, "Public model access must use a narrow column grant");
+assert.ok(modelReadMigration.includes("to anon, authenticated\nusing (status in ('validated', 'active'));"), "Public model reads must be restricted by RLS to validated models");
+assert.ok(modelReadMigration.includes("grant select (model_name, model_version, status, artifact, feature_schema, validation_summary)"), "Public model access must use a narrow column grant");
 
 console.log("Security baseline passed: response headers, OAuth origin/PKCE validation and RLS-backed public model reads.");

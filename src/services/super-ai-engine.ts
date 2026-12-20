@@ -32,6 +32,10 @@ const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) 
 const validDecimals = (value: unknown): number | null =>
     Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10 ? Number(value) : null;
 
+function getActiveLoginId(): string {
+    try { return localStorage.getItem('active_loginid') || ''; } catch { return ''; }
+}
+
 export function updateSuperAIMarketData(symbol: string, quotes: number[], decimals: number) {
     if (!symbol || !Array.isArray(quotes)) return;
     const clean = quotes.filter(Number.isFinite).slice(-5000);
@@ -103,7 +107,7 @@ export function getAISignalDecision(symbol: string, botId: AIBotId): AISignalDec
             regime: analysis.adaptive.regime,
             technicalDirection: analysis.direction,
             reasons: analysis.reasons,
-            accountId: localStorage.getItem('active_loginid') || '',
+            accountId: getActiveLoginId(),
         });
     }
     if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
@@ -121,7 +125,7 @@ export function getAISignalDecision(symbol: string, botId: AIBotId): AISignalDec
                     issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: 1,
                     decimals: market.decimals, predictedClass: prediction.predictedClass,
                     probabilities: prediction.probabilities,
-                    accountId: localStorage.getItem('active_loginid') || '',
+                    accountId: getActiveLoginId(),
                 }),
             }).then(response => { if (!response.ok) recordedForecastKeys.delete(key); })
               .catch(() => recordedForecastKeys.delete(key));

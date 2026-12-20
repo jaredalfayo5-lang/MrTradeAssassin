@@ -38,6 +38,8 @@ on:
       - 'src/services/__tests__/strategy-settings.service.test.ts'
       - 'src/services/account-trade-scope.service.ts'
       - 'src/services/__tests__/account-trade-scope.service.test.ts'
+      - 'src/services/bot-performance.service.ts'
+      - 'src/services/__tests__/bot-performance.service.test.ts'
       - 'src/pages/main/main.tsx'
       - 'src/constants/bot-contents.ts'
       - '.github/workflows/market-scanner-validation.yml'

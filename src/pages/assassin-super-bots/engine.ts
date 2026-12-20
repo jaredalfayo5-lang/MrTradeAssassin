@@ -73,7 +73,7 @@ export class AssassinSuperBotsEngine {
         this.riskSettings = { maxDailyLoss: Math.max(1, Math.min(1000, safeNumber(storedRisk.maxDailyLoss, DEFAULT_RISK_SETTINGS.maxDailyLoss))), maxStake: Math.max(0.35, Math.min(100, safeNumber(storedRisk.maxStake, DEFAULT_RISK_SETTINGS.maxStake))) };
         IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(55, safeNumber(this.configs[id].minScore, 60)) }; });
         this.trades = (stored.trades || []).slice(0, 500);
-        IDS.forEach(id => { const savedScore = safeNumber(stored.configs?.[id]?.minScore, 60); this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), minScore: savedScore >= 90 ? 60 : Math.max(55, Math.min(95, savedScore)), enabled: false }; });
+        IDS.forEach(id => { const savedScore = safeNumber(stored.configs?.[id]?.minScore, 60); this.configs[id] = { ...DEFAULT_CONFIGS[id], ...(stored.configs?.[id] || {}), minScore: Math.max(55, Math.min(95, savedScore)), enabled: false }; });
     }
     subscribe(listener: (snapshot: EngineSnapshot) => void) {
         this.listeners.add(listener); listener(this.snapshot());
@@ -146,6 +146,13 @@ export class AssassinSuperBotsEngine {
         this.configs = { ...this.configs, [id]: next }; this.emit();
     }
     async startBot(id: AssassinBotId) {
+        const lossBlock = this.dailyLossBlockReason();
+        if (lossBlock) {
+            this.emergencyStop();
+            this.message = lossBlock;
+            this.emit();
+            throw new Error(lossBlock);
+        }
         if (!api_base.api || !api_base.is_authorized || api_base.api.connection.readyState !== 1) throw new Error('Deriv is not authorized. Log in and wait for the account connection.');
         const authenticatedLogin = this.assertDemoAccount();
         if (!this.started) await this.startMarketFeed();

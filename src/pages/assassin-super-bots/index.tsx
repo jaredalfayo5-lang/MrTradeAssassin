@@ -29,6 +29,62 @@ export default function AssassinSuperBots() {
     const pnl = trades.filter(trade => trade.status === 'WON' || trade.status === 'LOST').reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
     const activeBots = BOT_DEFS.filter(bot => snapshot.configs[bot.id].enabled).length;
     const selectedConfig = snapshot.configs[selected];
+    const [strategyTransferStatus, setStrategyTransferStatus] = React.useState('');
+    const exportStrategySettings = () => {
+        const payload = {
+            format: 'mrtradeassassin-strategy-settings',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            riskSettings: snapshot.riskSettings,
+            configs: Object.fromEntries(BOT_DEFS.map(bot => {
+                const config = snapshot.configs[bot.id];
+                return [bot.id, { stake: config.stake, minScore: config.minScore, maxTrades: config.maxTrades }];
+            })),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'mrtradeassassin-strategy-settings.json';
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setStrategyTransferStatus('Strategy settings exported. Bot enable states and trade history are not included.');
+    };
+    const importStrategySettings = (file?: File) => {
+        if (!file) return;
+        if (file.size > 64 * 1024) { setStrategyTransferStatus('Import rejected: settings file exceeds 64 KB.'); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+            try {
+                const payload = JSON.parse(String(reader.result || '{}'));
+                if (payload?.format !== 'mrtradeassassin-strategy-settings' || payload?.version !== 1 || !payload?.configs || typeof payload.configs !== 'object') {
+                    throw new Error('Unsupported strategy settings file.');
+                }
+                let imported = 0;
+                BOT_DEFS.forEach(bot => {
+                    const config = payload.configs[bot.id];
+                    if (!config || typeof config !== 'object') return;
+                    engine.updateConfig(bot.id, {
+                        stake: Number(config.stake),
+                        minScore: Number(config.minScore),
+                        maxTrades: Number(config.maxTrades),
+                    });
+                    imported += 1;
+                });
+                if (payload.riskSettings && typeof payload.riskSettings === 'object') {
+                    engine.updateRiskSettings({
+                        maxDailyLoss: Number(payload.riskSettings.maxDailyLoss),
+                        maxStake: Number(payload.riskSettings.maxStake),
+                    });
+                }
+                setStrategyTransferStatus(imported ? `Imported settings for ${imported} bot profile(s). All bots remain stopped; review limits before starting.` : 'No valid bot profiles were found.');
+            } catch (reason: any) {
+                setStrategyTransferStatus(reason?.message || 'Could not read strategy settings.');
+            }
+        };
+        reader.onerror = () => setStrategyTransferStatus('Could not read the selected file.');
+        reader.readAsText(file);
+    };
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
     React.useEffect(() => {
@@ -102,6 +158,11 @@ export default function AssassinSuperBots() {
                         <button className="as-button" type="button" onClick={() => engine.updateConfig(selected, { stake: Math.min(1, snapshot.riskSettings.maxStake), minScore: 75, maxTrades: 1 })}>STANDARD · 75 SCORE</button>
                         <button className="as-button" type="button" onClick={() => engine.updateConfig(selected, { stake: Math.min(1, snapshot.riskSettings.maxStake), minScore: 90, maxTrades: 1 })}>STRICT · 90 SCORE</button>
                     </div>
+                    <div className="as-actions" style={{ marginTop: 14 }}>
+                        <button className="as-button" type="button" onClick={exportStrategySettings}>EXPORT STRATEGY SETTINGS</button>
+                        <label className="as-button" style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>IMPORT SETTINGS JSON<input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={event => { importStrategySettings(event.target.files?.[0]); event.currentTarget.value = ''; }} /></label>
+                    </div>
+                    {strategyTransferStatus && <div className="as-status" role="status">{strategyTransferStatus}</div>}
                     <div className="as-fields">
                         <label>Stake per contract ({authData?.currency || 'USD'})<input type="number" min="0.35" max="100" step="0.01" value={selectedConfig.stake} onChange={event => engine.updateConfig(selected, { stake: Number(event.target.value) })} /></label>
                         <label>Minimum AI confidence score (55–95)<input type="number" min="55" max="95" step="1" value={selectedConfig.minScore} onChange={event => engine.updateConfig(selected, { minScore: Number(event.target.value) })} /></label>

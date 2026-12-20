@@ -2,6 +2,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
 const OPENAI_MODEL = Deno.env.get("OPENAI_MODEL") ?? "gpt-6.3-astra";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DERIV_ACCOUNTS_URL = "https://api.derivws.com/trading/v1/options/accounts";
 const ALLOWED_ORIGINS = new Set(["https://mrtradeassassin.vercel.app"]);
 const rate = new Map<string, number>();
@@ -21,6 +23,7 @@ Deno.serve(async (req: Request) => {
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
   if (token.length < 20 || token.length > 4096) return json({ error: "deriv_auth_required" }, 401, corsOrigin);
   if (!OPENAI_KEY) return json({ error: "openai_not_configured" }, 503, corsOrigin);
+  if (!SUPABASE_URL || !SERVICE_ROLE_KEY) return json({ error: "review_audit_not_configured" }, 503, corsOrigin);
   const rawBody = await req.text();
   if (rawBody.length > 6000) return json({ error: "payload_too_large" }, 413, corsOrigin);
   let body: Record<string, unknown>;
@@ -98,6 +101,27 @@ Deno.serve(async (req: Request) => {
         review.notes.some((v: unknown) => typeof v !== "string" || v.length > 220)) {
       return json({ error: "invalid_openai_output" }, 502, corsOrigin);
     }
+    const auditResponse = await fetch(SUPABASE_URL + "/rest/v1/ai_market_intelligence_reviews", {
+      method: "POST",
+      headers: {
+        apikey: SERVICE_ROLE_KEY,
+        Authorization: "Bearer " + SERVICE_ROLE_KEY,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({
+        account_id: accountId || String(accounts[0]?.account_id ?? "unselected-account"),
+        symbol,
+        contract_family: family,
+        model_version: body.modelVersion,
+        assessment: review.assessment,
+        notes: review.notes,
+        validation_accuracy: accuracy,
+        validation_brier: brier,
+      }),
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!auditResponse.ok) return json({ error: "review_audit_write_failed" }, 502, corsOrigin);
     return json({ assessment: review.assessment, notes: review.notes }, 200, corsOrigin);
   } catch {
     return json({ error: "ai_review_unavailable" }, 502, corsOrigin);

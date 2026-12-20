@@ -11,16 +11,17 @@ import Announcements from './announcements';
 import Cards from './cards';
 import InfoPanel from './info-panel';
 import './dashboard.scss';
-const CommandCenter = React.lazy(() => import('./command-center'));
-const BacktestingLab = React.lazy(() => import('./backtesting-lab'));
-const AcademyCommunity = React.lazy(() => import('./academy-community'));
-const PremiumOnboarding = React.lazy(() => import('./premium-onboarding'));
 import { appendSuperAITick, getSuperAIMarketData, getHybridSignalDecision, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import { useApiBase } from '@/hooks/useApiBase';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { api_base } from '@/external/bot-skeleton';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
+
+const CommandCenter = React.lazy(() => import('./command-center'));
+const BacktestingLab = React.lazy(() => import('./backtesting-lab'));
+const AcademyCommunity = React.lazy(() => import('./academy-community'));
+const PremiumOnboarding = React.lazy(() => import('./premium-onboarding'));
 
 
 const TA_SYMBOLS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -160,7 +161,7 @@ const DeferredDashboardModule = ({ children }: { children: React.ReactNode }) =>
     }, []);
 
     return (
-        <div ref={containerRef}>
+        <div ref={containerRef} style={{ minHeight: visible ? undefined : 180 }}>
             {visible ? (
                 <React.Suspense fallback={<div role='status' aria-live='polite' className='ta-module-loading'>Loading module…</div>}>
                     {children}

@@ -174,7 +174,7 @@ Deno.serve(async (req: Request) => {
     return Response.json({ error: "collector_not_configured" }, { status: 503 });
   }
 
-  const collectorToken = req.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") || "";
+  const collectorToken = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
   if (!collectorToken || !(await rpc("authorize_training_collector", { p_token: collectorToken }))) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }

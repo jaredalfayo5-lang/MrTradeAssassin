@@ -1,0 +1,38 @@
+name: Supabase Edge Function Validation
+
+on:
+  push:
+    branches:
+      - 'fix/**'
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/supabase-edge-validation.yml'
+  pull_request:
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/supabase-edge-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Type-check Supabase Edge Functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check model trainer
+        run: deno check supabase/functions/deriv-model-trainer/index.ts
+      - name: Type-check live forecast recorder
+        run: deno check supabase/functions/live-forecast-recorder/index.ts
+      - name: Type-check AI market intelligence
+        run: deno check supabase/functions/ai-market-intelligence/index.ts
+      - name: Type-check rate-limit-safe tick collector
+        run: deno check supabase/functions/deriv-tick-collector/index.ts

@@ -125,7 +125,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     <div className="free-bots-heading">
       <div>
         <span className="free-bots-eyebrow">MRTRADEASSASSIN COMMUNITY LIBRARY</span>
-        <h2>Trade Assassin Free Bots</h2>
+        <h2>MrTradeAssassin Free Bots</h2>
         <p>96 manual XML strategies plus 4 automated Hybrid specialists. Manual imports load into the native DBot Builder; automated specialists use the single approved Hybrid Prediction Engine.</p>
       </div>
       <span className="free-bots-count">100 TOTAL BOTS</span>

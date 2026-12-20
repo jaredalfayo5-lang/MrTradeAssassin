@@ -21,10 +21,10 @@ Deno.serve(async (req: Request) => {
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
   if (token.length < 20 || token.length > 4096) return json({ error: "deriv_auth_required" }, 401, corsOrigin);
   if (!OPENAI_KEY) return json({ error: "openai_not_configured" }, 503, corsOrigin);
-  const length = Number(req.headers.get("content-length") || 0);
-  if (length > 6000) return json({ error: "payload_too_large" }, 413, corsOrigin);
+  const rawBody = await req.text();
+  if (rawBody.length > 6000) return json({ error: "payload_too_large" }, 413, corsOrigin);
   let body: Record<string, unknown>;
-  try { body = await req.json(); } catch { return json({ error: "invalid_json" }, 400, corsOrigin); }
+  try { body = JSON.parse(rawBody); } catch { return json({ error: "invalid_json" }, 400, corsOrigin); }
   const symbols = new Set(["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"]);
   const families = new Set(["rise-fall","over-under","even-odd","matches-differs"]);
   const symbol = String(body.symbol ?? ""), family = String(body.family ?? "");
@@ -56,9 +56,9 @@ Deno.serve(async (req: Request) => {
     if (accountId && !accounts.some((account: any) => account?.account_id === accountId)) {
       return json({ error: "deriv_account_mismatch" }, 403, corsOrigin);
     }
-    const rateKey = (accountId || "authenticated") + ":" + symbol + ":" + family;
+    const rateKey = (accountId || "authenticated") + ":" + symbol;
     const now = Date.now();
-    if (now - (rate.get(rateKey) || 0) < 60_000) return json({ error: "review_rate_limited" }, 429, corsOrigin);
+    if (now - (rate.get(rateKey) || 0) < 300_000) return json({ error: "review_rate_limited" }, 429, corsOrigin);
     if (rate.size > 1000) rate.clear();
     rate.set(rateKey, now);
     // Only bounded, non-identifying model diagnostics are sent to OpenAI.

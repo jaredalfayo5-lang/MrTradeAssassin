@@ -31,12 +31,13 @@ export function requestAIReview(input: {
     reasons: string[];
     accountId?: string;
 }): void {
-    const key = input.symbol + ':' + input.family;
+    const reviewKey = input.symbol + ':' + input.family;
+    const throttleKey = input.symbol;
     const now = Date.now();
-    if (pending.has(key) || now - (lastRequested.get(key) || 0) < 60_000) return;
+    if (pending.has(throttleKey) || now - (lastRequested.get(throttleKey) || 0) < 300_000) return;
     const token = OAuthTokenExchangeService.getAccessToken();
     if (!token) return;
-    lastRequested.set(key, now);
+    lastRequested.set(throttleKey, now);
     const task = fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -54,9 +55,9 @@ export function requestAIReview(input: {
         const notes = Array.isArray(result.notes)
             ? result.notes.filter((value: unknown) => typeof value === 'string').slice(0, 3)
             : [];
-        latestReviews.set(key, { assessment: result.assessment, notes, reviewedAt: Date.now() });
+        latestReviews.set(reviewKey, { assessment: result.assessment, notes, reviewedAt: Date.now() });
     }).catch(() => {
         // OpenAI review is optional diagnostics and must not interrupt scanning.
-    }).finally(() => pending.delete(key));
-    pending.set(key, task);
+    }).finally(() => pending.delete(throttleKey));
+    pending.set(throttleKey, task);
 }

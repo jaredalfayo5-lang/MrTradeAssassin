@@ -32,19 +32,19 @@ const AcademyCommunity = () => {
     return <section className='ta-academy' aria-labelledby='ta-academy-title' aria-busy={!ready}>
         <div className='ta-academy__header'>
             <div><span className='ta-academy__eyebrow'>MRTRADEASSASSIN LEARNING CENTER</span><h2 id='ta-academy-title'>ASSASSIN ACADEMY</h2><p>Practical lessons for understanding markets, contracts, risk controls and AI signal authority.</p></div>
-            <div className='ta-academy__progress' aria-label={`Learning progress ${progress}%`}><strong>{progress}%</strong><span>{completed.length} of {LESSONS.length} lessons complete</span><div className='ta-academy__track'><span style={{ width: `${progress}%` }} /></div></div>
+            <div className='ta-academy__progress' role='progressbar' aria-label='Academy completion' aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><strong>{progress}%</strong><span>{ready ? `${completed.length} of ${LESSONS.length} lessons complete` : 'Restoring saved progress…'}</span><div className='ta-academy__track'><span style={{ width: `${progress}%` }} /></div></div>
         </div>
         <div className='ta-academy__lessons'>
             {LESSONS.map((lesson, index) => {
                 const isComplete = completed.includes(lesson.id);
                 const isExpanded = expanded === lesson.id;
                 return <article className={`ta-academy__lesson ${isComplete ? 'is-complete' : ''}`} key={lesson.id}>
-                    <button type='button' className='ta-academy__lesson-toggle' aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? null : lesson.id)}>
+                    <button type='button' id={`ta-academy-toggle-${lesson.id}`} className='ta-academy__lesson-toggle' aria-expanded={isExpanded} aria-controls={`ta-academy-panel-${lesson.id}`} onClick={() => setExpanded(isExpanded ? null : lesson.id)}>
                         <span className='ta-academy__number'>{String(index + 1).padStart(2, '0')}</span>
                         <span className='ta-academy__lesson-copy'><strong>{lesson.title}</strong><small>{lesson.level} · {lesson.duration}</small></span>
                         <span className='ta-academy__lesson-state'>{isComplete ? 'COMPLETED' : isExpanded ? 'OPEN' : 'VIEW LESSON'}</span>
                     </button>
-                    {isExpanded && <div className='ta-academy__lesson-body'><p>{lesson.summary}</p><ul>{lesson.points.map(point => <li key={point}>{point}</li>)}</ul><button type='button' className='ta-academy__complete' disabled={!ready} onClick={() => toggleComplete(lesson.id)}>{!ready ? 'LOADING PROGRESS…' : isComplete ? 'MARK AS NOT COMPLETE' : 'MARK LESSON COMPLETE'}</button></div>}
+                    {isExpanded && <div id={`ta-academy-panel-${lesson.id}`} className='ta-academy__lesson-body' role='region' aria-labelledby={`ta-academy-toggle-${lesson.id}`}><p>{lesson.summary}</p><ul>{lesson.points.map(point => <li key={point}>{point}</li>)}</ul><button type='button' className='ta-academy__complete' disabled={!ready} onClick={() => toggleComplete(lesson.id)}>{!ready ? 'LOADING PROGRESS…' : isComplete ? 'MARK AS NOT COMPLETE' : 'MARK LESSON COMPLETE'}</button></div>}
                 </article>;
             })}
         </div>

@@ -361,9 +361,12 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                         const minuteCandles = candleCache?.minute || toCandles(oneMinuteResponse?.candles);
                         const fifteenCandles = candleCache?.fifteen || toCandles(fifteenMinuteResponse?.candles);
                         if (!candleCache) marketCandleCache.current.set(symbol, { minute: minuteCandles, fifteen: fifteenCandles, contracts: contractData });
+                        const readyCandleHistories = [...marketCandleCache.current.values()]
+                            .filter(cache => cache.minute.length >= 60 && cache.fifteen.length >= 55).length;
+                        const checkedContractMarkets = marketCandleCache.current.size;
                         setDiagnostics(current => ({ ...current,
-                            candleHistories: current.candleHistories + (minuteCandles.length >= 60 && fifteenCandles.length >= 55 ? 1 : 0),
-                            contractsChecked: current.contractsChecked + 1,
+                            candleHistories: readyCandleHistories,
+                            contractsChecked: checkedContractMarkets,
                             blocker: 'Hybrid Prediction Engine is validating live ticks and Deriv contract availability…',
                         }));
                         const liveTicks = tickWindows.current.get(symbol) || [];

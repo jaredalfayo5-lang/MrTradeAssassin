@@ -96,6 +96,12 @@ export default function AssassinSuperBots() {
 
                 <section className="as-panel as-detail">
                     <div className="as-detail-head"><div><div className="as-kicker">BOT CONFIGURATION</div><h3>{BOT_DEFS.find(bot => bot.id === selected)?.name}</h3></div><span className="as-state">NO MARTINGALE · MAX 3 OPEN PER BOT</span></div>
+                    <div className="as-actions" style={{ marginTop: 14 }}>
+                        <span className="as-mini">QUICK RISK PRESETS</span>
+                        <button className="as-button" type="button" onClick={() => engine.updateConfig(selected, { stake: Math.min(0.5, snapshot.riskSettings.maxStake), minScore: 85, maxTrades: 1 })}>CONSERVATIVE · 85 SCORE</button>
+                        <button className="as-button" type="button" onClick={() => engine.updateConfig(selected, { stake: Math.min(1, snapshot.riskSettings.maxStake), minScore: 75, maxTrades: 1 })}>STANDARD · 75 SCORE</button>
+                        <button className="as-button" type="button" onClick={() => engine.updateConfig(selected, { stake: Math.min(1, snapshot.riskSettings.maxStake), minScore: 90, maxTrades: 1 })}>STRICT · 90 SCORE</button>
+                    </div>
                     <div className="as-fields">
                         <label>Stake per contract ({authData?.currency || 'USD'})<input type="number" min="0.35" max="100" step="0.01" value={selectedConfig.stake} onChange={event => engine.updateConfig(selected, { stake: Number(event.target.value) })} /></label>
                         <label>Minimum AI confidence score (55–95)<input type="number" min="55" max="95" step="1" value={selectedConfig.minScore} onChange={event => engine.updateConfig(selected, { minScore: Number(event.target.value) })} /></label>

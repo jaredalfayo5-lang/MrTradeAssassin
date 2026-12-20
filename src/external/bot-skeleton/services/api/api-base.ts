@@ -165,9 +165,16 @@ class APIBase {
                 const authenticatedLoginId = String((this.account_info as { loginid?: string }).loginid || '');
                 const selectedLoginId = getAccountId();
                 const expectedLoginId = this.account_id;
+                // Trust the account classification returned by Deriv's authenticated
+                // accounts endpoint, not a user-editable localStorage account_type flag.
+                const accountRecord = DerivWSAccountsService.getStoredAccounts()?.find(
+                    account => account.account_id === authenticatedLoginId
+                );
                 const verifiedDemoAccount =
                     !!authenticatedLoginId &&
                     isDemoAccount(authenticatedLoginId) &&
+                    accountRecord?.account_type === 'demo' &&
+                    (!accountRecord.status || accountRecord.status === 'active') &&
                     this.is_authorized &&
                     !!selectedLoginId &&
                     selectedLoginId === authenticatedLoginId &&

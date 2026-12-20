@@ -261,13 +261,13 @@ Deno.serve(async(req:Request)=>{
             p_model_name:modelName,p_model_version:VERSION,
             p_artifact:{family,weights:artifact,normalization,temperature,classes:family==="matches-differs"?10:2,trained_samples:fitSamples.length,calibration_samples:calibrationSamples.length,trained_at:new Date().toISOString()},
             p_feature_schema:{lookback:LOOKBACK,horizon:HORIZON,features:FEATURE_COUNT,feature_version:"compact-v1",labels:family,decimals,pip_size:pipSize},
-            p_validation_summary:{passed:true,...validation}
+            p_validation_summary:validation
           });
           registered=true;
         } else if(!validation.passed){
           await rpc("reject_training_model",{
             p_model_name:modelName,p_model_version:VERSION,
-            p_validation_summary:{passed:false,...validation}
+            p_validation_summary:validation
           });
         }
         symbolResult.models.push({family,samples:samples.length,status:registered?"validated":validation.passed?"validated_pending_runtime_deploy":"rejected",...metrics,reason:validation.passed&&!RUNTIME_FEATURE_SCHEMA_READY?"runtime_feature_schema_not_deployed":validation.reason});

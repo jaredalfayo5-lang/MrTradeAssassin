@@ -31,6 +31,18 @@ export default function CommandCenter() {
     const currency = authData?.currency || 'USD';
     const balance = Number(authData?.balance);
     const balanceLabel = Number.isFinite(balance) ? money(balance, currency) : 'Unavailable';
+    const exportJournal = () => {
+        const columns = ['purchasedAt', 'botId', 'symbol', 'market', 'contractType', 'barrier', 'score', 'buyPrice', 'profit', 'status', 'contractId', 'settledAt'];
+        const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+        const csv = [columns.join(','), ...accountTrades.map(trade => columns.map(key => cell((trade as any)[key])).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `mrtradeassassin-trade-journal-${loginId || 'account'}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+    };
 
     return (
         <section className="mta-command" aria-labelledby="mta-command-title">
@@ -68,7 +80,11 @@ export default function CommandCenter() {
                         <div className="mta-command__guard-item"><strong>{settled.length} settled</strong>Recorded contracts for this account</div>
                         <div className="mta-command__guard-item"><strong>{winRate.toFixed(1)}% win rate</strong>Wins divided by settled wins and losses</div>
                     </div>
-                    <p className="mta-command__message">This is recorded bot history, not an independently verified account statement. Unresolved contracts are excluded from net P/L and win rate.</p>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                        <span className="mta-command__message">Account-scoped recorded history · {accountTrades.length} records</span>
+                        <button type="button" onClick={exportJournal} disabled={!accountTrades.length} style={{ border: '1px solid #536a82', borderRadius: 8, padding: '8px 10px', background: '#17283b', color: '#dce9f6', fontSize: 10, fontWeight: 800, cursor: accountTrades.length ? 'pointer' : 'not-allowed' }}>EXPORT TRADE JOURNAL CSV</button>
+                    </div>
+                    <p className="mta-command__message">This is recorded bot history, not an independently verified account statement. Unresolved contracts are excluded from net P/L and win rate. CSV export contains locally recorded Assassin Super Bots activity only.</p>
                 </div>
                 <div className="mta-command__panel">
                     <h3>RISK GUARDIAN · CURRENT ENGINE GUARDRAILS</h3>

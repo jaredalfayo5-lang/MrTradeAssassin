@@ -7,6 +7,15 @@ type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 const SOURCES = { ORSTAC: "https://github.com/alanvito1/ORSTAC", BINARY: "https://github.com/Tr-reny/Binary-Bot-XML" };
 
 const BASE_BOTS: BaseFreeBot[] = [
+  { id:"ind-01",name:"MrTradeAssassin Candle Miner",category:"Indicators",risk:"Moderate",description:"Candle and trend confirmation strategy.",source:"Bundled MrTradeAssassin strategy 01" },
+  { id:"ind-02",name:"MrTradeAssassin Precision Candle",category:"Indicators",risk:"Moderate",description:"Alternative candle-based entry strategy.",source:"Bundled MrTradeAssassin strategy 02" },
+  { id:"ind-03",name:"MrTradeAssassin Trend Pulse",category:"Indicators",risk:"High",description:"Trend-sensitive strategy with configurable risk controls.",source:"Bundled MrTradeAssassin strategy 03" },
+  { id:"ind-04",name:"MrTradeAssassin Smart Entry",category:"Indicators",risk:"Moderate",description:"Signal-confirmation strategy for manual review.",source:"Bundled MrTradeAssassin strategy 04" },
+  { id:"ind-05",name:"MrTradeAssassin Market Compass",category:"Indicators",risk:"Moderate",description:"Multi-condition indicator strategy.",source:"Bundled MrTradeAssassin strategy 05" },
+  { id:"ind-06",name:"MrTradeAssassin Momentum Lens",category:"Indicators",risk:"Moderate",description:"Momentum and moving-average strategy.",source:"Bundled MrTradeAssassin strategy 06" },
+  { id:"ind-07",name:"MrTradeAssassin Signal Matrix",category:"Indicators",risk:"Moderate",description:"Multi-timeframe indicator strategy.",source:"Bundled MrTradeAssassin strategy 07" },
+  { id:"ind-08",name:"MrTradeAssassin Trend Sentinel",category:"Indicators",risk:"High",description:"Trend-following strategy with configurable settings.",source:"Bundled MrTradeAssassin strategy 08" },
+
   { id:"ind-01",name:"MrTradeAssassin RSI 10 / SMA 50",category:"Indicators",risk:"Moderate",description:"RSI and moving-average confirmation strategy.",source:"Bots_XML/0-9/1-CALL RSI10 SMA50 LESS-OK.xml" },
   { id:"ind-02",name:"MrTradeAssassin RSI Candle Signal",category:"Indicators",risk:"Moderate",description:"RSI-based candle confirmation strategy.",source:"Bots_XML/0-9/0_Danh tia_1_Bot_RSI_Call_tes_Suu tam_Nen Xanh_OK-Nghi Loss 60s.xml" },
   { id:"ind-03",name:"MrTradeAssassin RSI Smart Stop",category:"Indicators",risk:"Moderate",description:"RSI strategy with manual stop logic.",source:"Bots_XML/0-9/0_RSI_Tes_Call Nen xanh_Nên đỏ Stop_Smart_Manual Stop Loss_Name.xml" },
@@ -134,7 +143,7 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
     </div>
 
     <div className="free-bots-mode-tabs" role="tablist" aria-label="Bot execution mode">
-      <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-active" : ""} onClick={() => setMode("manual")}>MANUAL XML BOTS <strong>88</strong></button>
+      <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-active" : ""} onClick={() => setMode("manual")}>MANUAL XML BOTS <strong>96</strong></button>
       <button type="button" role="tab" aria-selected={mode === "automated"} className={mode === "automated" ? "is-active" : ""} onClick={() => setMode("automated")}>AUTOMATED HYBRID BOTS <strong>4</strong></button>
     </div>
     {mode === "manual" ? <>

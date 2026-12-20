@@ -37,11 +37,10 @@ const AcademyCommunity = () => {
     };
     const toggleComplete = (id: string) => {
         if (!passedQuizzes.includes(id)) return;
-        setCompleted(current => {
-            const next = toggleLessonCompletion(current, id);
-            try { window.localStorage.setItem(ACADEMY_STORAGE_KEY, JSON.stringify(next)); } catch { /* Progress remains usable for this session. */ }
-            return next;
-        });
+        const next = toggleLessonCompletion(completed, id);
+        setCompleted(next);
+        try { window.localStorage.setItem(ACADEMY_STORAGE_KEY, JSON.stringify(next)); } catch { /* Progress remains usable for this session. */ }
+        window.dispatchEvent(new Event('mrta:academy-progress'));
     };
     return <section className='ta-academy' aria-labelledby='ta-academy-title' aria-busy={!ready}>
         <div className='ta-academy__header'>

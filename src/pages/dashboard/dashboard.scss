@@ -569,3 +569,16 @@
 .ta-signal-center__score,.ta-signal-center__contract { color:#b7f34b !important; }
 .ta-signal-engine__actions button:first-child { background:#b7f34b !important; border-color:#b7f34b !important; color:#10170b !important; }
 .ta-signal-engine__actions button:nth-child(2) { background:#351821 !important; border-color:#ff647c !important; color:#ff9aaa !important; }
+
+.ta-module-loading {
+    width: 100%;
+    min-height: 6rem;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    color: #a9b8c9;
+    font-size: 1.2rem;
+    border: 1px solid rgba(88, 115, 145, .22);
+    border-radius: .8rem;
+    background: rgba(12, 24, 38, .42);
+}

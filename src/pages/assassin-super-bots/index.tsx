@@ -6,10 +6,10 @@ import { parseStrategySettings } from '@/services/strategy-settings.service';
 import { selectAccountTrades } from '@/services/account-trade-scope.service';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
-    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Hybrid Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
-    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'Hybrid Engine checks approved parity-model output, technical context and adaptive regime stability before issuing a signal.' },
-    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'Hybrid Engine checks approved match/differ model output against the shared analysis and abstains when validation or regime conditions fail.' },
-    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'Hybrid Engine requires the approved directional model and technical direction to agree; weak, stale or unvalidated predictions are rejected.' },
+    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'AI Prediction Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
+    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'AI Prediction Engine checks approved parity-model output, technical context and adaptive regime stability before issuing a signal.' },
+    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'AI Prediction Engine checks approved match/differ model output against the shared analysis and abstains when validation or regime conditions fail.' },
+    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'AI Prediction Engine requires the approved directional model and technical direction to agree; weak, stale or unvalidated predictions are rejected.' },
 ];
 const money = (value: number, currency = 'USD') => `${value < 0 ? '-' : ''}${currency} ${Math.abs(value).toFixed(2)}`;
 const time = (value?: number) => value ? new Date(value).toLocaleString() : '—';
@@ -107,7 +107,7 @@ export default function AssassinSuperBots() {
             `}</style>
             <div className="as-wrap">
                 <header className="as-hero">
-                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four contract families. One Hybrid Prediction Engine combines approved model output, technical alignment and adaptive market-regime checks across the live Deriv feed.</div></div></div>
+                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four contract families. One AI Prediction Engine combines approved model output, technical alignment and adaptive market-regime checks across the live Deriv feed.</div></div></div>
                     <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
 

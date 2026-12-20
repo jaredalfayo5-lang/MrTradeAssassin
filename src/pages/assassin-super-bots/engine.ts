@@ -2,7 +2,7 @@ import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { resetAccountTradeHistory, selectOpenAccountTrades } from '@/services/account-trade-scope.service';
-import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -148,7 +148,6 @@ export class AssassinSuperBotsEngine {
 
     constructor() {
         const stored = readStored();
-        this.configs = { ...DEFAULT_CONFIGS, ...(stored.configs || {}) };
         const storedRisk = (stored as any).riskSettings || {};
         this.riskSettings = { maxDailyLoss: Math.max(1, Math.min(1000, safeNumber(storedRisk.maxDailyLoss, DEFAULT_RISK_SETTINGS.maxDailyLoss))), maxStake: Math.max(0.35, Math.min(100, safeNumber(storedRisk.maxStake, DEFAULT_RISK_SETTINGS.maxStake))) };
         IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(55, safeNumber(this.configs[id].minScore, 60)) }; });

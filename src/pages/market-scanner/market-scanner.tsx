@@ -474,7 +474,17 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             void refreshRecommendations();
             if (currentSession !== session.current) return;
             if (recommendationTimer.current) clearInterval(recommendationTimer.current);
-            recommendationTimer.current = setInterval(() => { void refreshRecommendations(); }, 1_000);
+            recommendationTimer.current = setInterval(() => {
+                const now = Date.now();
+                // Expire displayed recommendations and rankings promptly if a market feed
+                // stops delivering ticks, even while a longer analysis cycle is in progress.
+                setRecommendations(current => current.filter(item => {
+                    const market = getSuperAIMarketData(item.symbol);
+                    return Boolean(market?.lastTickAt && now - market.lastTickAt <= 15_000);
+                }));
+                setSetups(current => current.filter(item => now - item.updatedAt <= 15_000));
+                void refreshRecommendations();
+            }, 1_000);
 
             setStatus(`Live analysis active across ${successfulSubscriptions} of ${symbols.length} synthetic markets. Recommendations require multi-timeframe and live-tick confirmation.`);
         } catch (scanError) {
@@ -609,8 +619,8 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             <header className='market-scanner__header'>
                 <div className='market-scanner__intro'>
                     <p className='market-scanner__eyebrow'>TRADE ASSASSIN INTELLIGENCE</p>
-                    <h2>AI Market Scanner 1.0</h2>
-                    <p className='market-scanner__subtitle'>Automatic site-wide monitoring of synthetic markets, multi-timeframe trend analysis and digit-contract validation. The scanner starts when the Deriv feed connects.</p>
+                    <h2>AI Market Scanner 2.0</h2>
+                    <p className='market-scanner__subtitle'>Live synthetic-market monitoring with signal-authority checks, market-feed freshness expiry, multi-timeframe context and contract validation. Approved signals only; WATCH candidates remain non-executable.</p>
                 </div>
                 <div className='market-scanner__actions'>
                     {isScanning ? (

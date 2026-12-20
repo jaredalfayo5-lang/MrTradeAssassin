@@ -21,7 +21,7 @@ assert.match(oauth, /!isProductionHost && !isLocalHost/, "OAuth token exchange m
 assert.match(oauth, /code\.length > 2048/, "OAuth authorization codes must be size bounded");
 
 const aiEndpoint = fs.readFileSync(new URL("../api/assassin-ai.js", import.meta.url), "utf8");
-assert.match(aiEndpoint, /host !== 'mrtradeassassin\\.vercelapp'/, "AI endpoint must reject unapproved hosts");
+assert.ok(aiEndpoint.includes("host !== 'mrtradeassassin.vercel.app'"), "AI endpoint must reject unapproved hosts");
 assert.match(aiEndpoint, /origin !==/, "AI endpoint must enforce same-origin requests");
 assert.match(aiEndpoint, /contentLength > 16000/, "AI endpoint must reject oversized requests");
 assert.match(aiEndpoint, /x-vercel-forwarded-for/, "AI endpoint must scope its local throttle to the client");
@@ -31,4 +31,4 @@ assert.match(modelReadMigration, /security invoker/i, "Public validated-model RP
 assert.ok(modelReadMigration.includes("to anon, authenticated\nusing (status in ('validated', 'active'));"), "Public model reads must be restricted by RLS to validated models");
 assert.ok(modelReadMigration.includes("grant select (model_name, model_version, status, artifact, feature_schema, validation_summary)"), "Public model access must use a narrow column grant");
 
-console.log("Security baseline passed: response headers, OAuth origin/PKCE validation and RLS-backed public model reads.");
+console.log("Security baseline passed: response headers, OAuth origin/PKCE validation, AI endpoint protections and RLS-backed public model reads.");

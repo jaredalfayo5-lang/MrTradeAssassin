@@ -26,6 +26,12 @@ export default function CommandCenter() {
     const dailyPnl = settled.filter(trade => (trade.settledAt || 0) >= dayStart.getTime()).reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
     const winRate = settled.length ? (wins / settled.length) * 100 : 0;
     const activeBots = Object.values(snapshot.configs).filter(config => config.enabled).length;
+    const botPerformance = (['over-under', 'even-odd', 'matches-differs', 'rise-fall'] as const).map(botId => {
+        const records = settled.filter(trade => trade.botId === botId);
+        const botWins = records.filter(trade => trade.status === 'WON').length;
+        return { botId, trades: records.length, wins: botWins, winRate: records.length ? (botWins / records.length) * 100 : 0, pnl: records.reduce((sum, trade) => sum + Number(trade.profit || 0), 0) };
+    });
+    const recentTrades = accountTrades.slice(0, 8);
     const demo = !!isAuthorized && isConfirmedDemoAccount(authData);
     const connected = connectionStatus === CONNECTION_STATUS.OPENED && !!isAuthorized;
     const currency = authData?.currency || 'USD';
@@ -36,7 +42,7 @@ export default function CommandCenter() {
         const cell = (value: unknown) => {
             const raw = String(value ?? '');
             // Neutralize spreadsheet formula injection in user-controlled text fields.
-            const safe = typeof value === 'string' && /^[=+@\\t\\r]/.test(raw) ? `'${raw}` : raw;
+            const safe = typeof value === 'string' && /^[=+@\t\r]/.test(raw) ? `'${raw}` : raw;
             return `"${safe.replace(/"/g, '""')}"`;
         };
         const csv = [columns.join(','), ...accountTrades.map(trade => columns.map(key => cell((trade as any)[key])).join(','))].join('\n');
@@ -57,6 +63,7 @@ export default function CommandCenter() {
                 .mta-command__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.mta-command__eyebrow{color:#b7f34b;font-size:10px;font-weight:900;letter-spacing:2px}.mta-command h2{margin:6px 0;font-size:clamp(19px,2.6vw,27px);letter-spacing:-.5px}.mta-command__sub{margin:0;color:#9eafc2;font-size:12px;line-height:1.55;max-width:720px}
                 .mta-command__status{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.mta-command__pill{padding:7px 10px;border-radius:30px;border:1px solid #3b5068;background:#152438;color:#c8d7e8;font-size:10px;font-weight:850}.mta-command__pill--good{border-color:#267b58;background:#123629;color:#8cf0bf}.mta-command__pill--warn{border-color:#856a2f;background:#332a18;color:#f3d48a}
                 .mta-command__metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:16px}.mta-command__metric{min-width:0;padding:12px;border:1px solid #293a4e;border-radius:11px;background:rgba(16,29,44,.9)}.mta-command__metric span{display:block;color:#92a4b8;font-size:10px}.mta-command__metric strong{display:block;margin-top:7px;color:#f4f8fc;font-size:clamp(15px,2vw,21px);overflow-wrap:anywhere}.mta-command__metric strong.positive{color:#8ce5b7}.mta-command__metric strong.negative{color:#ff9a9a}
+                .mta-command__table-wrap{width:100%;overflow-x:auto;margin-top:10px}.mta-command__table{width:100%;border-collapse:collapse;min-width:560px;font-size:10px}.mta-command__table th,.mta-command__table td{padding:9px 7px;border-bottom:1px solid #26384b;text-align:left;white-space:nowrap}.mta-command__table th{color:#8fa5bb;font-weight:800}.mta-command__table td{color:#d8e4ef}.mta-command__table .positive{color:#8ce5b7}.mta-command__table .negative{color:#ff9a9a}
                 .mta-command__lower{display:grid;grid-template-columns:1.15fr 1fr;gap:10px;margin-top:11px}.mta-command__panel{padding:13px;border:1px solid #293a4e;border-radius:11px;background:#0c1724}.mta-command__panel h3{margin:0 0 9px;font-size:12px;color:#e9f1fa}.mta-command__guard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mta-command__guard-item{padding:9px;border-radius:8px;background:#132235;color:#b9c8d8;font-size:10px;line-height:1.45}.mta-command__guard-item strong{display:block;color:#9deac1;font-size:11px;margin-bottom:3px}.mta-command__message{margin:9px 0 0;color:#9eafc2;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
                 @media(max-width:900px){.mta-command__metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){.mta-command{padding:12px}.mta-command__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mta-command__lower{grid-template-columns:1fr}.mta-command__guard{grid-template-columns:1fr 1fr}}
             `}</style>
@@ -89,6 +96,20 @@ export default function CommandCenter() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                         <span className="mta-command__message">Account-scoped recorded history · {accountTrades.length} records</span>
                         <button type="button" onClick={exportJournal} disabled={!accountTrades.length} style={{ border: '1px solid #536a82', borderRadius: 8, padding: '8px 10px', background: '#17283b', color: '#dce9f6', fontSize: 10, fontWeight: 800, cursor: accountTrades.length ? 'pointer' : 'not-allowed' }}>EXPORT TRADE JOURNAL CSV</button>
+                    </div>
+                    <div className="mta-command__table-wrap">
+                        <table className="mta-command__table">
+                            <thead><tr><th>BOT</th><th>SETTLED</th><th>WINS</th><th>WIN RATE</th><th>NET P/L</th></tr></thead>
+                            <tbody>{botPerformance.map(item => <tr key={item.botId}><td>{item.botId.toUpperCase()}</td><td>{item.trades}</td><td>{item.wins}</td><td>{item.winRate.toFixed(1)}%</td><td className={item.pnl >= 0 ? 'positive' : 'negative'}>{money(item.pnl, currency)}</td></tr>)}</tbody>
+                        </table>
+                    </div>
+                    <h3 style={{ marginTop: 16 }}>RECENT TRADE ACTIVITY</h3>
+                    <div className="mta-command__table-wrap">
+                        <table className="mta-command__table">
+                            <thead><tr><th>TIME</th><th>BOT</th><th>MARKET</th><th>CONTRACT</th><th>RESULT</th><th>P/L</th></tr></thead>
+                            <tbody>{recentTrades.map(trade => <tr key={trade.id}><td>{new Date(trade.purchasedAt).toLocaleString()}</td><td>{trade.botId}</td><td>{trade.market}</td><td>{trade.contractType}</td><td>{trade.status}</td><td className={Number(trade.profit || 0) >= 0 ? 'positive' : 'negative'}>{trade.profit === undefined ? '—' : money(trade.profit, currency)}</td></tr>)}</tbody>
+                        </table>
+                        {!recentTrades.length && <p className="mta-command__message">No recorded trades for this account yet.</p>}
                     </div>
                     <p className="mta-command__message">This is recorded bot history, not an independently verified account statement. Unresolved contracts are excluded from net P/L and win rate. CSV export contains locally recorded Assassin Super Bots activity only.</p>
                 </div>

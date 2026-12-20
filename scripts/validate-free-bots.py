@@ -12,12 +12,12 @@ if len(files) != 96:
 manual_source = (root / 'src/pages/free-bots/index.tsx').read_text(encoding='utf-8')
 manifest_source = (root / 'src/pages/free-bots/bot-manifest.ts').read_text(encoding='utf-8')
 try:
-    base_catalog = manual_source.split('const BASE_BOTS: BaseFreeBot[] = [', 1)[1].split('\\n];', 1)[0]
+    base_catalog = manual_source.split('const BASE_BOTS: BaseFreeBot[] = [', 1)[1].split('\n];', 1)[0]
     additional_catalog = manifest_source.split('export const ADDITIONAL_BOTS: FreeBot[] = [', 1)[1].split('];', 1)[0]
 except IndexError:
     raise SystemExit('Could not locate the manual bot catalog definitions')
-manual_ids = re.findall(r'id\\s*:\\s*"([^"]+)"', base_catalog)
-manual_ids += re.findall(r'"id"\\s*:\\s*"([^"]+)"', additional_catalog)
+manual_ids = re.findall(r'id\s*:\s*"([^"]+)"', base_catalog)
+manual_ids += re.findall(r'"id"\s*:\s*"([^"]+)"', additional_catalog)
 if len(manual_ids) != 96:
     raise SystemExit(f'Expected 96 manual bot catalog entries; found {len(manual_ids)}')
 if len(set(manual_ids)) != len(manual_ids):

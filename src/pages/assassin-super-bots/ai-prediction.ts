@@ -1,8 +1,8 @@
 /**
- * Internal supervised-model specialist used only by the Hybrid Prediction Engine.
+ * Internal supervised-model specialist used only by the AI Prediction Engine.
  *
  * This module returns a model candidate, never an authorized trading signal.
- * The Hybrid Prediction Engine must apply live technical, adaptive-regime and
+ * The AI Prediction Engine must apply live technical, adaptive-regime and
  * validation gates before any bot or scanner can consume the candidate.
  */
 export type AIBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
@@ -17,28 +17,15 @@ export type AIPrediction = {
     predictedClass?: number;
     probabilities?: number[];
 };
-type Sample = { x: number[]; digit: number; up: number };
-type Model = {
-    digitWeights: number[][];
-    directionWeights: number[];
-    digitAccuracy: number;
-    digitBrier: number;
-    directionAccuracy: number;
-    directionBrier: number;
-    trainedAt: number;
-    sampleCount: number;
-};
 const LOOKBACK = 20;
-const HORIZON = 5;
+const HORIZON = 1;
 const FEATURE_COUNT = 76;
 const STRIDE = 5;
 const MIN_SAMPLES = 400;
 // Minimum live quotes required by the exact feature and forward-label window.
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
-type CachedModel = { model: Model; trainedLength: number; lastQuote: number };
-const CACHE = new Map<string, CachedModel>();
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
-type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string; horizon?: number }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
 export function setValidatedModels(models: any[]) {
     VALIDATED_MODELS.clear();
@@ -49,7 +36,7 @@ export function setValidatedModels(models: any[]) {
         if (!symbol || !(['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as AIBotId[]).includes(family as AIBotId) || !Array.isArray(artifact?.weights)) continue;
         if (model?.validation_summary?.passed !== true) continue;
         // Reject old or incompatible artifacts instead of applying mismatched weights.
-        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== "compact-v1") continue;
+        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== "compact-v1" || model.feature_schema?.horizon !== HORIZON) continue;
         const validWeights = family === "matches-differs"
             ? (artifact.weights as number[][]).length === 10 && (artifact.weights as number[][]).every(row => row.length === FEATURE_COUNT + 1)
             : (artifact.weights as number[]).length === FEATURE_COUNT + 1;
@@ -90,103 +77,11 @@ function features(quotes: number[], index: number, decimals: number) {
     const range = Math.max(1e-12, high - low);
     return [...result, mean, Math.sqrt(variance), (window[window.length - 1] - low) / range, ...digitOneHot, ...digitFrequencies, (window[window.length - 1] - window[0]) / scale * 1000];
 }
-function buildSamples(quotes: number[], decimals: number): Sample[] {
-    const samples: Sample[] = [];
-    for (let i = LOOKBACK; i + HORIZON < quotes.length; i += STRIDE) {
-        const now = quotes[i], future = quotes[i + HORIZON];
-        if (!(now > 0) || !(future > 0)) continue;
-        samples.push({ x: features(quotes, i, decimals), digit: getDigit(quotes[i + 1], decimals), up: future > now ? 1 : 0 });
-    }
-    return samples;
-}
-function trainSoftmax(samples: Sample[], classes: number, epochs = 20) {
-    const dimensions = samples[0]?.x.length || 0;
-    const weights = Array.from({ length: classes }, () => Array(dimensions + 1).fill(0));
-    const rate = 0.035;
-    for (let epoch = 0; epoch < epochs; epoch++) {
-        const gradients = weights.map(() => Array(dimensions + 1).fill(0));
-        for (const sample of samples) {
-            const logits = weights.map(row => row[0] + sample.x.reduce((sum, value, i) => sum + value * row[i + 1], 0));
-            const probs = softmax(logits);
-            for (let c = 0; c < classes; c++) {
-                const error = probs[c] - (sample.digit === c ? 1 : 0);
-                gradients[c][0] += error;
-                for (let j = 0; j < dimensions; j++) gradients[c][j + 1] += error * sample.x[j];
-            }
-        }
-        const step = rate / Math.max(1, samples.length);
-        for (let c = 0; c < classes; c++) for (let j = 0; j <= dimensions; j++) {
-            const regularization = j === 0 ? 0 : 0.002 * weights[c][j];
-            weights[c][j] -= step * (gradients[c][j] + regularization * samples.length);
-        }
-    }
-    return weights;
-}
-function trainBinary(samples: Sample[], epochs = 55) {
-    const dimensions = samples[0]?.x.length || 0;
-    const weights = Array(dimensions + 1).fill(0);
-    const rate = 0.04;
-    for (let epoch = 0; epoch < epochs; epoch++) {
-        const gradients = Array(dimensions + 1).fill(0);
-        for (const sample of samples) {
-            const probability = sigmoid(weights[0] + sample.x.reduce((sum, value, i) => sum + value * weights[i + 1], 0));
-            const error = probability - sample.up;
-            gradients[0] += error;
-            for (let j = 0; j < dimensions; j++) gradients[j + 1] += error * sample.x[j];
-        }
-        const step = rate / Math.max(1, samples.length);
-        for (let j = 0; j < weights.length; j++) weights[j] -= step * (gradients[j] + (j ? 0.002 * weights[j] * samples.length : 0));
-    }
-    return weights;
-}
 function predictSoftmax(weights: number[][], x: number[], temperature = 1) {
     return softmax(weights.map(row => (row[0] + x.reduce((sum, value, i) => sum + value * row[i + 1], 0)) / temperature));
 }
 function predictBinary(weights: number[], x: number[], temperature = 1) {
     return sigmoid((weights[0] + x.reduce((sum, value, i) => sum + value * weights[i + 1], 0)) / temperature);
-}
-function trainAndValidate(samples: Sample[]): Model | null {
-    if (samples.length < MIN_SAMPLES) return null;
-    const split = Math.floor(samples.length * 0.75);
-    // Leave a horizon-sized gap so training labels cannot overlap the validation boundary.
-    const train = samples.slice(0, Math.max(0, split - 3));
-    const validation = samples.slice(split);
-    if (train.length < 300 || validation.length < 100) return null;
-    const digitWeights = trainSoftmax(train, 10);
-    const directionWeights = trainBinary(train);
-    let digitCorrect = 0, digitBrier = 0, directionCorrect = 0, directionBrier = 0;
-    for (const sample of validation) {
-        const digitProbabilities = predictSoftmax(digitWeights, sample.x);
-        const digitGuess = digitProbabilities.indexOf(Math.max(...digitProbabilities));
-        if (digitGuess === sample.digit) digitCorrect++;
-        digitBrier += digitProbabilities.reduce((sum, probability, digit) => sum + (probability - (digit === sample.digit ? 1 : 0)) ** 2, 0) / 10;
-        const upProbability = predictBinary(directionWeights, sample.x);
-        if ((upProbability >= 0.5 ? 1 : 0) === sample.up) directionCorrect++;
-        directionBrier += (upProbability - sample.up) ** 2;
-    }
-    const digitAccuracy = digitCorrect / validation.length;
-    const digitScore = digitBrier / validation.length;
-    const directionScore = directionCorrect / validation.length;
-    const directionError = directionBrier / validation.length;
-    return {
-        digitWeights: trainSoftmax(samples, 10),
-        directionWeights: trainBinary(samples),
-        digitAccuracy, digitBrier: digitScore, directionAccuracy: directionScore, directionBrier: directionError,
-        trainedAt: Date.now(), sampleCount: samples.length,
-    };
-}
-function getModel(symbol: string, quotes: number[], decimals: number) {
-    if (quotes.length < 2050) return null;
-    const cached = CACHE.get(symbol);
-    // Keep inference cheap on every tick. Retrain on a time cadence rather than
-    // a length delta: the 5,000-tick ring buffer stops growing once full.
-    const shouldTrain = !cached || Date.now() - cached.model.trainedAt >= 60000;
-    if (!shouldTrain && cached) return cached.model;
-    const samples = buildSamples(quotes, decimals);
-    const model = trainAndValidate(samples);
-    if (!model) return null;
-    CACHE.set(symbol, { model, trainedLength: quotes.length, lastQuote: quotes[quotes.length - 1] });
-    return model;
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);

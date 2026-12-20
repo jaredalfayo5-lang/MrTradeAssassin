@@ -22,7 +22,7 @@ const prediction = {
     validationBrier: 0.19,
 };
 
-describe('Hybrid Prediction Engine single signal authority', () => {
+describe('AI Prediction Engine single signal authority', () => {
     it('waits when no shared live analysis is available', () => {
         expect(evaluateHybridSignal(null, null, 'rise-fall').status).toBe('WAITING');
     });
@@ -39,11 +39,11 @@ describe('Hybrid Prediction Engine single signal authority', () => {
         expect(result.status).toBe('HOLD');
         expect(result.reason).toContain('disagree');
     });
-    it('issues only aligned signals and caps the score by hybrid analysis', () => {
+    it('issues only aligned signals and caps the score by AI analysis', () => {
         const result = evaluateHybridSignal(readyAnalysis(), prediction, 'rise-fall');
         expect(result.status).toBe('SIGNAL');
         expect(result.prediction?.score).toBe(82);
-        expect(result.prediction?.detail).toContain('Hybrid regime NORMAL');
+        expect(result.prediction?.detail).toContain('AI regime NORMAL');
     });
     it('holds during adaptive regime shifts for every bot family', () => {
         expect(evaluateHybridSignal(readyAnalysis({ adaptive: { regime: 'SHIFTING' } as any }), prediction, 'over-under').status).toBe('HOLD');

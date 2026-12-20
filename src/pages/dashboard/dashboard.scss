@@ -582,3 +582,80 @@
     border-radius: .8rem;
     background: rgba(12, 24, 38, .42);
 }
+
+
+/* Mobile-first release correction: never trap dashboard modules inside a fixed viewport box. */
+@media (max-width: 767px) {
+    .bot-dashboard {
+        height: auto !important;
+        min-height: calc(100dvh - 4.4rem);
+        overflow: visible !important;
+    }
+
+    .tab__dashboard,
+    .tab__dashboard__content,
+    .tab__dashboard__content .quick-panel {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        box-sizing: border-box;
+    }
+
+    .tab__dashboard__content {
+        display: block !important;
+        padding: 1rem !important;
+    }
+
+    .ta-dashboard-upgrade,
+    .ta-signal-center,
+    .ta-signal-engine,
+    .ta-module-navigation {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    .ta-signal-center__stats,
+    .ta-signal-engine__controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ta-signal-center__body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ta-module-navigation__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ta-signal-center__list,
+    .ta-signal-center__detail {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .ta-signal-engine__history {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+}
+
+@media (max-width: 380px) {
+    .ta-module-navigation__grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ta-signal-center__stats,
+    .ta-signal-engine__controls {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ta-signal-center__heading,
+    .ta-signal-engine__heading {
+        align-items: stretch;
+    }
+}

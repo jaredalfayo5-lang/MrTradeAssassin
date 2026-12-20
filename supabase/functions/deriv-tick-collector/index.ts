@@ -1,15 +1,23 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DERIV_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
 const SYMBOLS = [
   "1HZ10V", "1HZ15V", "1HZ25V", "1HZ30V", "1HZ50V", "1HZ75V", "1HZ90V",
   "1HZ100V", "R_10", "R_25", "R_50", "R_75", "R_100",
 ];
+
+// The collector runs every 15 minutes. Fetch a rolling 1,000-tick window per
+// market and serialize requests. The previous implementation requested up to
+// 20,000 ticks per market while launching all 13 history requests at once,
+// repeatedly triggering Deriv ticks_history rate limits.
 const PAGE_SIZE = 1000;
-const MAX_PAGES = 20;
-const TICKS_PER_SYMBOL = PAGE_SIZE * MAX_PAGES;
+const REQUEST_GAP_MS = 900;
+const MAX_RETRIES = 3;
+
+type Tick = { epoch: number; quote: number };
+type HistoryResult = { ticks: Tick[]; error?: string };
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
@@ -21,79 +29,140 @@ async function rpc(name: string, body: Record<string, unknown>) {
     },
     body: JSON.stringify(body),
   });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${name} failed (${response.status}): ${text.slice(0, 300)}`);
-  return text ? JSON.parse(text) : null;
+  const raw = await response.text();
+  if (!response.ok) throw new Error(`${name} failed (${response.status}): ${raw.slice(0, 300)}`);
+  return raw ? JSON.parse(raw) : null;
 }
 
-function fetchDerivHistory() {
-  return new Promise<Map<string, { ticks: { epoch: number; quote: number }[]; error?: string }>>((resolve, reject) => {
-    const results = new Map<string, { ticks: { epoch: number; quote: number }[]; error?: string }>();
-    const states = new Map(SYMBOLS.map(symbol => [symbol, { ticks: [] as { epoch: number; quote: number }[], pages: 0 }]));
-    const pending = new Map<number, { symbol: string; page: number }>();
+function fetchDerivHistory(): Promise<Map<string, HistoryResult>> {
+  return new Promise((resolve, reject) => {
+    const results = new Map<string, HistoryResult>();
     const ws = new WebSocket(DERIV_WS);
-    let nextReqId = 1;
+    let symbolIndex = 0;
+    let attempts = 0;
+    let requestId = 0;
+    let requestTimer: ReturnType<typeof setTimeout> | null = null;
+    let nextTimer: ReturnType<typeof setTimeout> | null = null;
+    let overallTimer: ReturnType<typeof setTimeout> | null = null;
     let finished = false;
-    const timeout = setTimeout(() => {
-      try { ws.close(); } catch {}
-      if (!finished) reject(new Error("Deriv paginated history request timed out."));
-    }, 120000);
-    const finish = () => {
+
+    const cleanup = () => {
+      if (requestTimer) clearTimeout(requestTimer);
+      if (nextTimer) clearTimeout(nextTimer);
+      if (overallTimer) clearTimeout(overallTimer);
+      try { ws.close(); } catch { /* already closed */ }
+    };
+    const finish = (error?: Error) => {
       if (finished) return;
       finished = true;
-      clearTimeout(timeout);
-      try { ws.close(); } catch {}
-      resolve(results);
+      cleanup();
+      if (error) reject(error);
+      else resolve(results);
     };
-    const completeSymbol = (symbol: string, error?: string) => {
-      const state = states.get(symbol);
-      results.set(symbol, { ticks: state?.ticks || [], ...(error ? { error } : {}) });
-      if (results.size === SYMBOLS.length) finish();
+    const scheduleNext = (delay = REQUEST_GAP_MS) => {
+      if (finished) return;
+      if (symbolIndex >= SYMBOLS.length) {
+        finish();
+        return;
+      }
+      nextTimer = setTimeout(requestCurrentSymbol, delay);
     };
-    const requestPage = (symbol: string, end: number | "latest") => {
-      const state = states.get(symbol);
-      if (!state || finished) return;
-      state.pages++;
-      const reqId = nextReqId++;
-      pending.set(reqId, { symbol, page: state.pages });
-      ws.send(JSON.stringify({ ticks_history: symbol, count: PAGE_SIZE, end, style: "ticks", req_id: reqId }));
+    const failCurrentSymbol = (symbol: string, reason: string) => {
+      results.set(symbol, { ticks: [], error: reason.slice(0, 240) });
+      symbolIndex += 1;
+      scheduleNext();
     };
-    ws.onopen = () => SYMBOLS.forEach(symbol => requestPage(symbol, "latest"));
+    const retryCurrentSymbol = (symbol: string) => {
+      if (attempts >= MAX_RETRIES) {
+        failCurrentSymbol(symbol, "Deriv history request failed after retries.");
+        return;
+      }
+      const backoff = Math.min(10_000, 1500 * (2 ** (attempts - 1)));
+      nextTimer = setTimeout(() => sendAttempt(symbol), backoff);
+    };
+    const sendAttempt = (symbol: string) => {
+      if (finished || ws.readyState !== WebSocket.OPEN) return;
+      attempts += 1;
+      requestId += 1;
+      const currentRequestId = requestId;
+      try {
+        ws.send(JSON.stringify({
+          ticks_history: symbol,
+          count: PAGE_SIZE,
+          end: "latest",
+          style: "ticks",
+          req_id: currentRequestId,
+        }));
+      } catch (error) {
+        retryCurrentSymbol(symbol);
+        return;
+      }
+      if (requestTimer) clearTimeout(requestTimer);
+      requestTimer = setTimeout(() => {
+        if (attempts < MAX_RETRIES) retryCurrentSymbol(symbol);
+        else failCurrentSymbol(symbol, "Deriv history request timed out after retries.");
+      }, 12_000);
+    };
+    const requestCurrentSymbol = () => {
+      if (finished || ws.readyState !== WebSocket.OPEN) return;
+      const symbol = SYMBOLS[symbolIndex];
+      if (!symbol) { finish(); return; }
+      attempts = 0;
+      sendAttempt(symbol);
+    };
+
+    ws.onopen = () => scheduleNext(0);
     ws.onmessage = event => {
       let message: any;
       try { message = JSON.parse(String(event.data)); } catch { return; }
-      const reqId = Number(message.req_id);
-      const request = pending.get(reqId);
-      if (!request) return;
-      pending.delete(reqId);
-      const { symbol } = request;
-      const state = states.get(symbol);
-      if (!state || results.has(symbol)) return;
+      if (Number(message.req_id) !== requestId || finished) return;
+      if (requestTimer) clearTimeout(requestTimer);
+      requestTimer = null;
+
+      const symbol = SYMBOLS[symbolIndex];
+      if (!symbol) return;
       if (message.error) {
-        completeSymbol(symbol, String(message.error.message || "Deriv history request failed."));
-      } else if (message.msg_type === "history" && message.history) {
-        const prices = message.history.prices || [];
-        const times = message.history.times || [];
-        const ticks = prices.map((price: unknown, i: number) => ({ quote: Number(price), epoch: Number(times[i]) }))
-          .filter((tick: { quote: number; epoch: number }) => Number.isFinite(tick.quote) && tick.quote > 0 && Number.isInteger(tick.epoch) && tick.epoch > 0);
-        state.ticks.push(...ticks);
-        const oldestEpoch = ticks.length ? Math.min(...ticks.map(tick => tick.epoch)) : 0;
-        if (ticks.length >= PAGE_SIZE && state.pages < MAX_PAGES && oldestEpoch > 1) requestPage(symbol, oldestEpoch - 1);
-        else completeSymbol(symbol);
-      } else {
-        completeSymbol(symbol, "Unexpected Deriv history response.");
+        const reason = String(message.error.message || "Deriv history request failed.");
+        if (/rate.?limit|too many|try again/i.test(reason) && attempts < MAX_RETRIES) {
+          retryCurrentSymbol(symbol);
+          return;
+        }
+        failCurrentSymbol(symbol, reason);
+        return;
+      }
+      if (message.msg_type !== "history" || !message.history) {
+        failCurrentSymbol(symbol, "Unexpected Deriv history response.");
+        return;
+      }
+
+      const prices = Array.isArray(message.history.prices) ? message.history.prices : [];
+      const times = Array.isArray(message.history.times) ? message.history.times : [];
+      const unique = new Map<number, Tick>();
+      prices.forEach((price: unknown, index: number) => {
+        const quote = Number(price);
+        const epoch = Number(times[index]);
+        if (Number.isFinite(quote) && quote > 0 && Number.isInteger(epoch) && epoch > 0) {
+          unique.set(epoch, { epoch, quote });
+        }
+      });
+      const ticks = Array.from(unique.values()).sort((a, b) => a.epoch - b.epoch);
+      results.set(symbol, { ticks });
+      symbolIndex += 1;
+      scheduleNext();
+    };
+
+    ws.onerror = () => finish(new Error("Could not connect to Deriv public market-data WebSocket."));
+    ws.onclose = () => {
+      if (!finished && symbolIndex < SYMBOLS.length) {
+        finish(new Error("Deriv closed the market-data connection before all symbols were collected."));
       }
     };
-    ws.onerror = () => {
-      if (!finished) {
-        finished = true;
-        clearTimeout(timeout);
-        reject(new Error("Could not connect to Deriv public market-data WebSocket."));
-      }
-    };
-    ws.onclose = () => { if (!finished && results.size > 0) finish(); };
+    overallTimer = setTimeout(() => {
+      if (!finished) finish(new Error("Deriv history collection exceeded the 120-second safety timeout."));
+    }, 120_000);
   });
 }
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
@@ -101,8 +170,11 @@ Deno.serve(async (req: Request) => {
       headers: { "content-type": "application/json", allow: "POST" },
     });
   }
+  if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
+    return Response.json({ error: "collector_not_configured" }, { status: 503 });
+  }
 
-  const collectorToken = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
+  const collectorToken = req.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") || "";
   if (!collectorToken || !(await rpc("authorize_training_collector", { p_token: collectorToken }))) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
@@ -127,11 +199,10 @@ Deno.serve(async (req: Request) => {
     for (const symbol of SYMBOLS) {
       const result = histories.get(symbol);
       if (!result || result.error) {
-        failed++;
+        failed += 1;
         details[symbol] = { status: "failed", error: result?.error || "No response" };
         continue;
       }
-
       received += result.ticks.length;
       const count = result.ticks.length
         ? await rpc("ingest_training_ticks", { p_symbol: symbol, p_ticks: result.ticks })
@@ -151,15 +222,16 @@ Deno.serve(async (req: Request) => {
       p_error: failed ? `${failed} symbol request(s) failed.` : null,
     });
 
-    return Response.json({
+    const response = {
       status,
       symbols_requested: SYMBOLS.length,
       symbols_failed: failed,
-      ticks_per_symbol_requested: TICKS_PER_SYMBOL,
+      ticks_per_symbol_requested: PAGE_SIZE,
       ticks_received: received,
       ticks_inserted: inserted,
       details,
-    });
+    };
+    return Response.json(response, { status: failed === SYMBOLS.length ? 502 : 200 });
   } catch (error) {
     if (runId) {
       try {
@@ -168,7 +240,7 @@ Deno.serve(async (req: Request) => {
           p_status: "failed",
           p_error: String(error).slice(0, 1000),
         });
-      } catch {}
+      } catch { /* preserve the original collection failure */ }
     }
     return Response.json({
       error: "collection_failed",

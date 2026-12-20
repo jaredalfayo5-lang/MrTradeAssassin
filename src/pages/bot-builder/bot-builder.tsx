@@ -36,6 +36,15 @@ const BotBuilder = observer(() => {
     }, [onMount, onUnmount]);
 
     React.useEffect(() => {
+        const handleApprovedSignalLoadResult = (event: Event) => {
+            const detail = (event as CustomEvent<{ ok?: boolean; message?: string }>).detail;
+            if (detail?.message) botNotification(detail.message);
+        };
+        window.addEventListener('trade-assassin:approved-signal-load-result', handleApprovedSignalLoadResult);
+        return () => window.removeEventListener('trade-assassin:approved-signal-load-result', handleApprovedSignalLoadResult);
+    }, []);
+
+    React.useEffect(() => {
         const workspace = window.Blockly?.derivWorkspace;
         if (workspace && is_running && !is_blockly_listener_registered.current) {
             is_blockly_listener_registered.current = true;
@@ -52,7 +61,7 @@ const BotBuilder = observer(() => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [is_running]);
 
-    const handleBlockChangeOnBotRun = (e: Event) => {
+    const handleBlockChangeOnBotRun = (e: TBlocklyEvents) => {
         const { is_reset_button_clicked } = toolbar;
         if (e.type !== 'selected' && !is_reset_button_clicked) {
             botNotification(notification_message().workspace_change);
@@ -103,7 +112,7 @@ const BotBuilder = observer(() => {
         botNotification(notification_message().block_delete, {
             label: localize('Undo'),
             onClick: closeToast => {
-                window.Blockly.derivWorkspace.undo();
+                (window.Blockly?.derivWorkspace as any)?.undo?.();
                 closeToast?.();
             },
         });

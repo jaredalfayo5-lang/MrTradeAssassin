@@ -2,7 +2,7 @@ import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { resetAccountTradeHistory, selectOpenAccountTrades } from '@/services/account-trade-scope.service';
-import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -47,8 +47,66 @@ const safeNumber = (value: unknown, fallback = 0) => Number.isFinite(Number(valu
 const round = (value: number, places = 2) => Number(value.toFixed(places));
 const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 
-function readStored(): { configs?: Record<AssassinBotId, BotConfig>; trades?: TradeRecord[] } {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+function isRecord(value: unknown): value is Record<string, any> {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readStored(): {
+    configs?: Partial<Record<AssassinBotId, Partial<BotConfig>>>;
+    trades?: TradeRecord[];
+    riskSettings?: Partial<RiskSettings>;
+} {
+    try {
+        if (typeof window === 'undefined' || !window.localStorage) return {};
+        const parsed: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '{}');
+        if (!isRecord(parsed)) return {};
+
+        const rawConfigs = isRecord(parsed.configs) ? parsed.configs : {};
+        const configs: Partial<Record<AssassinBotId, Partial<BotConfig>>> = {};
+        IDS.forEach(id => {
+            const raw = rawConfigs[id];
+            if (!isRecord(raw)) return;
+            configs[id] = {
+                stake: safeNumber(raw.stake, DEFAULT_CONFIGS[id].stake),
+                minScore: safeNumber(raw.minScore, DEFAULT_CONFIGS[id].minScore),
+                maxTrades: safeNumber(raw.maxTrades, DEFAULT_CONFIGS[id].maxTrades),
+                // Persisted armed states are never restored after a reload.
+                enabled: false,
+            };
+        });
+
+        const validStatuses = new Set(['OPEN', 'WON', 'LOST', 'UNKNOWN']);
+        const trades = Array.isArray(parsed.trades)
+            ? parsed.trades.filter((item: unknown): item is TradeRecord =>
+                isRecord(item)
+                && typeof item.id === 'string'
+                && IDS.includes(item.botId as AssassinBotId)
+                && validStatuses.has(String(item.status))
+            ).slice(0, 500).map((item: TradeRecord) => ({
+                ...item,
+                score: safeNumber(item.score),
+                contractId: safeNumber(item.contractId),
+                buyPrice: safeNumber(item.buyPrice),
+                payout: Number.isFinite(Number(item.payout)) ? Number(item.payout) : undefined,
+                profit: Number.isFinite(Number(item.profit)) ? Number(item.profit) : undefined,
+                purchasedAt: safeNumber(item.purchasedAt),
+                settledAt: Number.isFinite(Number(item.settledAt)) ? Number(item.settledAt) : undefined,
+            }))
+            : [];
+
+        const rawRisk = isRecord(parsed.riskSettings) ? parsed.riskSettings : {};
+        return {
+            configs,
+            trades,
+            riskSettings: {
+                maxDailyLoss: safeNumber(rawRisk.maxDailyLoss, DEFAULT_RISK_SETTINGS.maxDailyLoss),
+                maxStake: safeNumber(rawRisk.maxStake, DEFAULT_RISK_SETTINGS.maxStake),
+            },
+        };
+    } catch (error) {
+        console.warn('Stored Assassin bot data was invalid; safe defaults will be used.', error);
+        return {};
+    }
 }
 type PriceBar = { epoch: number; open: number; high: number; low: number; close: number };
 
@@ -90,7 +148,6 @@ export class AssassinSuperBotsEngine {
 
     constructor() {
         const stored = readStored();
-        this.configs = { ...DEFAULT_CONFIGS, ...(stored.configs || {}) };
         const storedRisk = (stored as any).riskSettings || {};
         this.riskSettings = { maxDailyLoss: Math.max(1, Math.min(1000, safeNumber(storedRisk.maxDailyLoss, DEFAULT_RISK_SETTINGS.maxDailyLoss))), maxStake: Math.max(0.35, Math.min(100, safeNumber(storedRisk.maxStake, DEFAULT_RISK_SETTINGS.maxStake))) };
         IDS.forEach(id => { this.configs[id] = { ...this.configs[id], minScore: Math.max(55, safeNumber(this.configs[id].minScore, 60)) }; });
@@ -247,14 +304,14 @@ export class AssassinSuperBotsEngine {
         this.failedSubscriptionCount = 0;
         this.historyReadySymbols.clear();
         this.lastStartupDurationMs = null;
-        this.message = 'Connecting to the Hybrid Prediction Engine and Deriv markets…'; this.emit();
+        this.message = 'Connecting to the AI Prediction Engine and Deriv markets…'; this.emit();
         // A slow or unavailable model registry must not block live market scanning.
         // Only approved models can produce executable predictions.
         void loadValidatedSuperAIModels().then(count => {
             this.validatedModelCount = count;
             if (this.started) {
                 this.message = count > 0
-                    ? `Loaded ${count} approved Hybrid Engine model(s). Live market scanning is active.`
+                    ? `Loaded ${count} approved AI Prediction Engine model(s). Live market scanning is active.`
                     : 'Live market scanning is active, but no model has passed validation yet. Bots remain in HOLD-only mode.';
                 this.emit();
             }
@@ -378,7 +435,7 @@ export class AssassinSuperBotsEngine {
                 ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`
                 : ` All ${subscribedMarkets} available market streams connected.`;
             this.message = (this.validatedModelCount > 0
-                ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; Hybrid Engine scanning is active.`
+                ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; AI Prediction Engine scanning is active.`
                 : 'Live Deriv streams connected. No model has passed validation yet; scanners are active in HOLD-only mode and will not place unvalidated trades.') + feedStatus;
             this.emit();
         });

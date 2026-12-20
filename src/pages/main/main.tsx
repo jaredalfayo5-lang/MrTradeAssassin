@@ -11,7 +11,7 @@ import Tabs from '@/components/shared_ui/tabs/tabs';
 import TradeTypeConfirmationModal from '@/components/trade-type-confirmation-modal';
 import TradingViewModal from '@/components/trading-view-chart/trading-view-modal';
 import { DBOT_TABS, TAB_IDS } from '@/constants/bot-contents';
-import { api_base, updateWorkspaceName } from '@/external/bot-skeleton';
+import { api_base, ApiHelpers, updateWorkspaceName } from '@/external/bot-skeleton';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDbotRTL } from '@/external/bot-skeleton/utils/workspace';
 import { useApiBase } from '@/hooks/useApiBase';
@@ -49,6 +49,36 @@ const AssassinSuperBots = lazy(() => import('../assassin-super-bots'));
 
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
+
+class AssassinSuperBotsErrorBoundary extends React.Component<
+    React.PropsWithChildren,
+    { hasError: boolean }
+> {
+    state = { hasError: false };
+
+    static getDerivedStateFromError() {
+        return { hasError: true };
+    }
+
+    componentDidCatch(error: Error, info: React.ErrorInfo) {
+        console.error('Assassin Super Bots module failed to render:', error, info.componentStack);
+    }
+
+    render() {
+        if (this.state.hasError) {
+            return (
+                <section role="alert" aria-live="assertive" style={{
+                    margin: '1.2rem', padding: '1.6rem', borderRadius: '1rem',
+                    border: '1px solid #8b3030', background: '#24151b', color: '#f7d7dc',
+                }}>
+                    <h2 style={{ marginTop: 0 }}>Assassin Super Bots could not load</h2>
+                    <p>The rest of MrTradeAssassin is still available. Return to Dashboard, then reopen Assassin Super Bots. If the problem repeats, report it to support.</p>
+                </section>
+            );
+        }
+        return this.props.children;
+    }
+}
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -145,6 +175,84 @@ const AppWrapper = observer(() => {
         }, 100);
         return () => window.clearInterval(timer);
     }, [pendingFreeBot, active_tab, is_loading, BOT_BUILDER]);
+
+    // Load an approved one-tick AI signal into native DBot Quick Strategy settings.
+    // This prepares the workspace only; action EDIT prevents automatic execution.
+    React.useEffect(() => {
+        let cancelled = false;
+        let retryTimer: ReturnType<typeof setTimeout> | undefined;
+        const handleApprovedSignalLoad = (event: Event) => {
+            const detail = (event as CustomEvent<{
+                symbol?: string; contractType?: string; barrier?: string; predictedClass?: number;
+            }>).detail || {};
+            const symbol = String(detail.symbol || '');
+            const contractType = String(detail.contractType || '').toUpperCase();
+            const supported = ['CALL', 'PUT', 'DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF'];
+            if (!symbol || !supported.includes(contractType)) {
+                window.dispatchEvent(new CustomEvent('trade-assassin:approved-signal-load-result', { detail: { ok: false, message: 'The selected signal is missing a supported market or contract.' } }));
+                return;
+            }
+            cancelled = false;
+            setActiveTab(BOT_BUILDER);
+            let attempts = 0;
+            const prepareWorkspace = async () => {
+                if (cancelled) return;
+                attempts += 1;
+                const BlocklyApi = (window as any).Blockly;
+                const workspace = BlocklyApi?.derivWorkspace;
+                const contracts = (ApiHelpers as any)?.instance?.contracts_for;
+                if (!workspace || !contracts || !api_base.api || !api_base.is_authorized) {
+                    if (attempts < 60) retryTimer = setTimeout(prepareWorkspace, 150);
+                    else window.dispatchEvent(new CustomEvent('trade-assassin:approved-signal-load-result', { detail: { ok: false, message: 'DBot Builder or Deriv contract data did not become ready. Reconnect and try again.' } }));
+                    return;
+                }
+                try {
+                    const tradeTypes = await contracts.getTradeTypesForQuickStrategy(symbol, '');
+                    let matchedTradeType: any = null;
+                    for (const candidate of Array.isArray(tradeTypes) ? tradeTypes : []) {
+                        const available = await contracts.getContractTypes(candidate.value);
+                        if (Array.isArray(available) && available.some((item: any) => String(item.value).toUpperCase() === contractType)) {
+                            matchedTradeType = candidate;
+                            break;
+                        }
+                    }
+                    if (!matchedTradeType) throw new Error('Deriv Quick Strategy does not offer ' + contractType + ' for ' + symbol + '.');
+                    if (cancelled) return;
+                    quick_strategy.setSelectedStrategy('MARTINGALE');
+                    await quick_strategy.onSubmit({
+                        symbol,
+                        tradetype: String(matchedTradeType.value),
+                        type: contractType,
+                        durationtype: 't',
+                        duration: 1,
+                        stake: '1',
+                        last_digit_prediction: Number(detail.barrier ?? detail.predictedClass ?? 0),
+                        action: 'EDIT',
+                        loss: '',
+                        profit: '',
+                        size: '1',
+                        unit: '1',
+                        growth_rate: '0.01',
+                        tick_count: 0,
+                        take_profit: 0,
+                        boolean_tick_count: false,
+                        max_stake: 10,
+                        boolean_max_stake: false,
+                    });
+                    window.dispatchEvent(new CustomEvent('trade-assassin:approved-signal-load-result', { detail: { ok: true, message: 'Approved ' + contractType + ' signal loaded into native DBot Builder for ' + symbol + ' (1 tick). Review the blocks before running.' } }));
+                } catch (error: any) {
+                    window.dispatchEvent(new CustomEvent('trade-assassin:approved-signal-load-result', { detail: { ok: false, message: error?.message || 'Unable to load the approved signal into DBot Builder.' } }));
+                }
+            };
+            void prepareWorkspace();
+        };
+        window.addEventListener('trade-assassin:load-approved-signal', handleApprovedSignalLoad);
+        return () => {
+            cancelled = true;
+            if (retryTimer) clearTimeout(retryTimer);
+            window.removeEventListener('trade-assassin:load-approved-signal', handleApprovedSignalLoad);
+        };
+    }, [quick_strategy, setActiveTab, BOT_BUILDER]);
 
     // Trade type modal state
     const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
@@ -548,9 +656,11 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-assassin-super-bots'
                             >
-                                <Suspense fallback={<ChunkLoader message={localize('Loading Assassin Super Bots...')} />}>
-                                    <AssassinSuperBots />
-                                </Suspense>
+                                <AssassinSuperBotsErrorBoundary key={active_tab}>
+                                    <Suspense fallback={<ChunkLoader message={localize('Loading Assassin Super Bots...')} />}>
+                                        <AssassinSuperBots />
+                                    </Suspense>
+                                </AssassinSuperBotsErrorBoundary>
                             </div>
 
                         </Tabs>

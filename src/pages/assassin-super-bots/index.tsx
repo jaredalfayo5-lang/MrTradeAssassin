@@ -4,12 +4,13 @@ import { getAssassinSuperBotsEngine, AssassinBotId, EngineSnapshot } from './eng
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { parseStrategySettings } from '@/services/strategy-settings.service';
 import { selectAccountTrades } from '@/services/account-trade-scope.service';
+import { getHybridBestSignal, getLatestAIReview } from '@/services/super-ai-engine';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
-    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'Hybrid Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
-    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'Hybrid Engine checks approved parity-model output, technical context and adaptive regime stability before issuing a signal.' },
-    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'Hybrid Engine checks approved match/differ model output against the shared analysis and abstains when validation or regime conditions fail.' },
-    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'Hybrid Engine requires the approved directional model and technical direction to agree; weak, stale or unvalidated predictions are rejected.' },
+    { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'AI Prediction Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
+    { id: 'even-odd', name: 'ASSASSIN EVEN / ODD', subtitle: 'Digit parity specialist', contracts: 'DIGITEVEN · DIGITODD', color: '#62d6bd', analysis: 'AI Prediction Engine checks approved parity-model output, technical context and adaptive regime stability before issuing a signal.' },
+    { id: 'matches-differs', name: 'ASSASSIN MATCHES / DIFFERS', subtitle: 'Exact digit specialist', contracts: 'DIGITMATCH · DIGITDIFF', color: '#b39aff', analysis: 'AI Prediction Engine checks approved match/differ model output against the shared analysis and abstains when validation or regime conditions fail.' },
+    { id: 'rise-fall', name: 'ASSASSIN RISE / FALL', subtitle: 'Directional trend specialist', contracts: 'CALL · PUT', color: '#76b5ff', analysis: 'AI Prediction Engine requires the approved directional model and technical direction to agree; weak, stale or unvalidated predictions are rejected.' },
 ];
 const money = (value: number, currency = 'USD') => `${value < 0 ? '-' : ''}${currency} ${Math.abs(value).toFixed(2)}`;
 const time = (value?: number) => value ? new Date(value).toLocaleString() : '—';
@@ -22,6 +23,7 @@ export default function AssassinSuperBots() {
     const [error, setError] = React.useState('');
     const [showMarkets, setShowMarkets] = React.useState(false);
     const [historyFilter, setHistoryFilter] = React.useState<'ALL' | 'OPEN' | 'WON' | 'LOST'>('ALL');
+    const [signalLoadStatus, setSignalLoadStatus] = React.useState('');
     const isDemo = !!isAuthorized && isConfirmedDemoAccount(authData);
     const isReal = !!isAuthorized && !isDemo;
     const activeLoginId = String((authData as any)?.loginid || '');
@@ -31,6 +33,7 @@ export default function AssassinSuperBots() {
     const open = trades.filter(trade => trade.status === 'OPEN').length;
     const pnl = trades.filter(trade => trade.status === 'WON' || trade.status === 'LOST').reduce((sum, trade) => sum + Number(trade.profit || 0), 0);
     const activeBots = BOT_DEFS.filter(bot => snapshot.configs[bot.id].enabled).length;
+    const latestReviews = snapshot.markets.map(market => ({ market, review: getLatestAIReview(market.symbol, selected, activeLoginId) })).filter(item => item.review).sort((a, b) => (b.review?.reviewedAt || 0) - (a.review?.reviewedAt || 0)).slice(0, 5);
     const selectedConfig = snapshot.configs[selected];
     const [strategyTransferStatus, setStrategyTransferStatus] = React.useState('');
     const exportStrategySettings = () => {
@@ -74,6 +77,36 @@ export default function AssassinSuperBots() {
 
     React.useEffect(() => engine.subscribe(setSnapshot), [engine]);
     React.useEffect(() => {
+        const handleLoadResult = (event: Event) => {
+            const detail = (event as CustomEvent<{ ok?: boolean; message?: string }>).detail;
+            setSignalLoadStatus(detail?.message || (detail?.ok ? 'Signal loaded.' : 'Signal could not be loaded.'));
+        };
+        window.addEventListener('trade-assassin:approved-signal-load-result', handleLoadResult);
+        return () => window.removeEventListener('trade-assassin:approved-signal-load-result', handleLoadResult);
+    }, []);
+    const loadStrongestApprovedSignal = () => {
+        setSignalLoadStatus('Checking current markets for an approved AI signal…');
+        const candidates = snapshot.markets.map(market => ({ market, best: getHybridBestSignal(market.symbol) }))
+            .filter(item => item.best?.decision.status === 'SIGNAL' && item.best.decision.prediction)
+            .sort((a, b) => (b.best?.decision.prediction?.score || 0) - (a.best?.decision.prediction?.score || 0));
+        const selectedSignal = candidates[0];
+        if (!selectedSignal?.best?.decision.prediction) {
+            setSignalLoadStatus('No approved signal is currently available. WATCH and rejected candidates cannot be loaded.');
+            return;
+        }
+        const prediction = selectedSignal.best.decision.prediction;
+        window.dispatchEvent(new CustomEvent('trade-assassin:load-approved-signal', {
+            detail: {
+                symbol: selectedSignal.market.symbol,
+                contractType: prediction.type,
+                barrier: prediction.barrier,
+                predictedClass: prediction.predictedClass,
+                botId: selectedSignal.best.botId,
+            },
+        }));
+        setSignalLoadStatus('Approved signal found. Preparing native DBot Builder settings; no trade will be started.');
+    };
+    React.useEffect(() => {
         const selectHybridBot = (event: Event) => {
             const botId = String((event as CustomEvent<{ botId?: string }>).detail?.botId || '');
             if (BOT_DEFS.some(bot => bot.id === botId)) setSelected(botId as AssassinBotId);
@@ -101,15 +134,17 @@ export default function AssassinSuperBots() {
                 .as-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:16px 0}.as-stat{border:1px solid #263246;background:#111b29;border-radius:12px;padding:13px}.as-stat span{display:block;color:#8795a9;font-size:10px;letter-spacing:.6px}.as-stat strong{display:block;font-size:21px;margin-top:6px}
                 .as-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.as-card{position:relative;overflow:hidden;border:1px solid #273449;background:linear-gradient(155deg,#131d2c,#0c1420);border-radius:15px;padding:16px}.as-card.selected{border-color:var(--bot-color);box-shadow:0 0 0 1px color-mix(in srgb,var(--bot-color) 35%,transparent)}.as-card:before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--bot-color)}.as-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.as-code{font-size:10px;color:var(--bot-color);letter-spacing:1.8px;font-weight:900}.as-state{font-size:9px;border-radius:20px;padding:5px 8px;background:#263246;color:#aebbd0}.as-state.on{background:#153c34;color:#75e0c1}.as-card h3{font-size:15px;margin:12px 0 4px}.as-card p{font-size:11px;color:#9ca9bb;line-height:1.5;margin:0}.as-contract{font-size:10px;color:var(--bot-color);font-weight:900;letter-spacing:1px;margin-top:12px}.as-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}.as-mini{font-size:10px;color:#aab6c7}
                 .as-detail{margin-top:13px}.as-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.as-detail h3{margin:4px 0 0;font-size:15px}.as-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:15px}.as-fields label{display:block;color:#8492a6;font-size:10px}.as-fields input{display:block;width:100%;box-sizing:border-box;margin-top:6px;border:1px solid #34445a;border-radius:8px;background:#0a111c;color:#fff;padding:10px}.as-market-toggle{width:100%;display:flex;justify-content:space-between;background:#111b2a;color:#dce5f2;border:1px solid #29384c;border-radius:9px;padding:12px;text-align:left;font-weight:800;cursor:pointer;margin-top:14px}.as-market-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:8px}.as-market{font-size:10px;padding:9px;border:1px solid #2a374a;border-radius:8px;color:#b9c5d6}.as-tick{display:block;color:#77dfc0;font-size:10px;margin-top:4px}
-                .as-safety{margin-top:13px;border:1px solid #665126;background:#2b2415;color:#e8d39a;border-radius:11px;padding:13px;font-size:10px;line-height:1.6}.as-error{margin-top:12px;border:1px solid #8b3030;background:#321b22;color:#ffb4b4;border-radius:10px;padding:11px;font-size:11px}.as-status{margin-top:12px;color:#a8b6c9;font-size:11px}.as-table-wrap{overflow-x:auto;margin-top:12px}.as-table{width:100%;border-collapse:collapse;min-width:1040px;font-size:10px}.as-table th,.as-table td{text-align:left;padding:10px;border-bottom:1px solid #28364a;white-space:nowrap}.as-table th{color:#8594a8;font-weight:800}.as-empty{color:#8492a6;text-align:center;padding:22px;border:1px dashed #34445a;border-radius:10px;font-size:11px}.as-live{display:flex;align-items:flex-start;gap:8px;margin-top:10px;color:#f3c979;font-size:10px}.as-live input{margin-top:2px}
+                .as-safety{margin-top:13px;border:1px solid #665126;background:#2b2415;color:#e8d39a;border-radius:11px;padding:13px;font-size:10px;line-height:1.6}.as-review{margin-top:13px;border:1px solid #30435b;background:#0d1724;border-radius:11px;padding:13px}.as-review-row{padding:10px 0;border-bottom:1px solid #263449}.as-review-row:last-child{border-bottom:0}.as-review-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#9aabc1;font-size:10px}.as-review-notes{margin:7px 0 0;padding-left:17px;color:#d4deeb;font-size:11px;line-height:1.55}.as-error{margin-top:12px;border:1px solid #8b3030;background:#321b22;color:#ffb4b4;border-radius:10px;padding:11px;font-size:11px}.as-status{margin-top:12px;color:#a8b6c9;font-size:11px}.as-table-wrap{overflow-x:auto;margin-top:12px}.as-table{width:100%;border-collapse:collapse;min-width:1040px;font-size:10px}.as-table th,.as-table td{text-align:left;padding:10px;border-bottom:1px solid #28364a;white-space:nowrap}.as-table th{color:#8594a8;font-weight:800}.as-empty{color:#8492a6;text-align:center;padding:22px;border:1px dashed #34445a;border-radius:10px;font-size:11px}.as-live{display:flex;align-items:flex-start;gap:8px;margin-top:10px;color:#f3c979;font-size:10px}.as-live input{margin-top:2px}
                 @media(max-width:900px){.as-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.as-market-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
                 @media(max-width:650px){.as-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.as-grid{grid-template-columns:1fr}.as-fields{grid-template-columns:1fr}.as-hero{padding:16px}.as-logo{width:54px;height:54px}.as-actions{width:100%}.as-actions .as-button{flex:1}}
             `}</style>
             <div className="as-wrap">
                 <header className="as-hero">
-                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four contract families. One Hybrid Prediction Engine combines approved model output, technical alignment and adaptive market-regime checks across the live Deriv feed.</div></div></div>
-                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
+                    <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four contract families. One AI Prediction Engine combines approved model output, technical alignment and adaptive market-regime checks across the live Deriv feed.</div></div></div>
+                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button gold" disabled={!isAuthorized || !snapshot.markets.length} onClick={loadStrongestApprovedSignal}>LOAD APPROVED SIGNAL INTO DBOT</button><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
+
+                {signalLoadStatus && <div className="as-status" role="status" aria-live="polite">{signalLoadStatus}</div>}
 
                 <section className="as-stats">
                     <div className="as-stat"><span>ACTIVE BOTS</span><strong>{activeBots} / 4</strong></div>
@@ -159,6 +194,15 @@ export default function AssassinSuperBots() {
                     <div className="as-safety"><strong>DEMO-ONLY TEST MODE.</strong> Automated purchases require Deriv's virtual-account flag and a recognized demo login ID. The account is checked before scanning, before requesting a proposal, and again immediately before purchase. Real-money accounts are rejected; there is no live-trading unlock in this build.</div>
                     {isReal && <div className="as-error">This is a real Deriv account. Automated trading is disabled. Switch to a verified demo account to run tests.</div>}
                     <div className="as-safety"><strong>AI prediction and safety:</strong> All four specialists now use a supervised machine-learning model trained on raw Deriv tick sequences. The model learns next-digit probabilities for Over/Under, Even/Odd and Matches/Differs, and short-horizon price direction for Rise/Fall. It uses a chronological training/holdout split and refuses to issue a signal unless minimum out-of-sample accuracy and Brier-score checks pass. A fresh 27-tick feature window is required for inference; a market must also have an approved server-trained model. Model training requires at least 1,500 historical ticks and chronological holdout checks; Deriv history warm-up requests up to 5,000 ticks. The displayed AI confidence is a model estimate, not a guaranteed win probability. Synthetic-index digit outcomes may be unpredictable; when the model cannot demonstrate holdout skill, the bot abstains. No indicator-voting or simple frequency heuristic authorizes trades. AI predictions are not yet independently proven profitable; validate on demo and review settlement performance before considering live use. Demo test safeguards remain active: configurable concurrent-contract limits, four-open-contract system cap, fixed stakes, account-match checks and proposal payout validation. Live trading is disabled in this release. The scanner runs in the browser session: keep the app tab open and connected; closing the tab stops new scans, although already-purchased Deriv contracts continue to settle.</div>
+                    <section className="as-review" aria-live="polite">
+                        <div className="as-kicker">ASYNC OPENAI DIAGNOSTICS · ADVISORY ONLY</div>
+                        <h3 style={{ margin: '5px 0 2px', fontSize: 14 }}>LATEST MODEL AUDIT — {selected.toUpperCase()}</h3>
+                        <div className="as-mini">Reviews inspect model quality and anomalies only. They cannot create, modify or authorize a trading signal.</div>
+                        {latestReviews.length ? latestReviews.map(({ market, review }) => <div className="as-review-row" key={market.symbol}>
+                            <div className="as-review-meta"><strong>{market.display_name} · {market.symbol}</strong><span>{review?.assessment?.replace(/_/g, ' ')} · {time(review?.reviewedAt)}</span></div>
+                            {review?.notes.length ? <ul className="as-review-notes">{review.notes.map((note, index) => <li key={index}>{note}</li>)}</ul> : <div className="as-mini">No anomaly notes returned.</div>}
+                        </div>) : <div className="as-empty" style={{ marginTop: 10 }}>No completed OpenAI audit for this contract family yet. Reviews are requested asynchronously after an approved signal and may be unavailable until the server-side OpenAI service and audit ledger are configured.</div>}
+                    </section>
                     <div className="as-stats" aria-label="Live bot engine diagnostics">
                         <div className="as-stat"><span>AVAILABLE STREAMS</span><strong>{snapshot.diagnostics.availableStreams}/{snapshot.diagnostics.expectedMarkets || 13}</strong></div>
                         <div className="as-stat"><span>FRESH MARKETS</span><strong>{snapshot.diagnostics.freshMarkets}/{snapshot.diagnostics.expectedMarkets}</strong></div>

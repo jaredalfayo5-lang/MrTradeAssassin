@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './academy-community.scss';
+import { ACADEMY_STORAGE_KEY, getAcademyProgress, sanitizeCompletedLessons, toggleLessonCompletion } from '@/services/academy-progress.service';
 
 type Lesson = { id: string; title: string; level: string; duration: string; summary: string; points: string[] };
 const LESSONS: Lesson[] = [
@@ -8,7 +9,6 @@ const LESSONS: Lesson[] = [
     { id: 'risk-controls', title: 'Build a risk plan', level: 'ESSENTIAL', duration: '7 min', summary: 'Set limits before enabling automation and understand what local safeguards can and cannot protect.', points: ['Use demo funds while learning and keep the stake small.', 'Set a maximum stake and daily loss limit before arming a bot.', 'Local history-based limits are not broker-side guarantees and may not include trades placed elsewhere.'] },
     { id: 'model-authority', title: 'Read AI signal authority', level: 'ADVANCED', duration: '6 min', summary: 'Distinguish an approved model signal from a descriptive WATCH-only market observation.', points: ['Only an approved Hybrid Prediction Engine model may authorize Assassin Super Bots trades.', 'WATCH-only analysis is informational and must never be treated as an executable signal.', 'A confidence score is not a probability of profit or a promise of a winning trade.'] },
 ];
-const STORAGE_KEY = 'mrta.academy.completed.v1';
 
 const AcademyCommunity = () => {
     const [completed, setCompleted] = useState<string[]>([]);
@@ -16,16 +16,16 @@ const AcademyCommunity = () => {
     const [ready, setReady] = useState(false);
     useEffect(() => {
         try {
-            const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
-            if (Array.isArray(saved)) setCompleted(saved.filter((id): id is string => typeof id === 'string' && LESSONS.some(lesson => lesson.id === id)));
+            const saved = JSON.parse(window.localStorage.getItem(ACADEMY_STORAGE_KEY) || '[]');
+            setCompleted(sanitizeCompletedLessons(saved, LESSONS.map(lesson => lesson.id)));
         } catch { /* A corrupt progress record must not block the Academy. */ }
         setReady(true);
     }, []);
-    const progress = useMemo(() => Math.round((completed.length / LESSONS.length) * 100), [completed]);
+    const progress = useMemo(() => getAcademyProgress(completed, LESSONS.length), [completed]);
     const toggleComplete = (id: string) => {
         setCompleted(current => {
-            const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id];
-            try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* Progress remains usable for this session. */ }
+            const next = toggleLessonCompletion(current, id);
+            try { window.localStorage.setItem(ACADEMY_STORAGE_KEY, JSON.stringify(next)); } catch { /* Progress remains usable for this session. */ }
             return next;
         });
     };

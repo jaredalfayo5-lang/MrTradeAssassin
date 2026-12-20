@@ -101,6 +101,9 @@ Deno.serve(async (req: Request) => {
         review.notes.some((v: unknown) => typeof v !== "string" || v.length > 220)) {
       return json({ error: "invalid_openai_output" }, 502, corsOrigin);
     }
+    const auditIdentity = accountId || String(accounts[0]?.account_id ?? "unselected-account");
+    const auditDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(auditIdentity));
+    const auditAccountKey = Array.from(new Uint8Array(auditDigest), byte => byte.toString(16).padStart(2, "0")).join("");
     const auditResponse = await fetch(SUPABASE_URL + "/rest/v1/ai_market_intelligence_reviews", {
       method: "POST",
       headers: {
@@ -110,7 +113,7 @@ Deno.serve(async (req: Request) => {
         Prefer: "return=minimal",
       },
       body: JSON.stringify({
-        account_id: accountId || String(accounts[0]?.account_id ?? "unselected-account"),
+        account_id: auditAccountKey,
         symbol,
         contract_family: family,
         model_version: body.modelVersion,

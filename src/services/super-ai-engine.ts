@@ -129,6 +129,10 @@ export function getAISignalDecision(symbol: string, botId: AIBotId): AISignalDec
     return decision;
 }
 
+/** Backward-compatible name for existing bot/scanner imports. */
+export const getHybridSignalDecision = getAISignalDecision;
+export type HybridSignalDecision = AISignalDecision;
+
 export function getHybridPrediction(symbol: string, botId: AIBotId): AIPrediction | null {
     return getAISignalDecision(symbol, botId).prediction as AIPrediction | null;
 }

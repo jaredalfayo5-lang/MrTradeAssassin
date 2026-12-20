@@ -21,3 +21,5 @@ create index if not exists ai_market_intelligence_reviews_market_time_idx
 alter table public.ai_market_intelligence_reviews enable row level security;
 revoke all on public.ai_market_intelligence_reviews from anon, authenticated;
 grant all on public.ai_market_intelligence_reviews to service_role;
+
+comment on column public.ai_market_intelligence_reviews.account_id is 'SHA-256 hash of the Deriv account identifier; raw account identifiers are not stored.';

@@ -1,6 +1,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
+import { resetAccountTradeHistory, selectOpenAccountTrades } from '@/services/account-trade-scope.service';
 import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData } from '@/services/super-ai-engine';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
@@ -149,9 +150,8 @@ export class AssassinSuperBotsEngine {
     resetTradeHistory() {
         // Reset only the currently selected account. Preserve other accounts and
         // retain this account's OPEN contracts so settlement events remain reconcilable.
-        const otherAccountTrades = this.trades.filter(trade => trade.accountLoginId !== this.accountLoginId);
-        const openContracts = this.trades.filter(trade => trade.accountLoginId === this.accountLoginId && trade.status === 'OPEN');
-        this.trades = [...otherAccountTrades, ...openContracts].slice(0, 500);
+        const openContracts = selectOpenAccountTrades(this.trades, this.accountLoginId);
+        this.trades = resetAccountTradeHistory(this.trades, this.accountLoginId, 500);
         this.message = openContracts.length
             ? `This account's settled history and statistics reset to 00. ${openContracts.length} open contract(s) were retained for settlement tracking; other account histories were preserved.`
             : "This account's trade history and statistics reset to 00; other account histories were preserved.";
@@ -462,7 +462,7 @@ export class AssassinSuperBotsEngine {
             return;
         }
         const now = Date.now();
-        const accountOpenTrades = this.trades.filter(trade => trade.accountLoginId === this.accountLoginId && trade.status === 'OPEN');
+        const accountOpenTrades = selectOpenAccountTrades(this.trades, this.accountLoginId);
         const openCount = accountOpenTrades.filter(trade => trade.botId === id).length;
         if (openCount >= config.maxTrades || accountOpenTrades.length >= 4) return;
         const candidates: { market: Market; signal: any; quotes: number[]; score: number }[] = [];
@@ -591,7 +591,7 @@ export class AssassinSuperBotsEngine {
         }
         if (this.accountLoginId && this.reconciledLoginId !== this.accountLoginId) {
             this.reconciledLoginId = this.accountLoginId;
-            this.trades.filter(trade => trade.status === 'OPEN').forEach(trade => {
+            selectOpenAccountTrades(this.trades, this.accountLoginId).forEach(trade => {
                 void doUntilDone(() => api_base.api!.send({ proposal_open_contract: 1, contract_id: trade.contractId }), [], api_base)
                     .then((response: any) => { if (response?.proposal_open_contract) this.onContract(response.proposal_open_contract); })
                     .catch((error: any) => { this.message = `Could not reconcile contract ${trade.contractId}: ${error?.error?.message || error.message || 'Deriv request failed'}`; this.emit(); });
@@ -601,7 +601,7 @@ export class AssassinSuperBotsEngine {
     dispose() { this.emergencyStop(); this.contractSubscription?.unsubscribe?.(); this.contractSubscription = null; this.contractApi = null; }
     private onContract(contract: any) {
         const contractId = Number(contract.contract_id);
-        const index = this.trades.findIndex(trade => trade.contractId === contractId && trade.status === 'OPEN');
+        const index = this.trades.findIndex(trade => trade.accountLoginId === this.accountLoginId && trade.contractId === contractId && trade.status === 'OPEN');
         if (index < 0) return;
         const current = this.trades[index];
         const updated = { ...current, profit: safeNumber(contract.profit, current.profit), payout: safeNumber(contract.payout, current.payout) };

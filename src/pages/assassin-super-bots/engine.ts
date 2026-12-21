@@ -2,7 +2,8 @@ import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { resetAccountTradeHistory, selectOpenAccountTrades } from '@/services/account-trade-scope.service';
-import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { appendSuperAITick, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { getLatestCentralSignals } from '@/services/central-signal-server';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -14,7 +15,7 @@ export type TradeRecord = {
     barrier?: string; score: number; contractId: number; transactionId?: number;
     buyPrice: number; payout?: number; profit?: number; status: 'OPEN' | 'WON' | 'LOST' | 'UNKNOWN';
     purchasedAt: number; settledAt?: number; accountLoginId?: string;
-    signalDetectedAt?: number; lastTickReceivedAt?: number;
+    signalDetectedAt?: number; lastTickReceivedAt?: number; centralSignalId?: string;
     proposalLatencyMs?: number; buyLatencyMs?: number;
     signalToPurchaseMs?: number; tickToPurchaseMs?: number; settlementDurationMs?: number;
 };
@@ -304,20 +305,13 @@ export class AssassinSuperBotsEngine {
         this.failedSubscriptionCount = 0;
         this.historyReadySymbols.clear();
         this.lastStartupDurationMs = null;
-        this.message = 'Connecting to the AI Prediction Engine and Deriv markets…'; this.emit();
-        // A slow or unavailable model registry must not block live market scanning.
-        // Only approved models can produce executable predictions.
-        void loadValidatedSuperAIModels().then(count => {
-            this.validatedModelCount = count;
+        this.message = 'Connecting to the central AI Signal Server and Deriv markets…'; this.emit();
+        void getLatestCentralSignals(true).then(signals => {
+            this.validatedModelCount = 0;
             if (this.started) {
-                this.message = count > 0
-                    ? `Loaded ${count} approved AI Prediction Engine model(s). Live market scanning is active.`
-                    : 'Live market scanning is active, but no model has passed validation yet. Bots remain in HOLD-only mode.';
-                this.emit();
-            }
-        }).catch(error => {
-            if (this.started) {
-                this.message = `Live market scanning is active; approved-model registry unavailable (${error?.message || 'request failed'}). No unvalidated trades will be placed.`;
+                this.message = signals.length
+                    ? `Central signal server connected; ${signals.length} fresh approved signal(s) available.`
+                    : 'Central signal server checked. No fresh validated signals are available; all bots remain in HOLD-only mode.';
                 this.emit();
             }
         });
@@ -434,15 +428,13 @@ export class AssassinSuperBotsEngine {
             const feedStatus = subscriptionFailures.length
                 ? ` ${subscribedMarkets}/${this.markets.length} market streams available; ${subscriptionFailures.length} subscription(s) failed and will not block the remaining markets.`
                 : ` All ${subscribedMarkets} available market streams connected.`;
-            this.message = (this.validatedModelCount > 0
-                ? `Live Deriv streams connected. ${this.validatedModelCount} approved model(s) loaded; AI Prediction Engine scanning is active.`
-                : 'Live Deriv streams connected. No model has passed validation yet; scanners are active in HOLD-only mode and will not place unvalidated trades.') + feedStatus;
+            this.message = 'Live Deriv streams connected. Assassin bots will execute only fresh signals approved by the central signal server; internal predictors cannot authorize trades.' + feedStatus;
             this.emit();
         });
         // Arm the selected bot as soon as one usable market feed is available.
         // Remaining market subscriptions and historical warm-up continue in parallel.
         await Promise.race([firstUsableStream, allSubscriptions]);
-        this.message = `First live market stream connected; remaining market subscriptions are continuing in the background. ${this.validatedModelCount > 0 ? this.validatedModelCount + ' approved model(s) loaded.' : 'No model has passed validation yet; execution remains HOLD-only.'}`;
+        this.message = 'First live market stream connected; remaining subscriptions are continuing in the background. Central-server signals are required before any bot can trade.';
         this.emit();
         void allSubscriptions.catch(error => {
             if (this.started) {
@@ -555,25 +547,37 @@ export class AssassinSuperBotsEngine {
         const accountOpenTrades = selectOpenAccountTrades(this.trades, this.accountLoginId);
         const openCount = accountOpenTrades.filter(trade => trade.botId === id).length;
         if (openCount >= config.maxTrades || accountOpenTrades.length >= 4) return;
+        const serverContract = id === 'over-under' ? 'OVER_UNDER' : id === 'even-odd' ? 'EVEN_ODD' : null;
+        // Matches/Differs and Rise/Fall remain disabled until the independent server
+        // has their own separately validated contract models.
+        if (!serverContract) return;
+        const centralSignals = await getLatestCentralSignals();
         const candidates: { market: Market; signal: any; quotes: number[]; score: number }[] = [];
         for (const market of this.markets) {
             const allQuotes = this.ticks.get(market.symbol) || [];
             const bars = this.bars.get(market.symbol) || [];
             const latestBar = bars[bars.length - 1];
-            // A recent live tick is required, but the shared model registry may already have
-            // the full validated history window. Do not wait for 27 new live ticks.
             if (!latestBar || latestBar.epoch * 1000 < now - 120000 || allQuotes.length < 1) continue;
-            // All four specialists now consume the same supervised AI tick-sequence
-            // model. No indicator voting or rolling-frequency heuristic can authorize
-            // an order. The model must first pass chronological holdout validation.
-            const prediction = getHybridPrediction(market.symbol, id);
-            if (!prediction || prediction.score < config.minScore) continue;
+            const central = centralSignals.find(item =>
+                item.market === market.symbol &&
+                item.contract_type === serverContract &&
+                Date.parse(item.expires_at) > Date.now() &&
+                Date.parse(item.created_at) <= Date.now() + 1500 &&
+                Date.now() - Date.parse(item.created_at) <= 15000 &&
+                Number(item.confidence) >= 0.8
+            );
+            if (!central) continue;
+            const type: ContractType = central.contract_type === 'EVEN_ODD'
+                ? (central.prediction === 'EVEN' ? 'DIGITEVEN' : 'DIGITODD')
+                : (central.prediction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER');
             const signal = {
-                type: prediction.type as ContractType,
-                barrier: prediction.barrier,
-                score: prediction.score,
-                detail: prediction.detail,
+                type,
+                barrier: central.barrier === null || central.barrier === undefined ? undefined : String(central.barrier),
+                score: Math.round(Number(central.confidence) * 100),
+                detail: `Central AI server · ${central.model_version} · ${central.confidence.toFixed(3)} calibrated confidence`,
+                centralSignalId: central.signal_id,
             };
+            if (signal.score < config.minScore) continue;
             candidates.push({ market, signal, quotes: allQuotes.slice(-80), score: signal.score });
         }
         if (!candidates.length) return;
@@ -581,7 +585,7 @@ export class AssassinSuperBotsEngine {
         const best = candidates[0];
         const bestBars = this.bars.get(best.market.symbol) || [];
         const signalCandle = bestBars[bestBars.length - 1]?.epoch || 0;
-        const signalKey = `${best.market.symbol}|${best.signal.type}|${best.signal.barrier ?? ''}|${signalCandle}`;
+        const signalKey = best.signal.centralSignalId || `${best.market.symbol}|${best.signal.type}|${best.signal.barrier ?? ''}|${signalCandle}`;
         // Prevent duplicate purchases for the same setup in the same M1 candle,
         // without imposing the old fixed 60-second post-trade delay.
         if (this.lastSignalKey.get(id) === signalKey) return;
@@ -615,7 +619,7 @@ export class AssassinSuperBotsEngine {
             this.emit();
         }
     }
-    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
+    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string; centralSignalId?: string }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
         const authenticatedLogin = this.assertDemoAccount();
         const dailyLossBlock = this.dailyLossBlockReason();
         if (dailyLossBlock) { this.emergencyStop(); throw new Error(dailyLossBlock); }
@@ -656,7 +660,7 @@ export class AssassinSuperBotsEngine {
             market: market.display_name, contractType: signal.type, barrier: signal.barrier,
             score: signal.score, contractId: Number(buy.contract_id), transactionId: buy.transaction_id,
             buyPrice: safeNumber(buy.buy_price, askPrice), payout: expectedPayout,
-            status: 'OPEN', purchasedAt, accountLoginId: authenticatedLogin,
+            status: 'OPEN', purchasedAt, accountLoginId: authenticatedLogin, centralSignalId: signal.centralSignalId,
             signalDetectedAt, lastTickReceivedAt,
             proposalLatencyMs: Math.max(0, proposalReceivedAt - proposalRequestedAt),
             buyLatencyMs: Math.max(0, purchasedAt - buyRequestedAt),

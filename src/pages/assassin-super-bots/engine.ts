@@ -26,7 +26,7 @@ export type EngineDiagnostics = {
     freshMarkets: number;
     staleMarkets: number;
     historyReadyMarkets: number;
-    approvedModels: number;
+    activeCentralSignals: number;
     lastTickAt: number | null;
     startupDurationMs: number | null;
 };
@@ -140,7 +140,7 @@ export class AssassinSuperBotsEngine {
     private startupGeneration = 0;
     private botStartGeneration: Record<AssassinBotId, number> = { 'over-under': 0, 'even-odd': 0, 'matches-differs': 0, 'rise-fall': 0 };
     private currency = 'USD';
-    private validatedModelCount = 0;
+    private activeCentralSignalCount = 0;
     private availableStreamCount = 0;
     private failedSubscriptionCount = 0;
     private historyReadySymbols = new Set<string>();
@@ -175,7 +175,7 @@ export class AssassinSuperBotsEngine {
             freshMarkets,
             staleMarkets: Math.max(0, this.markets.length - freshMarkets),
             historyReadyMarkets: this.historyReadySymbols.size,
-            approvedModels: this.validatedModelCount,
+            activeCentralSignals: this.activeCentralSignalCount,
             lastTickAt: tickTimes.length ? Math.max(...tickTimes) : null,
             startupDurationMs: this.lastStartupDurationMs,
         };
@@ -307,7 +307,7 @@ export class AssassinSuperBotsEngine {
         this.lastStartupDurationMs = null;
         this.message = 'Connecting to the central AI Signal Server and Deriv markets…'; this.emit();
         void getLatestCentralSignals(true).then(signals => {
-            this.validatedModelCount = 0;
+            this.activeCentralSignalCount = 0;
             if (this.started) {
                 this.message = signals.length
                     ? `Central signal server connected; ${signals.length} fresh approved signal(s) available.`

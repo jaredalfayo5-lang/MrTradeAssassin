@@ -15,8 +15,14 @@ Use Vercel's Sensitive environment-variable type for both keys. Set the targets 
 If the Worker secret values are not available to copy, generate two new independent values locally and set each exact value in both systems. On Windows PowerShell:
 
 ```powershell
-$ReaderKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)).ToLower()
-$IngestKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)).ToLower()
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$readerBytes = New-Object byte[] 48
+$ingestBytes = New-Object byte[] 48
+$rng.GetBytes($readerBytes)
+$rng.GetBytes($ingestBytes)
+$ReaderKey = ([BitConverter]::ToString($readerBytes)).Replace('-', '').ToLower()
+$IngestKey = ([BitConverter]::ToString($ingestBytes)).Replace('-', '').ToLower()
+$rng.Dispose()
 $ReaderKey
 $IngestKey
 ```

@@ -32,7 +32,6 @@ export function updateSuperAIMarketData(symbol: string, quotes: number[], decima
     refreshCentralSignals(symbol);
     const clean = quotes.filter(Number.isFinite).slice(-5000);
     if (clean.length < 20) return;
-    refreshCentralSignals(symbol);
     const previous = liveMarkets.get(symbol);
     const suppliedDecimals = validDecimals(decimals);
     if (previous && previous.updatedAt > Date.now() - 3000 && clean.length <= previous.quotes.length) {
@@ -50,6 +49,7 @@ export function updateSuperAIMarketData(symbol: string, quotes: number[], decima
 
 export function appendSuperAITick(symbol: string, quote: number, decimals?: number, tickTime = Date.now()) {
     if (!symbol || !Number.isFinite(quote) || quote <= 0) return;
+    refreshCentralSignals(symbol);
     const previous = liveMarkets.get(symbol);
     if (!previous) {
         liveMarkets.set(symbol, { quotes: [quote], decimals: decimals === undefined ? 2 : cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime, lastQuote: quote });

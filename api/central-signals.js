@@ -8,7 +8,7 @@ module.exports = async function handler(req, res) {
   const origin = String(req.headers.origin || '');
   const local = host === 'localhost' || host.startsWith('localhost:') || host === '127.0.0.1' || host.startsWith('127.0.0.1:');
   const expectedOrigin = (local ? 'http://' : 'https://') + host;
-  if ((host !== 'mrtradeassassin.vercel.app' && !local) || (origin && origin !== expectedOrigin)) return res.status(403).json({ error: 'same_origin_required' });
+  if ((!local && host !== 'mrtradeassassin.vercel.app' && !(host.startsWith('mrtradeassassin-') && host.endsWith('-jaredalfayo5-langs-projects.vercel.app'))) || (origin && origin !== expectedOrigin)) return res.status(403).json({ error: 'same_origin_required' });
   const key = process.env.SIGNAL_SERVER_READER_KEY;
   if (!key) return res.status(503).json({ error: 'signal_server_not_configured' });
   const market = String(req.query?.market || '');

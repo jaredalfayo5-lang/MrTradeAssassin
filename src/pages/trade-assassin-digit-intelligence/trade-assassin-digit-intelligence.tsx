@@ -20,6 +20,8 @@ const getLastDigit = (quote: number, pipSize: number) => {
 const TradeAssassinDigitIntelligence = () => {
     const { connectionStatus } = useApiBase();
     const [market, setMarket] = useState(MARKETS[0]);
+    const [predictionDigit, setPredictionDigit] = useState('5');
+    const [overBarrier, setOverBarrier] = useState('4');
     const [stats, setStats] = useState<Record<string, MarketStats>>({});
     const [status, setStatus] = useState('Connect your Deriv account to start live digit analysis.');
     const [connected, setConnected] = useState(false);
@@ -94,8 +96,14 @@ const TradeAssassinDigitIntelligence = () => {
     const total = ticks.length;
     const even = counts.reduce((sum, count, digit) => sum + (digit % 2 === 0 ? count : 0), 0);
     const odd = total - even;
-    const over4 = counts.slice(5).reduce((sum, count) => sum + count, 0);
-    const under5 = total - over4;
+    const barrier = Math.max(0, Math.min(8, Number(overBarrier)));
+    const overCount = counts.slice(barrier + 1).reduce((sum, count) => sum + count, 0);
+    const underCount = total - overCount;
+    const matchesCount = counts[Number(predictionDigit)] || 0;
+    const differsCount = total - matchesCount;
+    const rises = ticks.slice(1).filter((tick, index) => tick.quote > ticks[index].quote).length;
+    const falls = ticks.slice(1).filter((tick, index) => tick.quote < ticks[index].quote).length;
+    const unchanged = Math.max(0, total - 1 - rises - falls);
     const last = ticks[ticks.length - 1];
     const transitions = useMemo(() => {
         const matrix = Array.from({ length: 10 }, () => Array(10).fill(0));
@@ -128,11 +136,11 @@ const TradeAssassinDigitIntelligence = () => {
             <article><span>Shannon entropy</span><strong>{total ? entropy.toFixed(3) : '—'}</strong><small>Maximum 3.322 bits</small></article>
         </section>
         <section className='ta-digit__panel'>
-            <div className='ta-digit__panel-title'><div><h2>Last-digit distribution</h2><p>Observed frequency, not a forecast of the next tick.</p></div><span>{total.toLocaleString()} samples</span></div>
+            <div className='ta-digit__panel-title'><div><h2>Last-digit distribution</h2><p>Observed frequency, not a forecast of the next tick.</p></div><span>{total.toLocaleString()} samples</span></div><div className='ta-digit__filters'><label>Over/Under barrier <select value={overBarrier} onChange={event => setOverBarrier(event.target.value)}>{Array.from({length:9},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label><label>Matches/Differs digit <select value={predictionDigit} onChange={event => setPredictionDigit(event.target.value)}>{Array.from({length:10},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label></div>
             <div className='ta-digit__bars'>{counts.map((count, digit) => <div className='ta-digit__bar' key={digit}><div className='ta-digit__bar-track'><i style={{ height: total ? (count / total * 100) + '%' : '0%' }} /></div><strong>{percent(count)}</strong><span>{digit}</span></div>)}</div>
         </section>
         <section className='ta-digit__grid'>
-            <article className='ta-digit__panel'><h2>Contract-family observations</h2><div className='ta-digit__stat-row'><span>Even / Odd</span><strong>{percent(even)} / {percent(odd)}</strong></div><div className='ta-digit__stat-row'><span>Over 4 / Under 5</span><strong>{percent(over4)} / {percent(under5)}</strong></div><div className='ta-digit__stat-row'><span>Matches / Differs</span><strong>Requires selected prediction digit</strong></div><div className='ta-digit__stat-row'><span>Rise / Fall</span><strong>{ticks.length > 1 ? percent(ticks.slice(1).filter((tick, i) => tick.quote > ticks[i].quote).length) + ' rising transitions' : 'Awaiting samples'}</strong></div></article>
+            <article className='ta-digit__panel'><h2>Contract-family observations</h2><div className='ta-digit__stat-row'><span>Even / Odd</span><strong>{percent(even)} / {percent(odd)}</strong></div><div className='ta-digit__stat-row'><span>Over {barrier} / Under {barrier + 1}</span><strong>{percent(overCount)} / {percent(underCount)}</strong></div><div className='ta-digit__stat-row'><span>Matches {predictionDigit} / Differs</span><strong>{percent(matchesCount)} / {percent(differsCount)}</strong></div><div className='ta-digit__stat-row'><span>Rise / Fall / unchanged</span><strong>{ticks.length > 1 ? percent(rises) + ' / ' + percent(falls) + ' / ' + percent(unchanged) : 'Awaiting samples'}</strong></div></article>
             <article className='ta-digit__panel'><h2>Transition matrix</h2><p>Counts of observed digit-to-digit transitions in this sample.</p><div className='ta-digit__matrix'>{transitions.map((row, from) => row.map((value, to) => <span key={from + '-' + to} title={from + ' to ' + to}>{value}</span>))}</div><small>{transitionTotal.toLocaleString()} transitions · No predictive edge inferred from frequency alone.</small></article>
         </section>
         <footer className='ta-digit__disclaimer'>Statistical observations only. Historical frequency does not establish future probability or profitability. No signal is approved and no trade can be executed from this module.</footer>

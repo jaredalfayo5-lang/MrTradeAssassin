@@ -209,7 +209,7 @@ export default function AssassinSuperBots() {
                         <div className="as-stat"><span>STALE MARKETS</span><strong>{snapshot.diagnostics.staleMarkets}</strong></div>
                         <div className="as-stat"><span>SUBSCRIPTION FAILURES</span><strong>{snapshot.diagnostics.failedSubscriptions}</strong></div>
                         <div className="as-stat"><span>HISTORY WARM-UP</span><strong>{snapshot.diagnostics.historyReadyMarkets}/{snapshot.diagnostics.expectedMarkets}</strong></div>
-                        <div className="as-stat"><span>APPROVED MODELS</span><strong>{snapshot.diagnostics.approvedModels}</strong></div>
+                        <div className="as-stat"><span>CENTRAL SIGNALS</span><strong>{snapshot.diagnostics.activeCentralSignals}</strong></div>
                     </div>
                     <div className="as-status">Connection: {String(connectionStatus)} · {snapshot.message} · Last tick: {snapshot.diagnostics.lastTickAt ? `${Math.max(0, Math.round((Date.now() - snapshot.diagnostics.lastTickAt) / 1000))}s ago` : 'not received'} · Startup: {snapshot.diagnostics.startupDurationMs === null ? 'in progress / not measured' : `${snapshot.diagnostics.startupDurationMs} ms`}</div>
                     {!isAuthorized && <div className="as-error">Authorize a Deriv account in the main app before starting scanners. No orders can be sent while disconnected.</div>}

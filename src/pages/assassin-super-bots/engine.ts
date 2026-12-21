@@ -3,7 +3,7 @@ import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { resetAccountTradeHistory, selectOpenAccountTrades } from '@/services/account-trade-scope.service';
 import { appendSuperAITick, updateSuperAIMarketData } from '@/services/super-ai-engine';
-import { getLatestCentralSignals } from '@/services/central-signal-server';
+import { getLatestCentralSignals, claimCentralSignalExecution, settleCentralSignalExecution } from '@/services/central-signal-server';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -671,7 +671,31 @@ export class AssassinSuperBotsEngine {
         this.lastSignalKey.set(id, signalKey);
         this.message = `Purchased ${signal.type} on ${market.display_name}. Awaiting Deriv settlement.`;
         this.emit();
-
+        if (signal.centralSignalId) {
+            const contractFamily = signal.type === 'DIGITEVEN' || signal.type === 'DIGITODD' ? 'EVEN_ODD' : 'OVER_UNDER';
+            const claimed = await claimCentralSignalExecution({
+                signalId: signal.centralSignalId,
+                contractId: Number(buy.contract_id),
+                market: market.symbol,
+                contractFamily,
+                contractType: signal.type,
+                barrier: signal.barrier,
+                purchasedAt: new Date(purchasedAt).toISOString(),
+                buyPrice: safeNumber(buy.buy_price, askPrice),
+                payout: expectedPayout,
+            });
+            if (!claimed) console.warn('Central signal execution claim was not acknowledged; local trade history remains authoritative.');
+            const settled = this.trades.find(item => item.contractId === Number(buy.contract_id) && item.accountLoginId === authenticatedLogin);
+            if (claimed && settled && settled.status !== 'OPEN') {
+                void settleCentralSignalExecution({
+                    signalId: signal.centralSignalId,
+                    contractId: Number(buy.contract_id),
+                    outcome: settled.status === 'WON' ? 'WIN' : settled.status === 'LOST' ? 'LOSS' : 'VOID',
+                    profit: settled.profit,
+                    settledAt: settled.settledAt ? new Date(settled.settledAt).toISOString() : new Date().toISOString(),
+                });
+            }
+        }
     }
     private ensureContractListener() {
         if (!api_base.api) return;
@@ -709,6 +733,15 @@ export class AssassinSuperBotsEngine {
         this.trades = [...this.trades]; this.trades[index] = updated;
         const dailyLossBlock = this.dailyLossBlockReason();
         if (dailyLossBlock) { this.emergencyStop(); this.message = dailyLossBlock; }
+        if (current.centralSignalId && updated.status !== 'OPEN') {
+            void settleCentralSignalExecution({
+                signalId: current.centralSignalId,
+                contractId: current.contractId,
+                outcome: updated.status === 'WON' ? 'WIN' : updated.status === 'LOST' ? 'LOSS' : 'VOID',
+                profit: updated.profit,
+                settledAt: updated.settledAt ? new Date(updated.settledAt).toISOString() : new Date().toISOString(),
+            });
+        }
         this.emit();
     }
 }

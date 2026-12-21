@@ -4,6 +4,7 @@
  */
 import { MIN_LIVE_TICKS, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 import { getCentralSignalDecision, refreshCentralSignals } from '@/services/central-signal-provider';
+export { getLatestAIReview } from '@/services/ai-intelligence-service';
 import { analyzeAIMarket, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
 export { MIN_LIVE_TICKS };
 

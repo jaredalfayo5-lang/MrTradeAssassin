@@ -4,13 +4,9 @@
  */
 import { MIN_LIVE_TICKS, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
 import { getCentralSignalDecision, refreshCentralSignals } from '@/services/central-signal-provider';
-import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
-import { requestAIReview } from '@/services/ai-intelligence-service';
-export { getLatestAIReview } from '@/services/ai-intelligence-service';
-import { analyzeAIMarket, evaluateAISignal, type AIBotFamily, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
+import { analyzeAIMarket, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
 export { MIN_LIVE_TICKS };
 
-const SUPABASE_FUNCTION_URL = 'https://calcoydizouivldqlvpn.supabase.co/functions/v1/live-forecast-recorder';
 let modelLoadPromise: Promise<number> | null = null;
 export async function loadValidatedSuperAIModels(): Promise<number> {
     if (!modelLoadPromise) {
@@ -27,18 +23,13 @@ export async function loadValidatedSuperAIModels(): Promise<number> {
 
 type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number; lastQuote: number };
 const liveMarkets = new Map<string, MarketData>();
-const recordedForecastKeys = new Set<string>();
-const hybridAnalysisCache = new Map<string, { updatedAt: number; analysis: AIPredictionAnalysis }>();
 const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
 const validDecimals = (value: unknown): number | null =>
     Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10 ? Number(value) : null;
 
-function getActiveLoginId(): string {
-    try { return localStorage.getItem('active_loginid') || ''; } catch { return ''; }
-}
-
 export function updateSuperAIMarketData(symbol: string, quotes: number[], decimals: number) {
     if (!symbol || !Array.isArray(quotes)) return;
+    refreshCentralSignals(symbol);
     const clean = quotes.filter(Number.isFinite).slice(-5000);
     if (clean.length < 20) return;
     refreshCentralSignals(symbol);

@@ -188,3 +188,8 @@ For bot builder and Blockly block changes, look in [`src/external/bot-skeleton/s
 ## License
 
 See [LICENSE](./LICENSE).
+
+
+## Independent central signal server
+
+The independent Cloudflare signal server is the sole source of approved bot signals. The browser polls `/api/central-signals?market=...`; `api/central-signals.js` proxies the request server-side using the sensitive Vercel environment variable `SIGNAL_SERVER_READER_KEY`. The bearer key is never sent to the browser. Configure `SIGNAL_SERVER_READER_KEY` in the Vercel project for Production, Preview and Development. The current server publishes only validated `EVEN_ODD` and `OVER_UNDER` signals; `matches-differs` and `rise-fall` remain on HOLD until their models are separately validated. If no fresh approved server signal exists, bots receive HOLD rather than a locally generated substitute. Integration code is in `src/services/central-signal-provider.ts` and the shared gateway `src/services/super-ai-engine.ts`.

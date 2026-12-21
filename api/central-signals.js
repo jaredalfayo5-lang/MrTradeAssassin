@@ -6,7 +6,8 @@ function sameOrigin(req) {
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
     const origin = String(req.headers.origin || '');
     const local = host === 'localhost' || host.startsWith('localhost:') || host === '127.0.0.1' || host.startsWith('127.0.0.1:');
-    return (host === 'mrtradeassassin.vercel.app' || local) && origin === `${local ? 'http' : 'https'}://${host}`;
+    const expectedOrigin = `${local ? 'http' : 'https'}://${host}`;
+    return (host === 'mrtradeassassin.vercel.app' || local) && (!origin || origin === expectedOrigin);
 }
 
 async function forward(path, key, body) {

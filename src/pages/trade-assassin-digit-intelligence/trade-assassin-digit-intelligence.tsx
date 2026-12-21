@@ -30,6 +30,8 @@ const TradeAssassinDigitIntelligence = () => {
 
     useEffect(() => {
         if (connectionStatus !== CONNECTION_STATUS.OPENED || !api_base.api) {
+            ticksRef.current = {};
+            setStats({});
             setConnected(false);
             setStatus('Waiting for the shared Deriv connection. No simulated data is used.');
             return;
@@ -49,7 +51,12 @@ const TradeAssassinDigitIntelligence = () => {
             const quote = Number(data.tick.quote);
             const epoch = Number(data.tick.epoch);
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
-            const pipSize = Number(data.tick.pip_size ?? pipSizes[symbol] ?? 2);
+            const rawPipSize = data.tick.pip_size ?? pipSizes[symbol];
+            const pipSize = Number(rawPipSize);
+            if (!Number.isFinite(pipSize) || pipSize <= 0) {
+                setStatus(`Live tick received for ${symbol}, but Deriv did not provide valid pip-size metadata. Its digit statistics are withheld.`);
+                return;
+            }
             const next = ticksRef.current[symbol] || [];
             next.push({ quote, epoch, digit: getLastDigit(quote, pipSize) });
             if (next.length > SAMPLE_LIMIT) next.splice(0, next.length - SAMPLE_LIMIT);
@@ -66,16 +73,22 @@ const TradeAssassinDigitIntelligence = () => {
                     const pipSize = Number(item.pip_size);
                     if (MARKETS.includes(symbol) && Number.isFinite(pipSize)) pipSizes[symbol] = pipSize;
                 });
+                const missingPrecision = MARKETS.filter(symbol => !Number.isFinite(pipSizes[symbol]) || pipSizes[symbol] <= 0);
+                if (missingPrecision.length) {
+                    throw new Error('Missing valid Deriv pip-size metadata for: ' + missingPrecision.join(', '));
+                }
                 await Promise.all(MARKETS.map(async symbol => {
                     try {
                         const response = await api.send({ ticks: symbol, subscribe: 1 });
+                        if (response?.error) throw new Error(response.error.message || 'Tick subscription rejected.');
                         const id = response?.subscription?.id;
-                        if (id) subscriptionIds.current.push(String(id));
+                        if (id && active) subscriptionIds.current.push(String(id));
+                        else if (id) void api.forget(String(id));
                     } catch (error) {
                         console.warn('Digit Intelligence subscription failed for', symbol, error);
                     }
                 }));
-                if (active) setStatus('Live analysis active. Statistics update only from received Deriv ticks.');
+                if (active) setStatus('Live subscriptions requested for all 13 markets. Per-market statistics appear only after a real tick is received with verified pip-size metadata.');
             } catch (error) {
                 if (active) setStatus('Unable to discover market precision or subscribe to live ticks. Reconnect and retry.');
                 console.warn('Digit Intelligence market discovery failed:', error);
@@ -83,6 +96,7 @@ const TradeAssassinDigitIntelligence = () => {
         })();
         return () => {
             active = false;
+            setConnected(false);
             messageSub.unsubscribe?.();
             const ids = [...subscriptionIds.current];
             subscriptionIds.current = [];

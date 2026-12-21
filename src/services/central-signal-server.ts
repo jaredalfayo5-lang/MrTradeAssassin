@@ -27,17 +27,45 @@ export async function getLatestCentralSignals(force = false): Promise<CentralSig
     }).then(async response => {
         if (!response.ok) throw new Error(`Central signal API returned HTTP ${response.status}`);
         const payload = await response.json();
-        const signals = Array.isArray(payload?.signals) ? payload.signals as CentralSignal[] : [];
-        cachedSignals = signals;
+        cachedSignals = Array.isArray(payload?.signals) ? payload.signals as CentralSignal[] : [];
         lastFetchAt = Date.now();
         return cachedSignals;
     }).catch(error => {
-        // A missing or unavailable central source must fail closed, never fall back
-        // to an internal predictor or fabricate a signal.
         cachedSignals = [];
         lastFetchAt = Date.now();
         console.warn('Central signal source unavailable; Assassin bots remain on HOLD.', error);
         return cachedSignals;
     }).finally(() => { inFlight = null; });
     return inFlight;
+}
+
+async function postExecution(body: Record<string, unknown>): Promise<boolean> {
+    try {
+        const response = await fetch('/api/central-signals', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(body),
+            cache: 'no-store',
+            signal: AbortSignal.timeout(3500),
+        });
+        return response.ok;
+    } catch (error) {
+        console.warn('Central signal execution reconciliation failed.', error);
+        return false;
+    }
+}
+
+export function claimCentralSignalExecution(input: {
+    signalId: string; contractId: string | number; market: string;
+    contractFamily: 'EVEN_ODD' | 'OVER_UNDER'; contractType: string;
+    barrier?: string; purchasedAt: string; buyPrice?: number; payout?: number;
+}): Promise<boolean> {
+    return postExecution({ action: 'claim', ...input });
+}
+
+export function settleCentralSignalExecution(input: {
+    signalId: string; contractId: string | number;
+    outcome: 'WIN' | 'LOSS' | 'VOID'; profit?: number; settledAt?: string;
+}): Promise<boolean> {
+    return postExecution({ action: 'settle', ...input });
 }

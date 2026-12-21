@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api_base } from '@/external/bot-skeleton';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { useApiBase } from '@/hooks/useApiBase';
+import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
 import './trade-assassin-digit-intelligence.scss';
 
@@ -38,6 +39,7 @@ const TradeAssassinDigitIntelligence = () => {
             return;
         }
         let active = true;
+        const pipSizes: Record<string, number> = {};
         const messageSub = stream.subscribe(({ data }: { data: any }) => {
             if (!active || data?.msg_type !== 'tick' || !data.tick?.symbol) return;
             const symbol = String(data.tick.symbol);
@@ -45,7 +47,7 @@ const TradeAssassinDigitIntelligence = () => {
             const quote = Number(data.tick.quote);
             const epoch = Number(data.tick.epoch);
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return;
-            const pipSize = Number(data.tick.pip_size ?? 2);
+            const pipSize = Number(data.tick.pip_size ?? pipSizes[symbol] ?? 2);
             const next = ticksRef.current[symbol] || [];
             next.push({ quote, epoch, digit: getLastDigit(quote, pipSize) });
             if (next.length > SAMPLE_LIMIT) next.splice(0, next.length - SAMPLE_LIMIT);
@@ -54,17 +56,29 @@ const TradeAssassinDigitIntelligence = () => {
         });
         setConnected(true);
         setStatus('Subscribing to live ticks for the 13 supported Volatility markets…');
-        Promise.all(MARKETS.map(async symbol => {
+        void (async () => {
             try {
-                const response = await api.send({ ticks: symbol, subscribe: 1 });
-                const id = response?.subscription?.id;
-                if (id) subscriptionIds.current.push(String(id));
+                const activeSymbols = await doUntilDone(() => api.send({ active_symbols: 'brief' }), [], api_base);
+                (activeSymbols?.active_symbols || []).forEach((item: any) => {
+                    const symbol = String(item.underlying_symbol || item.symbol || '');
+                    const pipSize = Number(item.pip_size);
+                    if (MARKETS.includes(symbol) && Number.isFinite(pipSize)) pipSizes[symbol] = pipSize;
+                });
+                await Promise.all(MARKETS.map(async symbol => {
+                    try {
+                        const response = await api.send({ ticks: symbol, subscribe: 1 });
+                        const id = response?.subscription?.id;
+                        if (id) subscriptionIds.current.push(String(id));
+                    } catch (error) {
+                        console.warn('Digit Intelligence subscription failed for', symbol, error);
+                    }
+                }));
+                if (active) setStatus('Live analysis active. Statistics update only from received Deriv ticks.');
             } catch (error) {
-                console.warn('Digit Intelligence subscription failed for', symbol, error);
+                if (active) setStatus('Unable to discover market precision or subscribe to live ticks. Reconnect and retry.');
+                console.warn('Digit Intelligence market discovery failed:', error);
             }
-        })).then(() => {
-            if (active) setStatus('Live analysis active. Statistics update only from received Deriv ticks.');
-        });
+        })();
         return () => {
             active = false;
             messageSub.unsubscribe?.();

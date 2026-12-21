@@ -117,6 +117,7 @@ const TradeAssassinDigitIntelligence = () => {
         return sum - p * Math.log2(p);
     }, 0);
     const percent = (value: number) => total ? (100 * value / total).toFixed(1) + '%' : '—';
+    const transitionPercent = (value: number) => total > 1 ? (100 * value / (total - 1)).toFixed(1) + '%' : '—';
 
     return <main className='ta-digit'>
         <header className='ta-digit__header'>
@@ -140,7 +141,7 @@ const TradeAssassinDigitIntelligence = () => {
             <div className='ta-digit__bars'>{counts.map((count, digit) => <div className='ta-digit__bar' key={digit}><div className='ta-digit__bar-track'><i style={{ height: total ? (count / total * 100) + '%' : '0%' }} /></div><strong>{percent(count)}</strong><span>{digit}</span></div>)}</div>
         </section>
         <section className='ta-digit__grid'>
-            <article className='ta-digit__panel'><h2>Contract-family observations</h2><div className='ta-digit__stat-row'><span>Even / Odd</span><strong>{percent(even)} / {percent(odd)}</strong></div><div className='ta-digit__stat-row'><span>Over {barrier} / Under {barrier + 1}</span><strong>{percent(overCount)} / {percent(underCount)}</strong></div><div className='ta-digit__stat-row'><span>Matches {predictionDigit} / Differs</span><strong>{percent(matchesCount)} / {percent(differsCount)}</strong></div><div className='ta-digit__stat-row'><span>Rise / Fall / unchanged</span><strong>{ticks.length > 1 ? percent(rises) + ' / ' + percent(falls) + ' / ' + percent(unchanged) : 'Awaiting samples'}</strong></div></article>
+            <article className='ta-digit__panel'><h2>Contract-family observations</h2><div className='ta-digit__stat-row'><span>Even / Odd</span><strong>{percent(even)} / {percent(odd)}</strong></div><div className='ta-digit__stat-row'><span>Over {barrier} / Under {barrier + 1}</span><strong>{percent(overCount)} / {percent(underCount)}</strong></div><div className='ta-digit__stat-row'><span>Matches {predictionDigit} / Differs</span><strong>{percent(matchesCount)} / {percent(differsCount)}</strong></div><div className='ta-digit__stat-row'><span>Rise / Fall / unchanged</span><strong>{ticks.length > 1 ? transitionPercent(rises) + ' / ' + transitionPercent(falls) + ' / ' + transitionPercent(unchanged) : 'Awaiting samples'}</strong></div></article>
             <article className='ta-digit__panel'><h2>Transition matrix</h2><p>Counts of observed digit-to-digit transitions in this sample.</p><div className='ta-digit__matrix'>{transitions.map((row, from) => row.map((value, to) => <span key={from + '-' + to} title={from + ' to ' + to}>{value}</span>))}</div><small>{transitionTotal.toLocaleString()} transitions · No predictive edge inferred from frequency alone.</small></article>
         </section>
         <footer className='ta-digit__disclaimer'>Statistical observations only. Historical frequency does not establish future probability or profitability. No signal is approved and no trade can be executed from this module.</footer>

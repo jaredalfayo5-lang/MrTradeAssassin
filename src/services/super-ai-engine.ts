@@ -2,14 +2,12 @@
  * Central Super AI market-data registry and prediction gateway.
  * Modules publish one initial history snapshot, then append each live tick.
  */
-import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
-import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
-import { requestAIReview } from '@/services/ai-intelligence-service';
+import { MIN_LIVE_TICKS, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { getCentralSignalDecision, refreshCentralSignals } from '@/services/central-signal-provider';
 export { getLatestAIReview } from '@/services/ai-intelligence-service';
-import { analyzeAIMarket, evaluateAISignal, type AIBotFamily, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
+import { analyzeAIMarket, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
 export { MIN_LIVE_TICKS };
 
-const SUPABASE_FUNCTION_URL = 'https://calcoydizouivldqlvpn.supabase.co/functions/v1/live-forecast-recorder';
 let modelLoadPromise: Promise<number> | null = null;
 export async function loadValidatedSuperAIModels(): Promise<number> {
     if (!modelLoadPromise) {
@@ -26,18 +24,13 @@ export async function loadValidatedSuperAIModels(): Promise<number> {
 
 type MarketData = { quotes: number[]; decimals: number; updatedAt: number; lastTickAt: number; lastQuote: number };
 const liveMarkets = new Map<string, MarketData>();
-const recordedForecastKeys = new Set<string>();
-const hybridAnalysisCache = new Map<string, { updatedAt: number; analysis: AIPredictionAnalysis }>();
 const cleanDecimals = (value: number) => Math.max(0, Math.min(10, Number(value) || 0));
 const validDecimals = (value: unknown): number | null =>
     Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10 ? Number(value) : null;
 
-function getActiveLoginId(): string {
-    try { return localStorage.getItem('active_loginid') || ''; } catch { return ''; }
-}
-
 export function updateSuperAIMarketData(symbol: string, quotes: number[], decimals: number) {
     if (!symbol || !Array.isArray(quotes)) return;
+    refreshCentralSignals(symbol);
     const clean = quotes.filter(Number.isFinite).slice(-5000);
     if (clean.length < 20) return;
     const previous = liveMarkets.get(symbol);
@@ -57,6 +50,7 @@ export function updateSuperAIMarketData(symbol: string, quotes: number[], decima
 
 export function appendSuperAITick(symbol: string, quote: number, decimals?: number, tickTime = Date.now()) {
     if (!symbol || !Number.isFinite(quote) || quote <= 0) return;
+    refreshCentralSignals(symbol);
     const previous = liveMarkets.get(symbol);
     if (!previous) {
         liveMarkets.set(symbol, { quotes: [quote], decimals: decimals === undefined ? 2 : cleanDecimals(decimals), updatedAt: Date.now(), lastTickAt: tickTime, lastQuote: quote });
@@ -85,53 +79,9 @@ export function getSuperAIHybridAnalysis(symbol: string): AIPredictionAnalysis |
 
 export function getAISignalDecision(symbol: string, botId: AIBotId): AISignalDecision {
     const market = liveMarkets.get(symbol);
-    if (!market || !market.lastTickAt) return evaluateAISignal(null, null, botId as AIBotFamily);
-    const cachedAnalysis = hybridAnalysisCache.get(symbol);
-    const marketIsStale = Date.now() - market.lastTickAt > 15_000;
-    const needsRefresh = cachedAnalysis?.updatedAt !== market.updatedAt
-        || (marketIsStale && cachedAnalysis?.analysis.status !== 'STALE');
-    const analysis = !needsRefresh && cachedAnalysis
-        ? cachedAnalysis.analysis
-        : analyzeAIMarket(symbol, market.quotes, market.lastTickAt);
-    if (needsRefresh) hybridAnalysisCache.set(symbol, { updatedAt: market.updatedAt, analysis });
-    const prediction = !marketIsStale && market.quotes.length >= MIN_LIVE_TICKS
-        ? predictWithAI(symbol, botId, market.quotes, market.decimals)
-        : null;
-    const decision = evaluateAISignal(analysis, prediction, botId as AIBotFamily);
-    if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
-        requestAIReview({
-            symbol, family: botId, modelVersion: prediction.modelVersion,
-            validationAccuracy: prediction.validationAccuracy,
-            validationBrier: prediction.validationBrier,
-            probabilities: prediction.probabilities,
-            regime: analysis.adaptive.regime,
-            technicalDirection: analysis.direction,
-            reasons: analysis.reasons,
-            accountId: getActiveLoginId(),
-        });
-    }
-    if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
-        const accessToken = OAuthTokenExchangeService.getAccessToken();
-        const epoch = Math.floor(market.lastTickAt / 1000);
-        const key = [symbol, botId, prediction.modelVersion, epoch, market.lastQuote].join(':');
-        if (accessToken && !recordedForecastKeys.has(key)) {
-            recordedForecastKeys.add(key);
-            if (recordedForecastKeys.size > 2000) recordedForecastKeys.clear();
-            void fetch(SUPABASE_FUNCTION_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
-                body: JSON.stringify({
-                    predictionKey: key, symbol, contractType: botId, modelVersion: prediction.modelVersion,
-                    issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: 1,
-                    decimals: market.decimals, predictedClass: prediction.predictedClass,
-                    probabilities: prediction.probabilities,
-                    accountId: getActiveLoginId(),
-                }),
-            }).then(response => { if (!response.ok) recordedForecastKeys.delete(key); })
-              .catch(() => recordedForecastKeys.delete(key));
-        }
-    }
-    return decision;
+    if (!market) return getCentralSignalDecision(symbol, botId, 0);
+    refreshCentralSignals(symbol);
+    return getCentralSignalDecision(symbol, botId, market.lastTickAt);
 }
 
 /** Backward-compatible name for existing bot/scanner imports. */

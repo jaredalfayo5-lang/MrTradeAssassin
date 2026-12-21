@@ -4,9 +4,12 @@ on:
   push:
     branches:
       - 'features/**'
+      - 'feature/**'
     paths:
       - 'src/pages/market-scanner/**'
       - 'src/pages/assassin-super-bots/**'
+      - 'src/services/central-signal-server.ts'
+      - 'api/central-signals.js'
       - 'src/pages/dashboard/**'
       - 'src/services/historical-backtest.service.ts'
       - 'src/services/__tests__/historical-backtest.service.test.ts'
@@ -27,6 +30,8 @@ on:
     paths:
       - 'src/pages/market-scanner/**'
       - 'src/pages/assassin-super-bots/**'
+      - 'src/services/central-signal-server.ts'
+      - 'api/central-signals.js'
       - 'src/pages/dashboard/**'
       - 'src/services/historical-backtest.service.ts'
       - 'src/services/__tests__/historical-backtest.service.test.ts'

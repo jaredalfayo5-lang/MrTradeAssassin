@@ -2,7 +2,8 @@
  * Central Super AI market-data registry and prediction gateway.
  * Modules publish one initial history snapshot, then append each live tick.
  */
-import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { MIN_LIVE_TICKS, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { getCentralSignalDecision, refreshCentralSignals } from '@/services/central-signal-provider';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { requestAIReview } from '@/services/ai-intelligence-service';
 export { getLatestAIReview } from '@/services/ai-intelligence-service';
@@ -40,6 +41,7 @@ export function updateSuperAIMarketData(symbol: string, quotes: number[], decima
     if (!symbol || !Array.isArray(quotes)) return;
     const clean = quotes.filter(Number.isFinite).slice(-5000);
     if (clean.length < 20) return;
+    refreshCentralSignals(symbol);
     const previous = liveMarkets.get(symbol);
     const suppliedDecimals = validDecimals(decimals);
     if (previous && previous.updatedAt > Date.now() - 3000 && clean.length <= previous.quotes.length) {
@@ -85,53 +87,9 @@ export function getSuperAIHybridAnalysis(symbol: string): AIPredictionAnalysis |
 
 export function getAISignalDecision(symbol: string, botId: AIBotId): AISignalDecision {
     const market = liveMarkets.get(symbol);
-    if (!market || !market.lastTickAt) return evaluateAISignal(null, null, botId as AIBotFamily);
-    const cachedAnalysis = hybridAnalysisCache.get(symbol);
-    const marketIsStale = Date.now() - market.lastTickAt > 15_000;
-    const needsRefresh = cachedAnalysis?.updatedAt !== market.updatedAt
-        || (marketIsStale && cachedAnalysis?.analysis.status !== 'STALE');
-    const analysis = !needsRefresh && cachedAnalysis
-        ? cachedAnalysis.analysis
-        : analyzeAIMarket(symbol, market.quotes, market.lastTickAt);
-    if (needsRefresh) hybridAnalysisCache.set(symbol, { updatedAt: market.updatedAt, analysis });
-    const prediction = !marketIsStale && market.quotes.length >= MIN_LIVE_TICKS
-        ? predictWithAI(symbol, botId, market.quotes, market.decimals)
-        : null;
-    const decision = evaluateAISignal(analysis, prediction, botId as AIBotFamily);
-    if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
-        requestAIReview({
-            symbol, family: botId, modelVersion: prediction.modelVersion,
-            validationAccuracy: prediction.validationAccuracy,
-            validationBrier: prediction.validationBrier,
-            probabilities: prediction.probabilities,
-            regime: analysis.adaptive.regime,
-            technicalDirection: analysis.direction,
-            reasons: analysis.reasons,
-            accountId: getActiveLoginId(),
-        });
-    }
-    if (decision.status === 'SIGNAL' && prediction?.modelVersion && prediction.probabilities?.length) {
-        const accessToken = OAuthTokenExchangeService.getAccessToken();
-        const epoch = Math.floor(market.lastTickAt / 1000);
-        const key = [symbol, botId, prediction.modelVersion, epoch, market.lastQuote].join(':');
-        if (accessToken && !recordedForecastKeys.has(key)) {
-            recordedForecastKeys.add(key);
-            if (recordedForecastKeys.size > 2000) recordedForecastKeys.clear();
-            void fetch(SUPABASE_FUNCTION_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
-                body: JSON.stringify({
-                    predictionKey: key, symbol, contractType: botId, modelVersion: prediction.modelVersion,
-                    issuedEpoch: epoch, issueQuote: market.lastQuote, horizonTicks: 1,
-                    decimals: market.decimals, predictedClass: prediction.predictedClass,
-                    probabilities: prediction.probabilities,
-                    accountId: getActiveLoginId(),
-                }),
-            }).then(response => { if (!response.ok) recordedForecastKeys.delete(key); })
-              .catch(() => recordedForecastKeys.delete(key));
-        }
-    }
-    return decision;
+    if (!market) return getCentralSignalDecision(symbol, botId, 0);
+    refreshCentralSignals(symbol);
+    return getCentralSignalDecision(symbol, botId, market.lastTickAt);
 }
 
 /** Backward-compatible name for existing bot/scanner imports. */

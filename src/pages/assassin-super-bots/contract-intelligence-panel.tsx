@@ -13,10 +13,11 @@ const metric = (analysis: ContractAnalysis, key: string) => analysis.metrics[key
 
 export default function ContractIntelligencePanel({ markets }: { markets: { symbol: string; display_name: string }[] }) {
     const [symbol, setSymbol] = React.useState(markets[0]?.symbol || 'R_100');
+    const [barrier, setBarrier] = React.useState(4);
     React.useEffect(() => {
         if (markets.length && !markets.some(market => market.symbol === symbol)) setSymbol(markets[0].symbol);
     }, [markets, symbol]);
-    const analyses = getAllSuperAIContractAnalyses(symbol);
+    const analyses = getAllSuperAIContractAnalyses(symbol, barrier);
     return <section className="as-panel as-intel" aria-label="Independent contract intelligence">
         <div className="as-detail-head">
             <div><div className="as-kicker">INDEPENDENT CONTRACT INTELLIGENCE</div><h3>FOUR SPECIALIST ANALYSIS ENGINES</h3>
@@ -24,6 +25,11 @@ export default function ContractIntelligencePanel({ markets }: { markets: { symb
             <label className="as-market-select">MARKET
                 <select value={symbol} onChange={event => setSymbol(event.target.value)} aria-label="Select market">
                     {markets.map(market => <option key={market.symbol} value={market.symbol}>{market.display_name} · {market.symbol}</option>)}
+                </select>
+            </label>
+            <label className="as-market-select">DIGIT BARRIER
+                <select value={barrier} onChange={event => setBarrier(Number(event.target.value))} aria-label="Select digit barrier">
+                    {Array.from({ length: 10 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}
                 </select>
             </label>
         </div>
@@ -47,7 +53,7 @@ export default function ContractIntelligencePanel({ markets }: { markets: { symb
                         <div><span>CHI-SQUARE</span><strong>{display(metric(analysis, 'chiSquareVsUniform'), 2)}</strong></div>
                         <div><span>REPEAT RATE</span><strong>{display((metric(analysis, 'repeatRate') as number) * 100, 1)}%</strong></div>
                         {family.id === 'even-odd' && <div><span>EVEN / ODD</span><strong>{display((metric(analysis, 'evenFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'oddFrequency') as number) * 100, 1)}%</strong></div>}
-                        {family.id === 'over-under' && <div><span>OVER 4 / UNDER 5</span><strong>{display((metric(analysis, 'overFourFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'underFiveFrequency') as number) * 100, 1)}%</strong></div>}
+                        {family.id === 'over-under' && <div><span>OVER {barrier} / UNDER {barrier}</span><strong>{display((metric(analysis, 'overBarrierFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'underBarrierFrequency') as number) * 100, 1)}%</strong></div>}
                         {family.id === 'matches-differs' && <div><span>LAST DIGIT / DOMINANT</span><strong>{String(analysis.observations.lastDigit ?? '—')} / {String(analysis.observations.dominantDigit ?? '—')}</strong></div>}
                     </>}
                 </div> : <div className="as-intel-wait">{analysis?.findings[0] || 'Waiting for live Deriv ticks.'}</div>}

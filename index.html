@@ -3,14 +3,16 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-        <meta name="theme-color" content="#05080D" />
+        <meta name="theme-color" content="#0A0A0F" />
         <meta name="title" content="MrTradeAssassin | Analyze • Strategize • Profit" />
-        <meta name="description" content="MrTradeAssassin — a powerful visual trading bot workspace. Analyze markets, build strategies and manage your Deriv trading workflow." />
+        <meta name="description" content="MrTradeAssassin — a modern trading workspace for market intelligence, visual strategy building and Deriv account workflows." />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <link rel="icon" type="image/webp" href="/mrtradeassassin-logo.webp" />
         <link rel="preload" as="image" href="/mrtradeassassin-logo.webp" fetchpriority="high" />
         <meta property="og:type" content="website" />
@@ -19,11 +21,20 @@
         <meta property="og:url" content="https://mrtradeassassin.vercel.app/" />
         <meta property="og:image" content="https://mrtradeassassin.vercel.app/mrtradeassassin-logo.webp" />
         <title>MrTradeAssassin | Analyze • Strategize • Profit</title>
+        <script>
+            tailwind = { config: { corePlugins: { preflight: false }, theme: { extend: {
+                colors: { mta: { base: '#0A0A0F', surface: '#16161F', accent: '#B7F34B', muted: '#9292A3' } },
+                fontFamily: { sans: ['Inter', 'sans-serif'] },
+                borderRadius: { '2xl': '16px' }
+            } } } };
+        </script>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
         <style>
-            :root { font-size: 62.5%; }
-            html, body { min-height: 100%; background: #05080D; }
-            body { margin: 0; }
-            #mta-boot { min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 1.2rem; color: #d9e2ec; font: 500 14px system-ui, sans-serif; }
+            :root { font-size: 62.5%; color-scheme: dark; }
+            html, body { min-height: 100%; background: #0A0A0F; }
+            body { margin: 0; font-family: Inter, sans-serif; }
+            #mta-boot { min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 1.2rem; color: #d9e2ec; font: 500 14px Inter, sans-serif; }
             #mta-boot img { width: 64px; height: 64px; object-fit: contain; }
             #mta-boot p { margin: 0; opacity: .78; }
         </style>

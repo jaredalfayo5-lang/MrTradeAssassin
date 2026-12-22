@@ -140,13 +140,17 @@ function digitFamily(family: Exclude<ContractFamily, 'rise-fall'>, digits: numbe
     const matchNext = lastDigit === null ? { frequency: null, count: 0 } : conditionalFrequency(transition.matrix[lastDigit], lastDigit);
     const barrierStates = digits.map(digit => digit === safeBarrier ? null : digit > safeBarrier ? 1 : 0);
     const barrierMatrix = [[0, 0], [0, 0]];
-    let lastBarrierState: number | null = null;
-    for (const state of barrierStates) {
-        if (state === null) continue;
-        if (lastBarrierState !== null) barrierMatrix[lastBarrierState][state] += 1;
-        lastBarrierState = state;
+    // Only count adjacent ticks whose current and next digits are both valid
+    // barrier outcomes. An equal-to-barrier digit must break the sequence.
+    for (let i = 1; i < barrierStates.length; i++) {
+        const previous = barrierStates[i - 1];
+        const current = barrierStates[i];
+        if (previous !== null && current !== null) barrierMatrix[previous][current] += 1;
     }
-    const barrierNext = lastBarrierState === null ? { frequency: null, count: 0 } : conditionalFrequency(barrierMatrix[lastBarrierState], 1);
+    const latestBarrierState = barrierStates[barrierStates.length - 1] ?? null;
+    const barrierNext = latestBarrierState === null
+        ? { frequency: null, count: 0 }
+        : conditionalFrequency(barrierMatrix[latestBarrierState], 1);
     Object.assign(result.metrics, {
         digitEntropyBits: dist.entropy,
         digitEntropyNormalized: dist.entropy / Math.log2(10),

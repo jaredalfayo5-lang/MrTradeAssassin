@@ -88,7 +88,7 @@ export function getSuperAIHybridAnalysis(symbol: string): AIPredictionAnalysis |
 export function getSuperAIContractAnalysis(symbol: string, family: ContractFamily): ContractAnalysis | null {
     const market = liveMarkets.get(symbol);
     if (!market) return null;
-    return analyzeContractFamily(symbol, family, market.quotes, market.decimals, market.lastTickAt || market.updatedAt);
+    return analyzeContractFamily(symbol, family, market.quotes, market.decimals, market.updatedAt);
 }
 
 /** Return all four independent analyses for the selected live market. */

@@ -12,7 +12,7 @@ describe('independent contract intelligence', () => {
         expect(rise.metrics.rsi14).not.toBeNull();
         expect(rise.metrics.ema9).not.toBeNull();
         expect(even.metrics.evenFrequency).toBeDefined();
-        expect(over.metrics.overFourFrequency).toBeDefined();
+        expect(over.metrics.overBarrierFrequency).toBeDefined();
         expect(matches.observations.lastDigit).toBeDefined();
         expect(even.metrics.macd).toBeUndefined();
         expect(rise.metrics.digitEntropyBits).toBeUndefined();
@@ -29,6 +29,13 @@ describe('independent contract intelligence', () => {
         const result = analyzeContractFamily('R_10', 'rise-fall', quotes, 3, now - 20_000, now);
         expect(result.status).toBe('STALE');
         expect(result.findings[0]).toContain('stale');
+    });
+
+    it('applies a selected over/under barrier and excludes exact matches', () => {
+        const result = analyzeContractFamily('R_100', 'over-under', [100.1, 100.2, 100.3, 100.4, 100.5, 100.6, 100.7, 100.8, 100.9, 101.0].map(value => value), 1, now, now, 4);
+        expect(result.observations.barrier).toBe(4);
+        expect(result.metrics.overBarrierFrequency).toBe(0.5);
+        expect(result.metrics.underBarrierFrequency).toBe(0.4);
     });
 
     it('never grants signal authority to descriptive statistics', () => {

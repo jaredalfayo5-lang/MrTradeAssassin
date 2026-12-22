@@ -79,7 +79,7 @@ function base(symbol: string, family: ContractFamily, quotes: number[], updatedA
         sampleSize: clean.length, updatedAt,
         metrics: {}, observations: {},
         findings: stale ? ['Live Deriv market data is stale; no fresh assessment is available.'] :
-            clean.length < 60 ? ['Collecting 5,000 valid live ticks before analysis.'] : [],
+            clean.length < 5000 ? ['Collecting 5,000 valid live ticks before analysis.'] : [],
         signalAuthority: false,
     };
 }

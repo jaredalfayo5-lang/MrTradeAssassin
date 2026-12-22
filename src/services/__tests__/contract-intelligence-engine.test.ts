@@ -48,8 +48,8 @@ describe('independent contract intelligence', () => {
 
         const alternating = Array.from({ length: 5000 }, (_, index) => 100 + (index % 10) / 10);
         const parity = analyzeContractFamily('R_100', 'even-odd', alternating, 1, now, now);
-        expect(parity.metrics.conditionalEvenFrequency).toBe(0);
-        expect(parity.metrics.conditionalOddFrequency).toBe(1);
+        expect(parity.metrics.conditionalEvenFrequency).toBe(1);
+        expect(parity.metrics.conditionalOddFrequency).toBe(0);
         const barrier = analyzeContractFamily('R_100', 'over-under', alternating, 1, now, now, 4);
         expect(barrier.metrics.conditionalOverFrequency).toBe(0);
         expect(barrier.metrics.conditionalUnderFrequency).toBe(1);

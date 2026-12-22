@@ -75,11 +75,11 @@ function base(symbol: string, family: ContractFamily, quotes: number[], updatedA
     const stale = now - updatedAt > 15_000;
     return {
         symbol, family,
-        status: stale ? 'STALE' : clean.length < 60 ? 'WARMING_UP' : 'READY',
+        status: stale ? 'STALE' : clean.length < 5000 ? 'WARMING_UP' : 'READY',
         sampleSize: clean.length, updatedAt,
         metrics: {}, observations: {},
         findings: stale ? ['Live Deriv market data is stale; no fresh assessment is available.'] :
-            clean.length < 60 ? ['Collecting at least 60 valid live ticks before analysis.'] : [],
+            clean.length < 60 ? ['Collecting 5,000 valid live ticks before analysis.'] : [],
         signalAuthority: false,
     };
 }

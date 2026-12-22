@@ -85,19 +85,19 @@ export function getSuperAIHybridAnalysis(symbol: string): AIPredictionAnalysis |
 }
 
 /** Independent contract-specific Deriv analysis; descriptive only, never a trade authorization. */
-export function getSuperAIContractAnalysis(symbol: string, family: ContractFamily): ContractAnalysis | null {
+export function getSuperAIContractAnalysis(symbol: string, family: ContractFamily, barrier = 4): ContractAnalysis | null {
     const market = liveMarkets.get(symbol);
     if (!market) return null;
-    return analyzeContractFamily(symbol, family, market.quotes, market.decimals, market.updatedAt);
+    return analyzeContractFamily(symbol, family, market.quotes, market.decimals, market.updatedAt, Date.now(), barrier);
 }
 
 /** Return all four independent analyses for the selected live market. */
-export function getAllSuperAIContractAnalyses(symbol: string): Record<ContractFamily, ContractAnalysis | null> {
+export function getAllSuperAIContractAnalyses(symbol: string, barrier = 4): Record<ContractFamily, ContractAnalysis | null> {
     return {
-        'rise-fall': getSuperAIContractAnalysis(symbol, 'rise-fall'),
-        'over-under': getSuperAIContractAnalysis(symbol, 'over-under'),
-        'even-odd': getSuperAIContractAnalysis(symbol, 'even-odd'),
-        'matches-differs': getSuperAIContractAnalysis(symbol, 'matches-differs'),
+        'rise-fall': getSuperAIContractAnalysis(symbol, 'rise-fall', barrier),
+        'over-under': getSuperAIContractAnalysis(symbol, 'over-under', barrier),
+        'even-odd': getSuperAIContractAnalysis(symbol, 'even-odd', barrier),
+        'matches-differs': getSuperAIContractAnalysis(symbol, 'matches-differs', barrier),
     };
 }
 

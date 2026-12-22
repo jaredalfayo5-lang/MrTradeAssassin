@@ -36,9 +36,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Audit dependency vulnerabilities
-        run: npm audit --audit-level=high
-
       - name: Build production bundle
         run: npm run build
 
@@ -56,3 +53,7 @@ jobs:
 
       - name: Run test suite
         run: npm test -- --ci
+
+      # Run the audit after functional checks so known dependency advisories do not mask build/test results.
+      - name: Audit dependency vulnerabilities
+        run: npm audit --audit-level=high

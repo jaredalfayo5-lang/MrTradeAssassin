@@ -54,6 +54,14 @@ describe('independent contract intelligence', () => {
         expect(barrier.metrics.conditionalOverFrequency).toBe(0);
         expect(barrier.metrics.conditionalUnderFrequency).toBe(1);
     });
+    it('does not bridge equal-to-barrier ticks when counting conditional transitions', () => {
+        const interrupted = Array.from({ length: 5000 }, (_, index) => 100 + [5, 4, 6][index % 3] / 10);
+        const result = analyzeContractFamily('R_100', 'over-under', interrupted, 1, now, now, 4);
+        expect(result.status).toBe('READY');
+        expect(result.metrics.conditionalOverFrequency).toBeNull();
+        expect(result.observations.conditionalTransitionCount).toBe(0);
+    });
+
     it('never grants signal authority to descriptive statistics', () => {
         for (const family of ['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as const) {
             const result = analyzeContractFamily('1HZ100V', family, quotes, 3, now, now);

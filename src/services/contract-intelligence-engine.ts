@@ -118,13 +118,14 @@ function riseFall(quotes: number[], result: ContractAnalysis) {
 }
 
 /** Digit-contract analysis uses digit frequencies/transitions, not price RSI/MACD votes. */
-function digitFamily(family: Exclude<ContractFamily, 'rise-fall'>, digits: number[], result: ContractAnalysis) {
+function digitFamily(family: Exclude<ContractFamily, 'rise-fall'>, digits: number[], result: ContractAnalysis, barrier: number) {
     const dist = digitDistribution(digits);
     const transition = digitTransitions(digits);
     const even = dist.counts.filter((_, digit) => digit % 2 === 0).reduce((a, b) => a + b, 0);
     const odd = dist.total - even;
-    const overFour = dist.counts.slice(5).reduce((a, b) => a + b, 0);
-    const underFive = dist.counts.slice(0, 5).reduce((a, b) => a + b, 0);
+    const safeBarrier = clamp(Math.trunc(barrier), 0, 9);
+    const overBarrier = dist.counts.slice(safeBarrier + 1).reduce((a, b) => a + b, 0);
+    const underBarrier = dist.counts.slice(0, safeBarrier).reduce((a, b) => a + b, 0);
     const lastDigit = digits[digits.length - 1] ?? null;
     const recentDigits = digits.slice(-100);
     const recentDist = digitDistribution(recentDigits);
@@ -136,18 +137,18 @@ function digitFamily(family: Exclude<ContractFamily, 'rise-fall'>, digits: numbe
         repeatRate: transition.repeatRate,
         evenFrequency: dist.total ? even / dist.total : null,
         oddFrequency: dist.total ? odd / dist.total : null,
-        overFourFrequency: dist.total ? overFour / dist.total : null,
-        underFiveFrequency: dist.total ? underFive / dist.total : null,
+        overBarrierFrequency: dist.total ? overBarrier / dist.total : null,
+        underBarrierFrequency: dist.total ? underBarrier / dist.total : null,
         recent100EntropyBits: recentDist.entropy,
     });
     Object.assign(result.observations, {
         lastDigit, dominantDigit: dist.dominantDigit, evenCount: even, oddCount: odd,
-        overFourCount: overFour, underFiveCount: underFive, transitionCount: transition.transitions,
+        overBarrierCount: overBarrier, underBarrierCount: underBarrier, barrier: safeBarrier, transitionCount: transition.transitions,
     });
     if (family === 'even-odd') {
         result.findings.push(`Observed even/odd split: ${even} even / ${odd} odd across ${dist.total} digits.`);
     } else if (family === 'over-under') {
-        result.findings.push(`Observed barrier distribution: ${overFour} digits above 4 / ${underFive} digits below 5.`);
+        result.findings.push(`Observed barrier ${safeBarrier}: ${overBarrier} digits above / ${underBarrier} digits below; equal-to-barrier outcomes are excluded.`);
     } else {
         const exactRepeat = lastDigit === null ? 0 : dist.counts[lastDigit];
         result.findings.push(`Last digit ${lastDigit ?? 'unavailable'} appeared ${exactRepeat} times in the full sample; empirical repeat frequency is descriptive, not a next-tick forecast.`);
@@ -166,11 +167,12 @@ export function analyzeContractFamily(
     decimals: number,
     updatedAt = Date.now(),
     now = Date.now(),
+    barrier = 4,
 ): ContractAnalysis {
     const result = base(symbol, family, input, updatedAt, now);
     if (result.status !== 'READY') return result;
     const quotes = input.filter(value => Number.isFinite(value) && value > 0).slice(-5000);
     if (family === 'rise-fall') riseFall(quotes, result);
-    else digitFamily(family, digitsOf(quotes, decimals), result);
+    else digitFamily(family, digitsOf(quotes, decimals), result, barrier);
     return result;
 }

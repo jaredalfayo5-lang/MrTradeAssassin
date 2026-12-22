@@ -40,6 +40,20 @@ describe('independent contract intelligence', () => {
         expect(result.metrics.underBarrierFrequency).toBe(0.4);
     });
 
+    it('computes family-specific conditional transition statistics', () => {
+        const repeated = Array.from({ length: 5000 }, () => 123.4);
+        const matches = analyzeContractFamily('R_100', 'matches-differs', repeated, 1, now, now);
+        expect(matches.metrics.conditionalMatchFrequency).toBe(1);
+        expect(matches.metrics.conditionalDifferFrequency).toBe(0);
+
+        const alternating = Array.from({ length: 5000 }, (_, index) => 100 + (index % 10) / 10);
+        const parity = analyzeContractFamily('R_100', 'even-odd', alternating, 1, now, now);
+        expect(parity.metrics.conditionalEvenFrequency).toBe(0);
+        expect(parity.metrics.conditionalOddFrequency).toBe(1);
+        const barrier = analyzeContractFamily('R_100', 'over-under', alternating, 1, now, now, 4);
+        expect(barrier.metrics.conditionalOverFrequency).toBe(0);
+        expect(barrier.metrics.conditionalUnderFrequency).toBe(1);
+    });
     it('never grants signal authority to descriptive statistics', () => {
         for (const family of ['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as const) {
             const result = analyzeContractFamily('1HZ100V', family, quotes, 3, now, now);

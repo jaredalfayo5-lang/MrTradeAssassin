@@ -22,11 +22,15 @@
         <meta property="og:image" content="https://mrtradeassassin.vercel.app/mrtradeassassin-logo.webp" />
         <title>MrTradeAssassin | Analyze • Strategize • Profit</title>
         <script>
-            tailwind = { config: { corePlugins: { preflight: false }, theme: { extend: {
-                colors: { mta: { base: '#0A0A0F', surface: '#16161F', accent: '#B7F34B', muted: '#9292A3' } },
-                fontFamily: { sans: ['Inter', 'sans-serif'] },
-                borderRadius: { '2xl': '16px' }
-            } } } };
+            tailwind = tailwind || {};
+            tailwind.config = {
+                corePlugins: { preflight: false },
+                theme: { extend: {
+                    colors: { mta: { base: '#0A0A0F', surface: '#16161F', accent: '#B7F34B', muted: '#9292A3' } },
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    borderRadius: { '2xl': '16px' }
+                } }
+            };
         </script>
         <script src="https://cdn.tailwindcss.com"></script>
         <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>

@@ -51,10 +51,10 @@ describe('independent contract intelligence', () => {
         expect(parity.metrics.conditionalEvenFrequency).toBe(1);
         expect(parity.metrics.conditionalOddFrequency).toBe(0);
         const barrier = analyzeContractFamily('R_100', 'over-under', alternating, 1, now, now, 4);
-        // The final digit is 9 (Over); its adjacent valid successor
-        // in the sample is also Over. Equal-to-barrier digits break pairs.
-        expect(barrier.metrics.conditionalOverFrequency).toBe(1);
-        expect(barrier.metrics.conditionalUnderFrequency).toBe(0);
+        // Over states are followed by four Over outcomes and one Under outcome
+        // (9 -> 0); equal-to-barrier digits break adjacent pairs.
+        expect(barrier.metrics.conditionalOverFrequency).toBe(0.8);
+        expect(barrier.metrics.conditionalUnderFrequency).toBe(0.2);
     });
     it('does not bridge equal-to-barrier ticks when counting conditional transitions', () => {
         const interrupted = Array.from({ length: 5000 }, (_, index) => 100 + [5, 4, 6][index % 3] / 10);

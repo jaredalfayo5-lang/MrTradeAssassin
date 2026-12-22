@@ -14,6 +14,11 @@ const metric = (analysis: ContractAnalysis, key: string) => analysis.metrics[key
 export default function ContractIntelligencePanel({ markets }: { markets: { symbol: string; display_name: string }[] }) {
     const [symbol, setSymbol] = React.useState(markets[0]?.symbol || 'R_100');
     const [barrier, setBarrier] = React.useState(4);
+    const [, refreshLiveAnalysis] = React.useReducer((version: number) => version + 1, 0);
+    React.useEffect(() => {
+        const timer = window.setInterval(refreshLiveAnalysis, 1000);
+        return () => window.clearInterval(timer);
+    }, []);
     React.useEffect(() => {
         if (markets.length && !markets.some(market => market.symbol === symbol)) setSymbol(markets[0].symbol);
     }, [markets, symbol]);

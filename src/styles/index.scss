@@ -1,23 +1,164 @@
 @use 'components/shared/styles/themes' as *;
-// Removed IBM Plex Sans Google Font import - now using brand font from brand.config.json
-// Third-party developers can add their own font imports if needed
 
+/* MrTradeAssassin 2026 visual system — presentation only; application logic is untouched. */
+:root {
+    --mta-bg: #0A0A0F;
+    --mta-surface: #16161F;
+    --mta-surface-raised: #1C1C28;
+    --mta-text: #F5F6FA;
+    --mta-muted: #9292A3;
+    --mta-accent: #B7F34B;
+    --mta-accent-soft: rgba(183, 243, 75, .12);
+    --mta-glass: rgba(22, 22, 31, .76);
+    --mta-shadow: 0 18px 55px rgba(0, 0, 0, .28);
+    --brand-font-primary: 'Inter', sans-serif;
+}
+html, body, #root { min-height: 100%; background: var(--mta-bg); }
 body {
-    // Updated to use brand font variable from brand.config.json
-    font-family: var(--brand-font-primary);
-    background: var(--general-main-1);
+    font-family: 'Inter', sans-serif;
+    color: var(--mta-text);
+    background:
+        radial-gradient(ellipse at 85% -12%, rgba(183,243,75,.055), transparent 36rem),
+        var(--mta-bg);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
 }
-
-.icon-general-fill-path {
-    path {
-        fill: var(--text-general);
-    }
+button, input, select, textarea { font-family: inherit; }
+button, a, [role='button'] { -webkit-tap-highlight-color: transparent; }
+a, button, .dc-tabs__item, .dc-btn {
+    transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
 }
+:focus-visible { outline: 2px solid var(--mta-accent) !important; outline-offset: 3px; }
 
-.icon-general-fill-g-path {
-    g {
-        path {
-            fill: var(--text-general);
-        }
+/* App shell and top navigation */
+.layout { background: var(--mta-bg); min-height: 100vh; }
+.layout .deriv-header, .app-header {
+    background: rgba(10, 10, 15, .86) !important;
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    box-shadow: 0 1px 0 rgba(255,255,255,.045);
+}
+.app-header { min-height: 6.4rem; }
+.auth-actions button { min-height: 3.8rem; border-radius: 1.2rem !important; }
+.auth-actions button:hover { transform: translateY(-1px); }
+
+/* Navigation tabs */
+.main { background: transparent; padding: 1.8rem; }
+.main__container { background: transparent; }
+.main__container .dc-tabs__list {
+    background: rgba(22,22,31,.78) !important;
+    border: 1px solid rgba(255,255,255,.055);
+    border-radius: 1.6rem;
+    padding: .55rem;
+    gap: .35rem;
+    box-shadow: 0 12px 35px rgba(0,0,0,.16);
+    backdrop-filter: blur(18px);
+}
+.main__container .dc-tabs__item {
+    border-radius: 1.1rem !important;
+    border: 0 !important;
+    min-height: 4.3rem;
+    padding-inline: 1.5rem;
+    color: #A5A5B5;
+}
+.main__container .dc-tabs__item:hover { color: #F5F6FA; background: rgba(255,255,255,.045); }
+.main__container .dc-tabs__item.dc-tabs__active {
+    color: #C9FF75 !important;
+    background: linear-gradient(135deg, rgba(183,243,75,.16), rgba(183,243,75,.055)) !important;
+    box-shadow: inset 0 0 0 1px rgba(183,243,75,.13), 0 6px 20px rgba(0,0,0,.16);
+}
+.main__container .dc-tabs__active-line { display: none; }
+
+/* Shared surfaces: glass cards, panels, dialogs and menus */
+.ta-digit__header, .ta-digit__metrics article, .ta-digit__panel,
+.ta-signal-center, .ta-signal-engine, .ta-signal-center__list, .ta-signal-center__detail,
+.ta-dashboard-upgrade, .ta-module-loading,
+.dc-dialog, .dc-modal, .dc-popover, .dc-context-menu, .dc-dropdown__display,
+.dashboard__toolbox, .mta-preview, .mta-welcome__grid article, .mta-steps article {
+    border: 1px solid rgba(255,255,255,.065) !important;
+    border-radius: 1.6rem !important;
+    background: var(--mta-glass) !important;
+    box-shadow: var(--mta-shadow);
+    backdrop-filter: blur(18px);
+}
+.ta-digit, .ta-dashboard-upgrade { color: var(--mta-text); }
+.ta-digit__header { background: linear-gradient(135deg, rgba(183,243,75,.08), rgba(22,22,31,.9)) !important; }
+.ta-digit__metrics article, .ta-digit__panel { background: var(--mta-surface) !important; }
+.ta-digit__metrics strong, .ta-digit__eyebrow, .ta-digit__bar strong { color: var(--mta-accent); }
+.ta-digit__metrics article strong { font-size: clamp(2.4rem, 3vw, 3.4rem); font-weight: 800; letter-spacing: -.04em; }
+.ta-digit__panel, .ta-signal-center, .ta-signal-engine { padding: 1.8rem; }
+.ta-signal-center__stats div, .ta-signal-center__signal, .ta-signal-engine__controls > div,
+.ta-signal-engine__controls label, .ta-signal-center__detail, .ta-signal-center__list {
+    background: #1A1A25 !important;
+    border-color: rgba(255,255,255,.06) !important;
+    border-radius: 1.2rem !important;
+}
+.ta-signal-center__stats strong, .ta-signal-center__score, .ta-signal-center__contract { color: var(--mta-accent) !important; }
+.ta-signal-center__signal:hover, .ta-module-navigation__grid button:hover,
+.ta-welcome__grid article:hover, .mta-steps article:hover {
+    transform: translateY(-2px);
+    border-color: rgba(183,243,75,.38) !important;
+    box-shadow: 0 14px 35px rgba(0,0,0,.24);
+}
+.ta-signal-center__detail button, .ta-signal-engine__actions button:first-child {
+    border-radius: 1.1rem !important;
+    background: var(--mta-accent) !important;
+    color: #10150A !important;
+}
+.ta-digit__toolbar select, .ta-digit__filters select, input, select, textarea {
+    border-radius: 1rem;
+}
+.ta-module-navigation__grid button {
+    min-height: 5rem;
+    padding: 1.2rem 1.4rem;
+    border: 1px solid rgba(255,255,255,.065) !important;
+    border-radius: 1.2rem !important;
+    background: #16161F !important;
+    color: var(--mta-text);
+}
+.dc-dialog, .dc-modal { background: #16161F !important; }
+
+/* Landing page aligned to the same 2026 visual language */
+.mta-landing {
+    --mta-bg: #0A0A0F;
+    --mta-panel: #16161F;
+    --mta-line: rgba(255,255,255,.075);
+    --mta-text: #F5F6FA;
+    --mta-muted: #9292A3;
+    font-family: 'Inter', sans-serif !important;
+    background:
+        radial-gradient(ellipse at 80% 12%, rgba(183,243,75,.075), transparent 38rem),
+        radial-gradient(ellipse at 8% 55%, rgba(92,111,255,.045), transparent 34rem),
+        #0A0A0F !important;
+}
+.mta-preview, .mta-welcome__grid article, .mta-steps article {
+    background: linear-gradient(145deg, rgba(28,28,40,.94), rgba(18,18,27,.96)) !important;
+    border-color: rgba(255,255,255,.07) !important;
+    border-radius: 1.6rem !important;
+}
+.mta-button { border-radius: 1.2rem !important; }
+.mta-button--primary { background: var(--mta-accent) !important; color: #11150A !important; }
+.mta-hero h1, .mta-welcome__intro h2, .mta-workflow h2 { letter-spacing: -.055em; }
+.mta-feature-strip { border-color: rgba(255,255,255,.07); }
+.mta-feature-strip article + article { border-color: rgba(255,255,255,.07); }
+
+/* Mobile-first spacing and compact layouts */
+@media (max-width: 767px) {
+    .main { padding: .8rem; height: auto; min-height: calc(100dvh - 6rem); overflow: visible; }
+    .main__container { min-width: 0; }
+    .main__container .dc-tabs__list {
+        border-radius: 1.2rem;
+        padding: .4rem;
+        max-width: 100%;
+        overflow-x: auto;
+        scrollbar-width: none;
     }
+    .main__container .dc-tabs__item { flex: 0 0 auto; min-height: 4rem; padding-inline: 1.1rem; }
+    .ta-digit { padding: .8rem; }
+    .ta-digit__header, .ta-digit__panel, .ta-signal-center, .ta-signal-engine { border-radius: 1.3rem !important; }
+    .ta-digit__metrics { gap: .8rem; }
+    .ta-digit__metrics article { padding: 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

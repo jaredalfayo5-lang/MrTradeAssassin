@@ -38,7 +38,8 @@ const EMPTY_DIAGNOSTICS: ScanDiagnostics = {
 };
 
 const MAX_MARKETS = 20;
-const HISTORY_COUNT = 1000;
+// Contract intelligence requires a full 5,000-tick sample; keep scanner history aligned.
+const HISTORY_COUNT = 5000;
 
 const getScannerSymbols = (symbols: ActiveSymbol[]): ScannerSymbol[] =>
     symbols

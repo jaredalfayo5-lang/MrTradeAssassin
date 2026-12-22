@@ -1,6 +1,6 @@
 import { analyzeContractFamily } from '../contract-intelligence-engine';
 
-const quotes = Array.from({ length: 120 }, (_, index) => 100 + index * 0.013 + Math.sin(index / 3) * 0.04);
+const quotes = Array.from({ length: 5100 }, (_, index) => 100 + index * 0.013 + Math.sin(index / 3) * 0.04);
 const now = Date.now();
 
 describe('independent contract intelligence', () => {

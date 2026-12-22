@@ -7,6 +7,7 @@ import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.servi
 import { requestAIReview } from '@/services/ai-intelligence-service';
 export { getLatestAIReview } from '@/services/ai-intelligence-service';
 import { analyzeAIMarket, evaluateAISignal, type AIBotFamily, type AIPredictionAnalysis, type AISignalDecision } from '@/services/ai-prediction-engine';
+import { analyzeContractFamily, type ContractAnalysis, type ContractFamily } from '@/services/contract-intelligence-engine';
 export { MIN_LIVE_TICKS };
 
 const SUPABASE_FUNCTION_URL = 'https://calcoydizouivldqlvpn.supabase.co/functions/v1/live-forecast-recorder';
@@ -81,6 +82,23 @@ export function getSuperAIHybridAnalysis(symbol: string): AIPredictionAnalysis |
     const market = liveMarkets.get(symbol);
     if (!market) return null;
     return analyzeAIMarket(symbol, market.quotes, market.lastTickAt || market.updatedAt);
+}
+
+/** Independent contract-specific Deriv analysis; descriptive only, never a trade authorization. */
+export function getSuperAIContractAnalysis(symbol: string, family: ContractFamily): ContractAnalysis | null {
+    const market = liveMarkets.get(symbol);
+    if (!market) return null;
+    return analyzeContractFamily(symbol, family, market.quotes, market.decimals, market.lastTickAt || market.updatedAt);
+}
+
+/** Return all four independent analyses for the selected live market. */
+export function getAllSuperAIContractAnalyses(symbol: string): Record<ContractFamily, ContractAnalysis | null> {
+    return {
+        'rise-fall': getSuperAIContractAnalysis(symbol, 'rise-fall'),
+        'over-under': getSuperAIContractAnalysis(symbol, 'over-under'),
+        'even-odd': getSuperAIContractAnalysis(symbol, 'even-odd'),
+        'matches-differs': getSuperAIContractAnalysis(symbol, 'matches-differs'),
+    };
 }
 
 export function getAISignalDecision(symbol: string, botId: AIBotId): AISignalDecision {

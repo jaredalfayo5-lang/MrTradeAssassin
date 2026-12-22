@@ -57,9 +57,18 @@ export default function ContractIntelligencePanel({ markets }: { markets: { symb
                         <div><span>ENTROPY NORMALIZED</span><strong>{display(metric(analysis, 'digitEntropyNormalized') as number * 100, 1)}%</strong></div>
                         <div><span>CHI-SQUARE</span><strong>{display(metric(analysis, 'chiSquareVsUniform'), 2)}</strong></div>
                         <div><span>REPEAT RATE</span><strong>{display((metric(analysis, 'repeatRate') as number) * 100, 1)}%</strong></div>
-                        {family.id === 'even-odd' && <div><span>EVEN / ODD</span><strong>{display((metric(analysis, 'evenFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'oddFrequency') as number) * 100, 1)}%</strong></div>}
-                        {family.id === 'over-under' && <div><span>OVER {barrier} / UNDER {barrier}</span><strong>{display((metric(analysis, 'overBarrierFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'underBarrierFrequency') as number) * 100, 1)}%</strong></div>}
-                        {family.id === 'matches-differs' && <div><span>LAST DIGIT / DOMINANT</span><strong>{String(analysis.observations.lastDigit ?? '—')} / {String(analysis.observations.dominantDigit ?? '—')}</strong></div>}
+                        {family.id === 'even-odd' && <>
+                            <div><span>EVEN / ODD</span><strong>{display((metric(analysis, 'evenFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'oddFrequency') as number) * 100, 1)}%</strong></div>
+                            <div><span>HISTORICAL NEXT PARITY</span><strong>{display((metric(analysis, 'conditionalEvenFrequency') as number) * 100, 1)}% EVEN / {display((metric(analysis, 'conditionalOddFrequency') as number) * 100, 1)}% ODD</strong></div>
+                        </>}
+                        {family.id === 'over-under' && <>
+                            <div><span>OVER {barrier} / UNDER {barrier}</span><strong>{display((metric(analysis, 'overBarrierFrequency') as number) * 100, 1)}% / {display((metric(analysis, 'underBarrierFrequency') as number) * 100, 1)}%</strong></div>
+                            <div><span>HISTORICAL NEXT BARRIER STATE</span><strong>{display((metric(analysis, 'conditionalOverFrequency') as number) * 100, 1)}% OVER / {display((metric(analysis, 'conditionalUnderFrequency') as number) * 100, 1)}% UNDER</strong></div>
+                        </>}
+                        {family.id === 'matches-differs' && <>
+                            <div><span>LAST DIGIT / DOMINANT</span><strong>{String(analysis.observations.lastDigit ?? '—')} / {String(analysis.observations.dominantDigit ?? '—')}</strong></div>
+                            <div><span>HISTORICAL NEXT DIGIT</span><strong>{display((metric(analysis, 'conditionalMatchFrequency') as number) * 100, 1)}% MATCH / {display((metric(analysis, 'conditionalDifferFrequency') as number) * 100, 1)}% DIFFER</strong></div>
+                        </>}
                     </>}
                 </div> : <div className="as-intel-wait">{analysis?.findings[0] || 'Waiting for live Deriv ticks.'}</div>}
                 <ul className="as-intel-findings">{(analysis?.findings || []).slice(0, 3).map((finding, index) => <li key={index}>{finding}</li>)}</ul>

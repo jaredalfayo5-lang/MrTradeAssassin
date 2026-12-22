@@ -70,6 +70,10 @@ function digitTransitions(digits: number[]) {
     const repeatCount = digits.slice(1).filter((digit, i) => digit === digits[i]).length;
     return { matrix, transitions, repeatRate: transitions ? repeatCount / transitions : 0 };
 }
+function conditionalFrequency(row: number[] | undefined, selected: number): { frequency: number | null; count: number } {
+    const total = row?.reduce((sum, value) => sum + value, 0) || 0;
+    return { frequency: total ? (row?.[selected] || 0) / total : null, count: total };
+}
 function base(symbol: string, family: ContractFamily, quotes: number[], updatedAt: number, now: number): ContractAnalysis {
     const clean = quotes.filter(value => Number.isFinite(value) && value > 0).slice(-5000);
     const stale = now - updatedAt > 15_000;
@@ -129,6 +133,20 @@ function digitFamily(family: Exclude<ContractFamily, 'rise-fall'>, digits: numbe
     const lastDigit = digits[digits.length - 1] ?? null;
     const recentDigits = digits.slice(-100);
     const recentDist = digitDistribution(recentDigits);
+    const lastParity = lastDigit === null ? null : lastDigit % 2;
+    const parityMatrix = [[0, 0], [0, 0]];
+    for (let i = 1; i < digits.length; i++) parityMatrix[digits[i - 1] % 2][digits[i] % 2] += 1;
+    const parityNext = lastParity === null ? { frequency: null, count: 0 } : conditionalFrequency(parityMatrix[lastParity], 0);
+    const matchNext = lastDigit === null ? { frequency: null, count: 0 } : conditionalFrequency(transition.matrix[lastDigit], lastDigit);
+    const barrierStates = digits.map(digit => digit === safeBarrier ? null : digit > safeBarrier ? 1 : 0);
+    const barrierMatrix = [[0, 0], [0, 0]];
+    let lastBarrierState: number | null = null;
+    for (const state of barrierStates) {
+        if (state === null) continue;
+        if (lastBarrierState !== null) barrierMatrix[lastBarrierState][state] += 1;
+        lastBarrierState = state;
+    }
+    const barrierNext = lastBarrierState === null ? { frequency: null, count: 0 } : conditionalFrequency(barrierMatrix[lastBarrierState], 1);
     Object.assign(result.metrics, {
         digitEntropyBits: dist.entropy,
         digitEntropyNormalized: dist.entropy / Math.log2(10),
@@ -146,12 +164,21 @@ function digitFamily(family: Exclude<ContractFamily, 'rise-fall'>, digits: numbe
         overBarrierCount: overBarrier, underBarrierCount: underBarrier, barrier: safeBarrier, transitionCount: transition.transitions,
     });
     if (family === 'even-odd') {
+        Object.assign(result.metrics, { conditionalEvenFrequency: parityNext.frequency, conditionalOddFrequency: parityNext.frequency === null ? null : 1 - parityNext.frequency });
+        result.observations.conditionalTransitionCount = parityNext.count;
         result.findings.push(`Observed even/odd split: ${even} even / ${odd} odd across ${dist.total} digits.`);
+        result.findings.push(`After the latest parity, historical next parity was even ${parityNext.frequency === null ? 'unavailable' : (parityNext.frequency * 100).toFixed(1) + '%'} of the time (${parityNext.count} transitions).`);
     } else if (family === 'over-under') {
+        Object.assign(result.metrics, { conditionalOverFrequency: barrierNext.frequency, conditionalUnderFrequency: barrierNext.frequency === null ? null : 1 - barrierNext.frequency });
+        result.observations.conditionalTransitionCount = barrierNext.count;
         result.findings.push(`Observed barrier ${safeBarrier}: ${overBarrier} digits above / ${underBarrier} digits below; equal-to-barrier outcomes are excluded.`);
+        result.findings.push(`After the latest non-equal barrier state, historical next state was Over ${barrierNext.frequency === null ? 'unavailable' : (barrierNext.frequency * 100).toFixed(1) + '%'} of the time (${barrierNext.count} transitions).`);
     } else {
+        Object.assign(result.metrics, { conditionalMatchFrequency: matchNext.frequency, conditionalDifferFrequency: matchNext.frequency === null ? null : 1 - matchNext.frequency });
+        result.observations.conditionalTransitionCount = matchNext.count;
         const exactRepeat = lastDigit === null ? 0 : dist.counts[lastDigit];
-        result.findings.push(`Last digit ${lastDigit ?? 'unavailable'} appeared ${exactRepeat} times in the full sample; empirical repeat frequency is descriptive, not a next-tick forecast.`);
+        result.findings.push(`Last digit ${lastDigit ?? 'unavailable'} appeared ${exactRepeat} times in the full sample.`);
+        result.findings.push(`After digit ${lastDigit ?? '—'}, historical next digit matched ${matchNext.frequency === null ? 'unavailable' : (matchNext.frequency * 100).toFixed(1) + '%'} (${matchNext.count} transitions).`);
     }
     result.findings.push(
         `Digit entropy: ${dist.entropy.toFixed(3)} bits (10-digit maximum ${Math.log2(10).toFixed(3)}); normalized ${(dist.entropy / Math.log2(10) * 100).toFixed(1)}%.`,

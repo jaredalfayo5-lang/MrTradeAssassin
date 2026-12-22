@@ -32,10 +32,12 @@ describe('independent contract intelligence', () => {
     });
 
     it('applies a selected over/under barrier and excludes exact matches', () => {
-        const result = analyzeContractFamily('R_100', 'over-under', [100.1, 100.2, 100.3, 100.4, 100.5, 100.6, 100.7, 100.8, 100.9, 101.0].map(value => value), 1, now, now, 4);
+        const barrierSample = Array.from({ length: 5000 }, (_, index) => 100 + (index % 10) / 10);
+        const result = analyzeContractFamily('R_100', 'over-under', barrierSample, 1, now, now, 4);
+        expect(result.status).toBe('READY');
         expect(result.observations.barrier).toBe(4);
         expect(result.metrics.overBarrierFrequency).toBe(0.5);
-        expect(result.metrics.underBarrierFrequency).toBe(0.3);
+        expect(result.metrics.underBarrierFrequency).toBe(0.4);
     });
 
     it('never grants signal authority to descriptive statistics', () => {

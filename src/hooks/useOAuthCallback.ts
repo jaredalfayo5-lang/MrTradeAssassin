@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { clearCSRFToken, validateCSRFToken } from '@/components/shared/utils/config/config';
+import { validateCSRFToken } from '@/components/shared/utils/config/config';
 import { clearAuthData } from '@/utils/auth-utils';
 
 /**
@@ -137,8 +137,8 @@ export const useOAuthCallback = (): OAuthCallbackResult => {
             return;
         }
 
-        // CSRF validation passed
-        clearCSRFToken();
+        // Keep the CSRF state until the token exchange succeeds. If the browser
+        // reloads while the network is unavailable, the callback can be resumed.
 
         // Validate that we have the authorization code
         if (!code) {

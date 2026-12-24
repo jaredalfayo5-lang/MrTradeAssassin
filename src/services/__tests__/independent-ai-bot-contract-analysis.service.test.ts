@@ -66,8 +66,8 @@ describe('contract-specific independent bot analysis', () => {
 
     it('gives the acceleration specialist a temporal digit-shift gate', () => {
         const risingDigits = [
-            ...Array.from({ length: 500 }, (_, index) => 100 + (index % 3) / 100),
-            ...Array.from({ length: 500 }, (_, index) => 100.06 + (index % 4) / 100),
+            ...Array.from({ length: 900 }, (_, index) => 100 + (index % 10) / 100),
+            ...Array.from({ length: 100 }, () => 100.09),
         ];
         const result = analyzeIndependentBotContract('acceleration', risingDigits, 2);
         expect(result.metrics).toHaveProperty('digitMeanAcceleration');
@@ -177,7 +177,8 @@ describe('contract-specific independent bot analysis', () => {
 
     it('never grants execution authority from historical frequencies', () => {
         const result = analyzeIndependentBotContract('support-resistance', quotes, 2);
-        expect(result.empiricalFrequency).not.toBeNull();
+        expect(result.contractType).toBeNull();
+        expect(result.empiricalFrequency).toBeNull();
         expect(result.signalAuthority).toBe(false);
     });
 });

@@ -29,6 +29,23 @@ describe('15 independent AI analysis specialists', () => {
         expect(results.every(result => result.bias === 'UNAVAILABLE')).toBe(true);
     });
 
+    it('detects a two-tick breakout beyond the prior range without including the breakout ticks in that range', () => {
+        const breakoutQuotes = Array.from({ length: 5000 }, () => 100);
+        breakoutQuotes[4998] = 101;
+        breakoutQuotes[4999] = 102;
+        const results = analyzeIndependentAIBots('R_100', breakoutQuotes, now, now);
+        const breakout = results.find(result => result.id === 'breakout');
+        expect(breakout?.bias).toBe('UP');
+        expect(breakout?.metrics.breakoutPersistence).toBe(1);
+    });
+
+    it('does not label a flat market as an oversold stochastic setup', () => {
+        const flat = analyzeIndependentAIBots('R_100', Array.from({ length: 5000 }, () => 100), now, now);
+        const stochastic = flat.find(result => result.id === 'stochastic-cycle');
+        expect(stochastic?.bias).toBe('NEUTRAL');
+        expect(stochastic?.metrics.stochasticK).toBe(50);
+    });
+
     it('keeps specialist calculations distinct rather than copying one shared score', () => {
         const results = analyzeIndependentAIBots('R_100', quotes, now, now);
         const metricKeys = results.map(result => Object.keys(result.metrics).sort().join(','));

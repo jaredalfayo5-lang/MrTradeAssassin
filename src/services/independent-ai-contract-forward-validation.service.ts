@@ -53,23 +53,30 @@ function wilsonLower(hits: number, total: number): number {
 export function observeIndependentContractTick(
     assessment: IndependentContractAssessment, symbol: string, quote: number, tickTime: number, pipSize: number,
 ): void {
-    if (!assessment.contractType || assessment.status !== 'READY' || !Number.isFinite(quote) || !Number.isFinite(tickTime)) return;
+    if (assessment.status !== 'READY' || !Number.isFinite(quote) || !Number.isFinite(tickTime)) return;
     const state = load();
-    if (tickTime <= (state.lastTick[symbol] || 0)) return;
-    state.lastTick[symbol] = tickTime;
-    const previous = state.pending.filter(item => item.symbol === symbol && item.botId === assessment.botId);
-    for (const item of previous) {
-        if (tickTime <= item.issuedAt) continue;
-        const outcome = didWin(item, quote, pipSize);
-        if (outcome === null) continue;
-        const stats = state.stats[item.key] || { settled: 0, hits: 0, misses: 0 };
-        stats.settled += 1;
-        if (outcome) stats.hits += 1; else stats.misses += 1;
-        state.stats[item.key] = stats;
-        state.pending = state.pending.filter(candidate => candidate !== item);
+    const streamKey = symbol + '|' + assessment.botId;
+    if (tickTime <= (state.lastTick[streamKey] || 0)) return;
+    state.lastTick[streamKey] = tickTime;
+
+    // A one-tick contract has exactly one outstanding forecast per bot/market.
+    // Settle that forecast once, then optionally freeze the new candidate.
+    const previousIndex = state.pending.findIndex(item => item.symbol === symbol && item.botId === assessment.botId);
+    if (previousIndex >= 0) {
+        const previous = state.pending[previousIndex];
+        const outcome = tickTime > previous.issuedAt ? didWin(previous, quote, pipSize) : null;
+        state.pending.splice(previousIndex, 1);
+        if (outcome !== null) {
+            const stats = state.stats[previous.key] || { settled: 0, hits: 0, misses: 0 };
+            stats.settled += 1;
+            if (outcome) stats.hits += 1; else stats.misses += 1;
+            state.stats[previous.key] = stats;
+        }
     }
-    const key = keyOf(assessment.botId, symbol, assessment.contractType, assessment.barrier);
-    state.pending.push({ key, botId: assessment.botId, symbol, contractType: assessment.contractType, barrier: assessment.barrier, issuedAt: tickTime, referenceQuote: quote });
+    if (assessment.contractType) {
+        const key = keyOf(assessment.botId, symbol, assessment.contractType, assessment.barrier);
+        state.pending.push({ key, botId: assessment.botId, symbol, contractType: assessment.contractType, barrier: assessment.barrier, issuedAt: tickTime, referenceQuote: quote });
+    }
     if (state.pending.length > 2500) state.pending.splice(0, state.pending.length - 2500);
     persist();
 }

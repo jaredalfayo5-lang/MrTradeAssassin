@@ -17,7 +17,7 @@ const tickObservers = new Set<(symbol: string, quote: number, tickTime: number) 
 /** Subscribe to every accepted live tick from the multi-market feed. */
 export function subscribeIndependentDerivTickObserver(observer: (symbol: string, quote: number, tickTime: number) => void): () => void {
     tickObservers.add(observer);
-    return () => tickObservers.delete(observer);
+    return () => { tickObservers.delete(observer); };
 }
 let warmPromise: Promise<void> | null = null;
 

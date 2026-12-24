@@ -169,11 +169,36 @@ function overUnderAssessment(botId: IndependentBotId, digits: number[]): Indepen
 function matchesDiffersAssessment(botId: IndependentBotId, digits: number[]): IndependentContractAssessment {
     const window = digits.slice(-1000);
     const counts = Array.from({ length: 10 }, (_, digit) => window.filter(value => value === digit).length);
-    const target = botId === 'macd-momentum'
-        ? counts.reduce((best, count, index) => count > counts[best] ? index : best, 0)
-        : botId === 'swing-structure'
-            ? counts.reduce((best, count, index) => count < counts[best] ? index : best, 0)
-            : counts.reduce((best, count, index) => Math.abs(count - mean(counts)) > Math.abs(counts[best] - mean(counts)) ? index : best, 0);
+    const recent = window.slice(-100);
+    const prior = window.slice(-200, -100);
+    const recentCounts = Array.from({ length: 10 }, (_, digit) => recent.filter(value => value === digit).length);
+    const priorCounts = Array.from({ length: 10 }, (_, digit) => prior.filter(value => value === digit).length);
+    let target = 0;
+    let strategyMetric = 0;
+    if (botId === 'macd-momentum') {
+        // Digit-frequency momentum: choose the digit with the largest positive
+        // change in occurrence rate between consecutive 100-tick windows.
+        const deltas = recentCounts.map((count, digit) =>
+            count / Math.max(1, recent.length) - priorCounts[digit] / Math.max(1, prior.length));
+        target = deltas.reduce((best, value, index) => value > deltas[best] ? index : best, 0);
+        strategyMetric = deltas[target];
+    } else if (botId === 'swing-structure') {
+        // Recurrence structure: a repeated terminal digit defines the structure;
+        // otherwise use the most recurrent digit in the short swing window.
+        const lastDigit = window[window.length - 1];
+        let terminalRun = 1;
+        for (let index = window.length - 2; index >= 0 && window[index] === lastDigit; index--) terminalRun++;
+        target = terminalRun >= 2
+            ? lastDigit
+            : recentCounts.reduce((best, count, index) => count > recentCounts[best] ? index : best, 0);
+        strategyMetric = terminalRun;
+    } else {
+        // Price-channel proxy: identify the centre digit of the recent channel
+        // and measure how often price finishes on that centre digit.
+        const sortedRecent = [...recent].sort((a, b) => a - b);
+        target = sortedRecent[Math.floor(sortedRecent.length / 2)] ?? 0;
+        strategyMetric = (Math.max(...recent) - Math.min(...recent));
+    }
     const matchFrequency = counts[target] / Math.max(1, window.length);
     const contractType: IndependentContractType = matchFrequency >= .5 ? 'DIGITMATCH' : 'DIGITDIFF';
     const contractFrequency = contractType === 'DIGITMATCH' ? matchFrequency : 1 - matchFrequency;
@@ -183,7 +208,7 @@ function matchesDiffersAssessment(botId: IndependentBotId, digits: number[]): In
         evidenceIndex: clamp(Math.abs(contractFrequency - .5) * 100),
         empiricalFrequency: contractFrequency, signalAuthority: false,
         explanation: `Target digit ${target} appeared ${counts[target]} times (${(matchFrequency * 100).toFixed(1)}%) in the last ${window.length} ticks; the selected ${contractType === 'DIGITMATCH' ? 'MATCH' : 'DIFFERS'} event had ${(contractFrequency * 100).toFixed(1)}% historical frequency. This is not a next-tick probability.`,
-        metrics: { targetDigit: target, targetCount: counts[target], targetFrequency: matchFrequency, expectedUniformCount: window.length / 10, digitEntropy: -counts.reduce((sum, count) => { const p = count / Math.max(1, window.length); return sum + (p > 0 ? p * Math.log2(p) : 0); }, 0) },
+        metrics: { targetDigit: target, targetCount: counts[target], targetFrequency: matchFrequency, expectedUniformCount: window.length / 10, strategyMetric, recentTargetCount: recentCounts[target], priorTargetCount: priorCounts[target], digitEntropy: -counts.reduce((sum, count) => { const p = count / Math.max(1, window.length); return sum + (p > 0 ? p * Math.log2(p) : 0); }, 0) },
     };
 }
 

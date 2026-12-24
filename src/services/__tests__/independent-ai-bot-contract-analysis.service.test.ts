@@ -7,7 +7,7 @@ import {
 import { INDEPENDENT_BOT_CONTRACT_ASSIGNMENTS } from '../independent-ai-bot-contract-assignments.service';
 
 describe('contract-specific independent bot analysis', () => {
-    const quotes = Array.from({ length: 1000 }, (_, index) => 100 + ((index % 10) / 100));
+    const quotes = Array.from({ length: 6000 }, (_, index) => 100 + ((index % 10) / 100));
 
     it('extracts the final displayed decimal digit using market precision', () => {
         expect(extractDerivLastDigits([123.41, 123.42, 123.49], 2)).toEqual([1, 2, 9]);

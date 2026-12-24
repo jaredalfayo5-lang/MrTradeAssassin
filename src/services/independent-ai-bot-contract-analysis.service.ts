@@ -85,15 +85,23 @@ function parityAssessment(botId: IndependentBotId, digits: number[]): Independen
 function overUnderAssessment(botId: IndependentBotId, digits: number[]): IndependentContractAssessment {
     const window = digits.slice(-1000);
     const counts = Array.from({ length: 10 }, (_, digit) => window.filter(value => value === digit).length);
-    const barrierCandidates = Array.from({ length: 8 }, (_, index) => index + 1);
-    const candidates = barrierCandidates.flatMap(barrier => {
-        const over = window.filter(digit => digit > barrier).length / Math.max(1, window.length);
-        const under = window.filter(digit => digit < barrier).length / Math.max(1, window.length);
-        return [
-            { type: 'DIGITOVER' as const, barrier, frequency: over },
-            { type: 'DIGITUNDER' as const, barrier, frequency: under },
-        ];
-    });
+    // Deriv's valid barrier domains differ by contract: OVER accepts 0–8,
+    // while UNDER accepts 1–9. Keep candidates inside the API's contract rules.
+    const candidates = [
+        ...Array.from({ length: 9 }, (_, barrier) => ({
+            type: 'DIGITOVER' as const,
+            barrier,
+            frequency: window.filter(digit => digit > barrier).length / Math.max(1, window.length),
+        })),
+        ...Array.from({ length: 9 }, (_, index) => {
+            const barrier = index + 1;
+            return {
+                type: 'DIGITUNDER' as const,
+                barrier,
+                frequency: window.filter(digit => digit < barrier).length / Math.max(1, window.length),
+            };
+        }),
+    ];
     let selected = candidates[0];
     if (botId === 'mean-reversion') {
         const expected = mean(counts);

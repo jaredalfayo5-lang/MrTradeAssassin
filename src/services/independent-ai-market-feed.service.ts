@@ -13,6 +13,13 @@ let listener: any = null;
 let subscriptionId = '';
 const watchedSymbols = new Set<string>();
 const tickObservers = new Set<(symbol: string, quote: number, tickTime: number) => void>();
+// Deriv tick.epoch is second-resolution; use a monotonic local receive time so
+// distinct ticks arriving within the same second are never discarded.
+let lastReceivedTickAt = 0;
+const nextReceivedTickAt = (): number => {
+    lastReceivedTickAt = Math.max(Date.now(), lastReceivedTickAt + 1);
+    return lastReceivedTickAt;
+};
 
 /** Subscribe to every accepted live tick from the multi-market feed. */
 export function subscribeIndependentDerivTickObserver(observer: (symbol: string, quote: number, tickTime: number) => void): () => void {
@@ -81,9 +88,9 @@ export async function watchIndependentDerivMarkets(markets: IndependentDerivMark
             if (data?.msg_type !== 'tick' || !data?.tick?.symbol) return;
             const symbol = String(data.tick.symbol);
             if (!watchedSymbols.has(symbol)) return;
-            const epochMs = Number(data.tick.epoch) * 1000;
             const quote = Number(data.tick.quote);
-            const tickTime = Number.isFinite(epochMs) ? epochMs : Date.now();
+            if (!Number.isFinite(quote) || quote <= 0) return;
+            const tickTime = nextReceivedTickAt();
             appendSuperAITick(symbol, quote, undefined, tickTime);
             tickObservers.forEach(observer => { try { observer(symbol, quote, tickTime); } catch { /* isolate observer failures */ } });
         });
@@ -101,7 +108,8 @@ export async function watchIndependentDerivMarkets(markets: IndependentDerivMark
         subscriptionId = String(response?.subscription?.id || '');
         if (response?.tick?.symbol) {
             const tick = response.tick;
-            appendSuperAITick(String(tick.symbol), Number(tick.quote), undefined, Number(tick.epoch) * 1000 || Date.now());
+            const quote = Number(tick.quote);
+            if (Number.isFinite(quote) && quote > 0) appendSuperAITick(String(tick.symbol), quote, undefined, nextReceivedTickAt());
         }
     } else if (added.length && subscriptionId) {
         const response: any = await doUntilDone(

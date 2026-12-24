@@ -111,18 +111,39 @@ describe('contract-specific independent bot analysis', () => {
     it('uses the valid zero barrier for DIGITOVER when appropriate', () => {
         const allNines = Array.from({ length: 6000 }, () => 100.09);
         const result = analyzeIndependentBotContract('support-resistance', allNines, 2);
-        expect(result.contractType).toBe('DIGITOVER');
-        expect(result.barrier).toBe('0');
-        expect(result.empiricalFrequency).toBe(1);
+        expect(result.contractType).toBeNull();
+        expect(result.barrier).toBeUndefined();
+        expect(result.empiricalFrequency).toBeNull();
     });
 
     it('keeps DIGITUNDER candidates within the valid one-to-nine barrier range', () => {
         const allZeros = Array.from({ length: 6000 }, () => 100.00);
         const result = analyzeIndependentBotContract('support-resistance', allZeros, 2);
-        expect(result.contractType).toBe('DIGITUNDER');
-        expect(Number(result.barrier)).toBeGreaterThanOrEqual(1);
-        expect(Number(result.barrier)).toBeLessThanOrEqual(9);
-        expect(result.empiricalFrequency).toBe(1);
+        expect(result.contractType).toBeNull();
+        expect(result.barrier).toBeUndefined();
+        expect(result.empiricalFrequency).toBeNull();
+    });
+
+    it('withholds mean-reversion and support/resistance candidates without temporal deviation', () => {
+        const stable = Array.from({ length: 1000 }, (_, index) => 100 + ((index % 10) / 100));
+        const meanReversion = analyzeIndependentBotContract('mean-reversion', stable, 2);
+        const supportResistance = analyzeIndependentBotContract('support-resistance', stable, 2);
+        expect(meanReversion.contractType).toBeNull();
+        expect(supportResistance.contractType).toBeNull();
+        expect(meanReversion.signalAuthority).toBe(false);
+        expect(supportResistance.signalAuthority).toBe(false);
+    });
+
+    it('requires a recent-versus-baseline barrier shift for support/resistance', () => {
+        const shifted = [
+            ...Array.from({ length: 900 }, (_, index) => 100 + ((index % 10) / 100)),
+            ...Array.from({ length: 100 }, () => 100.09),
+        ];
+        const result = analyzeIndependentBotContract('support-resistance', shifted, 2);
+        expect(result.contractType).not.toBeNull();
+        expect(result.metrics).toHaveProperty('eventFrequencyShift');
+        expect(Math.abs(result.metrics.eventFrequencyShift ?? 0)).toBeGreaterThanOrEqual(0.12);
+        expect(result.signalAuthority).toBe(false);
     });
 
     it('never grants execution authority from historical frequencies', () => {

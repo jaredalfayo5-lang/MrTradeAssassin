@@ -146,7 +146,15 @@ export default function AssassinSuperBots() {
     React.useEffect(() => {
         if (!isDemo || !activeLoginId || autoStartAttempted.current === activeLoginId) return;
         autoStartAttempted.current = activeLoginId;
-        void startAllDemoBots();
+        setError('');
+        setAutoStartStatus('Demo account verified. Preparing all four bots with a 15-second live-data warm-up…');
+        void engine.startAllBots(15000).then(() => {
+            setAutoStartStatus('All four contract bots armed after the 15-second demo warm-up. Waiting for approved, fresh signals.');
+        }).catch((reason: any) => {
+            const message = reason?.message || 'Unable to start all demo bots.';
+            setAutoStartStatus(message);
+            setError(message);
+        });
     }, [engine, isDemo, activeLoginId]);
 
     return (

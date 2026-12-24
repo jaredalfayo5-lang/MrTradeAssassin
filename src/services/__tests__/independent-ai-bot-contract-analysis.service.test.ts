@@ -38,6 +38,13 @@ describe('contract-specific independent bot analysis', () => {
         expect(result.signalAuthority).toBe(false);
     });
 
+    it('selects DIFFERS when the target digit is historically less frequent than non-matches', () => {
+        const result = analyzeIndependentBotContract('macd-momentum', quotes, 2);
+        expect(result.contractType).toBe('DIGITDIFF');
+        expect(result.empiricalFrequency).toBeCloseTo(0.9, 5);
+        expect(result.signalAuthority).toBe(false);
+    });
+
     it('never grants execution authority from historical frequencies', () => {
         const result = analyzeIndependentBotContract('support-resistance', quotes, 2);
         expect(result.empiricalFrequency).not.toBeNull();

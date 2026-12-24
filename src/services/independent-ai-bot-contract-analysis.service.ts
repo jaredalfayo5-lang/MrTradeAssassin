@@ -139,8 +139,8 @@ function overUnderAssessment(botId: IndependentBotId, digits: number[]): Indepen
         if (Math.abs(acceleration) >= threshold) {
             const barrier = 4;
             selected = acceleration > 0
-                ? candidates.find(item => item.type === 'DIGITOVER' && item.barrier === barrier)!
-                : candidates.find(item => item.type === 'DIGITUNDER' && item.barrier === barrier + 1)!;
+                ? { type: 'DIGITOVER', barrier, frequency: recent.filter(digit => digit > barrier).length / Math.max(1, recent.length) }
+                : { type: 'DIGITUNDER', barrier: barrier + 1, frequency: recent.filter(digit => digit < barrier + 1).length / Math.max(1, recent.length) };
         } else {
             selected = { ...selected, frequency: 0.5 };
         }

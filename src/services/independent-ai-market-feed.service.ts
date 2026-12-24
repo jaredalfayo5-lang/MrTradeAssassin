@@ -12,6 +12,13 @@ let catalogPromise: Promise<IndependentDerivMarket[]> | null = null;
 let listener: any = null;
 let subscriptionId = '';
 const watchedSymbols = new Set<string>();
+const tickObservers = new Set<(symbol: string, quote: number, tickTime: number) => void>();
+
+/** Subscribe to every accepted live tick from the multi-market feed. */
+export function subscribeIndependentDerivTickObserver(observer: (symbol: string, quote: number, tickTime: number) => void): () => void {
+    tickObservers.add(observer);
+    return () => tickObservers.delete(observer);
+}
 let warmPromise: Promise<void> | null = null;
 
 const decimalsFromPip = (value: unknown): number => {
@@ -75,7 +82,10 @@ export async function watchIndependentDerivMarkets(markets: IndependentDerivMark
             const symbol = String(data.tick.symbol);
             if (!watchedSymbols.has(symbol)) return;
             const epochMs = Number(data.tick.epoch) * 1000;
-            appendSuperAITick(symbol, Number(data.tick.quote), undefined, Number.isFinite(epochMs) ? epochMs : Date.now());
+            const quote = Number(data.tick.quote);
+            const tickTime = Number.isFinite(epochMs) ? epochMs : Date.now();
+            appendSuperAITick(symbol, quote, undefined, tickTime);
+            tickObservers.forEach(observer => { try { observer(symbol, quote, tickTime); } catch { /* isolate observer failures */ } });
         });
     }
     added.forEach(item => watchedSymbols.add(item.symbol));

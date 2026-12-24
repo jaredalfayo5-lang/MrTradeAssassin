@@ -93,6 +93,23 @@ export function getIndependentContractValidation(botId: IndependentBotId, symbol
         executionAuthority: false,
     };
 }
+/** Conservative evidence gate for a future proposal-bound demo executor.
+ * This deliberately does not grant execution authority: the caller must still
+ * verify the assigned contract, freshness, demo account, and live proposal.
+ */
+export function isIndependentContractEvidenceEligible(
+    summary: IndependentContractValidationSummary,
+    proposalBreakEven: number,
+    requiredEdge = 0.03,
+): boolean {
+    if (summary.executionAuthority !== false) return false;
+    if (summary.settled < INDEPENDENT_CONTRACT_VALIDATION_MIN_SAMPLES) return false;
+    if (!Number.isFinite(proposalBreakEven) || proposalBreakEven <= 0 || proposalBreakEven >= 1) return false;
+    if (!Number.isFinite(requiredEdge) || requiredEdge < 0) return false;
+    const lowerBound = summary.lowerConfidenceBound;
+    return lowerBound !== null && Number.isFinite(lowerBound) && lowerBound >= proposalBreakEven + requiredEdge;
+}
+
 export function resetIndependentContractValidation(): void {
     memory = empty();
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* storage unavailable */ }

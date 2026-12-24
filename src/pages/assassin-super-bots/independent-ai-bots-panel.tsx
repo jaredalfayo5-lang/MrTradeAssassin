@@ -6,6 +6,7 @@ import { discoverIndependentDerivMarkets, watchIndependentDerivMarkets, getIndep
 import { analyzeIndependentBotContract } from '@/services/independent-ai-bot-contract-analysis.service';
 import { getIndependentBotContractAssignment } from '@/services/independent-ai-bot-contract-assignments.service';
 import { getIndependentContractValidation, observeIndependentContractTick } from '@/services/independent-ai-contract-forward-validation.service';
+import { getAssassinSuperBotsEngine } from '@/pages/assassin-super-bots/engine';
 
 type MarketOption = { symbol: string; display_name: string };
 const number = (value: number | null) => value === null || !Number.isFinite(value) ? '—' : value.toFixed(3);
@@ -60,6 +61,9 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
         marketAnalyses.forEach(bot => {
             const assessment = analyzeIndependentBotContract(bot.id, marketData.quotes, market.pip_size);
             observeIndependentContractTick(assessment, tickSymbol, quote, tickTime, market.pip_size);
+            void getAssassinSuperBotsEngine().executeIndependentSpecialistDemoTrade(assessment, { symbol: market.symbol, display_name: market.display_name, pip_size: market.pip_size }, tickTime).catch(error => {
+                if (import.meta.env.DEV) console.debug('[Independent specialist] Demo execution gated:', error instanceof Error ? error.message : error);
+            });
         });
     }), [catalog]);
     React.useEffect(() => { if (data?.lastTickAt && data.lastQuote) recordIndependentAIPerformance(analyses, data.lastQuote, data.lastTickAt); }, [symbol, data?.lastTickAt, data?.lastQuote, analyses]);
@@ -94,13 +98,13 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
                             <span>{contract.status} · Candidate: {contract.contractType || 'HOLD'}{contract.barrier !== undefined ? ` · Barrier ${contract.barrier}` : ''}</span>
                             <span>Historical frequency: {contract.empiricalFrequency === null ? '—' : (contract.empiricalFrequency * 100).toFixed(1) + '%'} · Evidence index: {number(contract.evidenceIndex)}</span>
                             <span>{contract.explanation}</span>
-                            {contract.contractType && (() => { const validation = getIndependentContractValidation(bot.id, symbol, contract.contractType!, contract.barrier); return <span>FORWARD TEST: {validation.settled} settled · {validation.hitRate === null ? 'collecting' : (validation.hitRate * 100).toFixed(1) + '% hit rate'} · 95% lower bound {validation.lowerConfidenceBound === null ? '—' : (validation.lowerConfidenceBound * 100).toFixed(1) + '%'} · OBSERVATION ONLY</span>; })()}
+                            {contract.contractType && (() => { const validation = getIndependentContractValidation(bot.id, symbol, contract.contractType!, contract.barrier); return <span>FORWARD TEST: {validation.settled} settled · {validation.hitRate === null ? 'collecting' : (validation.hitRate * 100).toFixed(1) + '% hit rate'} · 95% lower bound {validation.lowerConfidenceBound === null ? '—' : (validation.lowerConfidenceBound * 100).toFixed(1) + '%'} · DEMO GATE: 500+ outcomes + proposal edge required</span>; })()}
                         </div>
                         <div className="as-independent-bias"><span>PRICE BIAS</span><strong>{bot.bias}</strong><span className="as-independent-score">PRICE INDEX {number(bot.score)}</span></div>
                         <div className="as-independent-explanation">{bot.explanation}</div>
                         <div className="as-independent-metrics">{Object.entries(contract.metrics).slice(0, 4).map(([key, value]) => <div key={key}><span>{key.replace(/[A-Z]/g, match => ' ' + match).toUpperCase()}</span><b>{number(value)}</b></div>)}</div>
                         <div className="as-independent-explanation">DIRECTIONAL ALIGNMENT {getIndependentAIPerformance(bot.id).map(item => `${item.horizonMs / 1000}s: ${item.alignmentRate === null ? '—' : Math.round(item.alignmentRate * 100) + '%'} (${item.observations})`).join(' · ')}</div>
-                        <div className="as-intel-authority">DEMO EXECUTION LOCKED · FORWARD TEST IS ADVISORY ONLY</div>
+                        <div className="as-intel-authority">DEMO EXECUTION · 500-OUTCOME FORWARD-VALIDATION GATE</div>
                     </article>;
                 })}
             </div>

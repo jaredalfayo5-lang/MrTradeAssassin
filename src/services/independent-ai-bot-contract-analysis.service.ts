@@ -108,24 +108,70 @@ function overUnderAssessment(botId: IndependentBotId, digits: number[]): Indepen
         }),
     ];
     let selected = candidates[0];
+    const recent = window.slice(-100);
+    const baseline = window.slice(-1000, -100);
+    const recentMean = mean(recent);
+    const baselineMean = mean(baseline);
     if (botId === 'mean-reversion') {
-        const expected = mean(counts);
-        const digit = counts.reduce((best, count, index) => count < counts[best] ? index : best, 0);
-        selected = candidates.filter(item => item.barrier === digit || item.barrier === digit + 1).sort((a, b) => b.frequency - a.frequency)[0] || selected;
+        const deviation = recentMean - baselineMean;
+        const threshold = 0.6;
+        if (deviation > threshold) {
+            selected = { type: 'DIGITUNDER', barrier: 6, frequency: recent.filter(digit => digit < 6).length / Math.max(1, recent.length) };
+        } else if (deviation < -threshold) {
+            selected = { type: 'DIGITOVER', barrier: 3, frequency: recent.filter(digit => digit > 3).length / Math.max(1, recent.length) };
+        }
+        const ready = Math.abs(deviation) >= threshold;
         return {
-            botId, family: 'OVER_UNDER', contractType: selected.type, barrier: String(selected.barrier), status: 'READY',
-            sampleSize: window.length, evidenceIndex: clamp(Math.abs(counts[digit] - expected) / Math.max(1, expected) * 30),
-            empiricalFrequency: selected.frequency, signalAuthority: false,
-            explanation: `Digit ${digit} is the least frequent observed digit (${counts[digit]} hits); selected barrier frequency is historical only.`,
-            metrics: { ...Object.fromEntries(counts.map((count, index) => [`digit${index}Count`, count])), selectedBarrier: selected.barrier, selectedFrequency: selected.frequency },
+            botId, family: 'OVER_UNDER', contractType: ready ? selected.type : null,
+            barrier: ready ? String(selected.barrier) : undefined, status: 'READY',
+            sampleSize: window.length, evidenceIndex: clamp(Math.abs(deviation) * 20),
+            empiricalFrequency: ready ? selected.frequency : null, signalAuthority: false,
+            explanation: ready
+                ? `Recent mean digit level deviates from the preceding baseline by ${deviation.toFixed(2)}; a mean-reversion candidate is nominated for observation only.`
+                : `Recent mean digit deviation is ${deviation.toFixed(2)}, below the ${threshold.toFixed(2)} mean-reversion threshold; no candidate emitted.`,
+            metrics: { recentDigitMean: recentMean, baselineDigitMean: baselineMean, meanDeviation: deviation, meanReversionThreshold: threshold, selectedBarrier: ready ? selected.barrier : null, selectedFrequency: ready ? selected.frequency : null },
         };
     }
     if (botId === 'support-resistance') {
-        selected = candidates.sort((a, b) => b.frequency - a.frequency)[0];
+        const recentRates = candidates.map(item => item.type === 'DIGITOVER'
+            ? recent.filter(digit => digit > item.barrier).length / Math.max(1, recent.length)
+            : recent.filter(digit => digit < item.barrier).length / Math.max(1, recent.length));
+        const baselineRates = candidates.map(item => item.type === 'DIGITOVER'
+            ? baseline.filter(digit => digit > item.barrier).length / Math.max(1, baseline.length)
+            : baseline.filter(digit => digit < item.barrier).length / Math.max(1, baseline.length));
+        const changes = recentRates.map((rate, index) => rate - baselineRates[index]);
+        const bestIndex = changes.reduce((best, value, index) => Math.abs(value) > Math.abs(changes[best]) ? index : best, 0);
+        const threshold = 0.12;
+        selected = candidates[bestIndex];
+        const change = changes[bestIndex];
+        const ready = Math.abs(change) >= threshold;
+        return {
+            botId, family: 'OVER_UNDER', contractType: ready ? selected.type : null,
+            barrier: ready ? String(selected.barrier) : undefined, status: 'READY',
+            sampleSize: window.length, evidenceIndex: clamp(Math.abs(change) * 200),
+            empiricalFrequency: ready ? recentRates[bestIndex] : null, signalAuthority: false,
+            explanation: ready
+                ? `Barrier ${selected.barrier} event frequency changed by ${(change * 100).toFixed(1)} percentage points versus baseline; this is a structural observation, not a forecast.`
+                : `No barrier showed the required ${(threshold * 100).toFixed(0)}-point recent-versus-baseline change; no candidate emitted.`,
+            metrics: { selectedBarrier: ready ? selected.barrier : null, recentEventFrequency: recentRates[bestIndex], baselineEventFrequency: baselineRates[bestIndex], eventFrequencyShift: change, shiftThreshold: threshold },
+        };
     } else if (botId === 'cci-cycle') {
-        const expected = window.length / 10;
-        const digit = counts.reduce((best, count, index) => Math.abs(count - expected) > Math.abs(counts[best] - expected) ? index : best, 0);
-        selected = candidates.filter(item => item.barrier === digit || item.barrier === digit + 1).sort((a, b) => b.frequency - a.frequency)[0] || selected;
+        const deviation = recentMean - 4.5;
+        const threshold = 1.0;
+        const ready = Math.abs(deviation) >= threshold;
+        selected = deviation > 0
+            ? { type: 'DIGITUNDER', barrier: 6, frequency: recent.filter(digit => digit < 6).length / Math.max(1, recent.length) }
+            : { type: 'DIGITOVER', barrier: 3, frequency: recent.filter(digit => digit > 3).length / Math.max(1, recent.length) };
+        return {
+            botId, family: 'OVER_UNDER', contractType: ready ? selected.type : null,
+            barrier: ready ? String(selected.barrier) : undefined, status: 'READY',
+            sampleSize: window.length, evidenceIndex: clamp(Math.abs(deviation) * 15),
+            empiricalFrequency: ready ? selected.frequency : null, signalAuthority: false,
+            explanation: ready
+                ? `Recent digit oscillator proxy is ${deviation.toFixed(2)} from its neutral midpoint; cycle candidate is observation-only.`
+                : `Recent digit oscillator proxy is ${deviation.toFixed(2)}, inside the neutral band; no candidate emitted.`,
+            metrics: { recentDigitMean: recentMean, neutralDigitMean: 4.5, oscillatorDeviation: deviation, oscillatorThreshold: threshold, selectedBarrier: ready ? selected.barrier : null },
+        };
     } else {
         // Acceleration specialist: compare the change in mean last digit across
         // consecutive windows, rather than selecting a barrier from the full

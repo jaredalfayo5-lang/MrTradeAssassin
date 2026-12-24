@@ -1,5 +1,5 @@
-import { analyzeIndependentAIBots } from './independent-ai-bots.service';
-import { getIndependentAIPerformance, recordIndependentAIPerformance, resetIndependentAIPerformanceForTests } from './independent-ai-performance.service';
+import { analyzeIndependentAIBots } from '../independent-ai-bots.service';
+import { getIndependentAIPerformance, recordIndependentAIPerformance, resetIndependentAIPerformanceForTests } from '../independent-ai-performance.service';
 
 describe('independent AI observed-bias performance', () => {
     beforeEach(() => resetIndependentAIPerformanceForTests());

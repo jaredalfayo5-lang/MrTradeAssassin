@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import {
+    analyzeIndependentBotContract,
+    extractDerivLastDigits,
+    isAssessmentContractFamilyValid,
+} from '../independent-ai-bot-contract-analysis.service';
+import { INDEPENDENT_BOT_CONTRACT_ASSIGNMENTS } from '../independent-ai-bot-contract-assignments.service';
+
+describe('contract-specific independent bot analysis', () => {
+    const quotes = Array.from({ length: 1000 }, (_, index) => 100 + ((index % 10) / 100));
+
+    it('extracts the final displayed decimal digit using market precision', () => {
+        expect(extractDerivLastDigits([123.41, 123.42, 123.49], 2)).toEqual([1, 2, 9]);
+    });
+
+    it('returns a family-correct assessment for every assigned specialist', () => {
+        for (const assignment of INDEPENDENT_BOT_CONTRACT_ASSIGNMENTS) {
+            const result = analyzeIndependentBotContract(assignment.botId, quotes, 2);
+            expect(result.family).toBe(assignment.family);
+            expect(result.status).toBe('READY');
+            expect(result.signalAuthority).toBe(false);
+            expect(isAssessmentContractFamilyValid(result)).toBe(true);
+            if (result.contractType) expect(assignment.allowedContractTypes).toContain(result.contractType);
+        }
+    });
+
+    it('keeps digit specialists on their assigned contract family', () => {
+        expect(analyzeIndependentBotContract('tick-sequence', quotes, 2).family).toBe('EVEN_ODD');
+        expect(analyzeIndependentBotContract('mean-reversion', quotes, 2).family).toBe('OVER_UNDER');
+        expect(analyzeIndependentBotContract('macd-momentum', quotes, 2).family).toBe('MATCHES_DIFFERS');
+        expect(analyzeIndependentBotContract('trend', quotes, 2).family).toBe('RISE_FALL');
+    });
+
+    it('withholds a digit contract assessment until enough ticks are available', () => {
+        const result = analyzeIndependentBotContract('tick-sequence', quotes.slice(0, 499), 2);
+        expect(result.status).toBe('WARMING_UP');
+        expect(result.contractType).toBeNull();
+        expect(result.signalAuthority).toBe(false);
+    });
+
+    it('never grants execution authority from historical frequencies', () => {
+        const result = analyzeIndependentBotContract('support-resistance', quotes, 2);
+        expect(result.empiricalFrequency).not.toBeNull();
+        expect(result.signalAuthority).toBe(false);
+    });
+});

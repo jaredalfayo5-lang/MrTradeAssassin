@@ -46,6 +46,19 @@ describe('contract-specific independent bot analysis', () => {
         expect(analyzeIndependentBotContract('macd-momentum', quotes, 2).family).toBe('MATCHES_DIFFERS');
         expect(analyzeIndependentBotContract('trend', quotes, 2).family).toBe('RISE_FALL');
     });
+    it('gives the acceleration specialist a temporal digit-shift gate', () => {
+        const risingDigits = [
+            ...Array.from({ length: 500 }, (_, index) => 100 + (index % 3) / 100),
+            ...Array.from({ length: 500 }, (_, index) => 100.06 + (index % 4) / 100),
+        ];
+        const result = analyzeIndependentBotContract('acceleration', risingDigits, 2);
+        expect(result.metrics).toHaveProperty('digitMeanAcceleration');
+        expect(result.metrics.digitMeanAcceleration).toBeGreaterThan(0.35);
+        expect(result.contractType).toBe('DIGITOVER');
+        expect(result.barrier).toBe('4');
+        expect(result.signalAuthority).toBe(false);
+    });
+
     it('uses distinct contract-analysis evidence for each rise/fall specialist', () => {
         const trend = analyzeIndependentBotContract('trend', quotes, 2);
         const breakout = analyzeIndependentBotContract('breakout', quotes, 2);

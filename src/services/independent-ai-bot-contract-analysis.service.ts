@@ -107,7 +107,7 @@ function overUnderAssessment(botId: IndependentBotId, digits: number[]): Indepen
             };
         }),
     ];
-    let selected = candidates[0];
+    let selected: (typeof candidates)[number] = candidates[0];
     const recent = window.slice(-100);
     const baseline = window.slice(-1000, -100);
     const recentMean = mean(recent);

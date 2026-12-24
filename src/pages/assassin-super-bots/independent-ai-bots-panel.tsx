@@ -5,6 +5,7 @@ import { getIndependentAIPerformance, recordIndependentAIPerformance } from '@/s
 import { discoverIndependentDerivMarkets, watchIndependentDerivMarkets, getIndependentDerivFeedStatus, type IndependentDerivMarket } from '@/services/independent-ai-market-feed.service';
 import { analyzeIndependentBotContract } from '@/services/independent-ai-bot-contract-analysis.service';
 import { getIndependentBotContractAssignment } from '@/services/independent-ai-bot-contract-assignments.service';
+import { getIndependentContractValidation, observeIndependentContractTick } from '@/services/independent-ai-contract-forward-validation.service';
 
 type MarketOption = { symbol: string; display_name: string };
 const number = (value: number | null) => value === null || !Number.isFinite(value) ? '—' : value.toFixed(3);
@@ -50,6 +51,10 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
         [analyses, data?.quotes, selectedMarket?.pip_size]
     );
     const ready = analyses.filter(item => item.status === 'READY').length;
+    React.useEffect(() => {
+        if (!data?.lastTickAt || !data.lastQuote || !selectedMarket) return;
+        contractAssessments.forEach(assessment => observeIndependentContractTick(assessment, symbol, data.lastQuote!, data.lastTickAt, selectedMarket.pip_size));
+    }, [symbol, data?.lastTickAt, data?.lastQuote, selectedMarket?.pip_size, contractAssessments]);
     React.useEffect(() => { if (data?.lastTickAt && data.lastQuote) recordIndependentAIPerformance(analyses, data.lastQuote, data.lastTickAt); }, [symbol, data?.lastTickAt, data?.lastQuote, analyses]);
     return <>
         <style>{`.as-independent{margin-top:14px}.as-independent-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:14px}.as-independent-summary>div{background:#0a141b;border:1px solid #25443f;border-radius:10px;padding:11px}.as-independent-summary strong{display:block;color:#dfffe8;font-size:20px}.as-independent-summary span{display:block;color:#8ba3a2;font-size:9px;letter-spacing:.6px;margin-top:4px}.as-independent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.as-independent-card{min-width:0;padding:13px;border:1px solid rgba(57,255,20,.18);border-radius:12px;background:linear-gradient(145deg,#12201f,#0a131b)}.as-independent-card-head{display:flex;justify-content:space-between;align-items:center;gap:6px}.as-independent-card h4{font-size:13px;margin:10px 0 4px;color:#e8fff0}.as-independent-card p{font-size:10px;color:#9fb4b1;min-height:28px;margin:0;line-height:1.45}.as-independent-bias{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:9px;background:#ffffff08;border-radius:8px}.as-independent-bias span{font-size:9px;color:#8ba3a2}.as-independent-bias strong{font-size:12px;color:#39ff14}.as-independent-score{margin-left:auto}.as-independent-explanation{font-size:10px;line-height:1.5;color:#bdcbc7;margin-top:9px;min-height:38px}.as-independent-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}.as-independent-metrics>div{background:#ffffff06;border-radius:7px;padding:7px;min-width:0}.as-independent-metrics span{display:block;font-size:8px;color:#829b97;overflow-wrap:anywhere}.as-independent-metrics b{display:block;font-size:10px;color:#e1f8e9;margin-top:3px;overflow-wrap:anywhere}.as-independent-contract{margin-top:10px;padding:9px;border:1px solid #315047;border-radius:8px;background:#07120f}.as-independent-contract strong{display:block;color:#b9ffd0;font-size:11px}.as-independent-contract span{display:block;color:#a4b8b1;font-size:9px;line-height:1.45;margin-top:4px}.as-independent-card .as-intel-authority{margin-top:10px}@media(max-width:900px){.as-independent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.as-independent-grid{grid-template-columns:1fr}.as-independent-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}`}</style>
@@ -82,12 +87,13 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
                             <span>{contract.status} · Candidate: {contract.contractType || 'HOLD'}{contract.barrier !== undefined ? ` · Barrier ${contract.barrier}` : ''}</span>
                             <span>Historical frequency: {contract.empiricalFrequency === null ? '—' : (contract.empiricalFrequency * 100).toFixed(1) + '%'} · Evidence index: {number(contract.evidenceIndex)}</span>
                             <span>{contract.explanation}</span>
+                            {contract.contractType && (() => { const validation = getIndependentContractValidation(bot.id, symbol, contract.contractType!, contract.barrier); return <span>FORWARD TEST: {validation.settled} settled · {validation.hitRate === null ? 'collecting' : (validation.hitRate * 100).toFixed(1) + '% hit rate'} · 95% lower bound {validation.lowerConfidenceBound === null ? '—' : (validation.lowerConfidenceBound * 100).toFixed(1) + '%'} · OBSERVATION ONLY</span>; })()}
                         </div>
                         <div className="as-independent-bias"><span>PRICE BIAS</span><strong>{bot.bias}</strong><span className="as-independent-score">PRICE INDEX {number(bot.score)}</span></div>
                         <div className="as-independent-explanation">{bot.explanation}</div>
                         <div className="as-independent-metrics">{Object.entries(contract.metrics).slice(0, 4).map(([key, value]) => <div key={key}><span>{key.replace(/[A-Z]/g, match => ' ' + match).toUpperCase()}</span><b>{number(value)}</b></div>)}</div>
                         <div className="as-independent-explanation">DIRECTIONAL ALIGNMENT {getIndependentAIPerformance(bot.id).map(item => `${item.horizonMs / 1000}s: ${item.alignmentRate === null ? '—' : Math.round(item.alignmentRate * 100) + '%'} (${item.observations})`).join(' · ')}</div>
-                        <div className="as-intel-authority">DEMO EXECUTION LOCKED · NOT A CALIBRATED FORECAST</div>
+                        <div className="as-intel-authority">DEMO EXECUTION LOCKED · FORWARD TEST IS ADVISORY ONLY</div>
                     </article>;
                 })}
             </div>

@@ -3,6 +3,9 @@ import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { resetAccountTradeHistory, selectOpenAccountTrades } from '@/services/account-trade-scope.service';
 import { appendSuperAITick, getHybridPrediction, loadValidatedSuperAIModels, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import type { IndependentContractAssessment } from '@/services/independent-ai-bot-contract-analysis.service';
+import { getIndependentBotContractAssignment, isContractAllowedForIndependentBot } from '@/services/independent-ai-bot-contract-assignments.service';
+import { getIndependentContractValidation, isIndependentContractEvidenceEligible, type IndependentContractValidationSummary } from '@/services/independent-ai-contract-forward-validation.service';
 
 export type AssassinBotId = 'over-under' | 'even-odd' | 'matches-differs' | 'rise-fall';
 export type ContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITMATCH' | 'DIGITDIFF' | 'CALL' | 'PUT';
@@ -127,6 +130,7 @@ export class AssassinSuperBotsEngine {
     private reconciledLoginId = '';
     private listeners = new Set<(snapshot: EngineSnapshot) => void>();
     private inFlight = new Set<string>();
+    private executedSpecialistSignals = new Set<string>();
     private lastSignalKey = new Map<AssassinBotId, string>();
     private tickRequests: Promise<unknown>[] = [];
     private tickSubscriptionIds: string[] = [];
@@ -279,6 +283,51 @@ export class AssassinSuperBotsEngine {
             // A STOP during concurrent initialization must not tear down another
             // bot's pending startup. The last cancelled request owns final cleanup.
             if (this.pendingBotStarts === 0 && !IDS.some(bot => this.configs[bot].enabled) && this.started) {
+                this.stopMarketFeed();
+                this.emit();
+            }
+        }
+    }
+    /** Arm all four contract bots after a short demo-only live-feed warm-up. */
+    async startAllBots(warmupMs = 15000) {
+        const authenticatedLogin = this.assertDemoAccount();
+        const lossBlock = this.dailyLossBlockReason();
+        if (lossBlock) {
+            this.emergencyStop();
+            this.message = lossBlock;
+            this.emit();
+            throw new Error(lossBlock);
+        }
+        this.pendingBotStarts += 1;
+        try {
+            if (!this.started) {
+                if (!this.startPromise) {
+                    this.startPromise = this.startMarketFeed().finally(() => { this.startPromise = null; });
+                }
+                await this.startPromise;
+            }
+            this.assertDemoAccount(authenticatedLogin);
+            const generation = this.startupGeneration;
+            this.message = 'Demo feed connected. Completing a 15-second live-data warm-up before arming all four contract bots…';
+            this.emit();
+            await new Promise<void>(resolve => setTimeout(resolve, Math.max(10000, Math.min(20000, warmupMs))));
+            this.assertDemoAccount(authenticatedLogin);
+            if (generation !== this.startupGeneration || !this.started) {
+                throw new Error('Demo bot start was cancelled by a stop, disconnect, or account change.');
+            }
+            const finalLossBlock = this.dailyLossBlockReason();
+            if (finalLossBlock) {
+                this.emergencyStop();
+                this.message = finalLossBlock;
+                this.emit();
+                throw new Error(finalLossBlock);
+            }
+            this.configs = Object.fromEntries(IDS.map(id => [id, { ...this.configs[id], enabled: true }])) as Record<AssassinBotId, BotConfig>;
+            this.message = 'All four automated contract bots are armed on the verified demo account. Orders will be placed only when a fresh, approved model signal clears every existing risk and payout gate.';
+            this.emit();
+        } finally {
+            this.pendingBotStarts = Math.max(0, this.pendingBotStarts - 1);
+            if (this.pendingBotStarts === 0 && !IDS.some(id => this.configs[id].enabled) && this.started) {
                 this.stopMarketFeed();
                 this.emit();
             }
@@ -615,7 +664,50 @@ export class AssassinSuperBotsEngine {
             this.emit();
         }
     }
-    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
+    /** Routes one independently validated specialist candidate through the existing demo-only order path. */
+    async executeIndependentSpecialistDemoTrade(assessment: IndependentContractAssessment, market: Market, tickTime: number): Promise<boolean> {
+        if (!this.started || !assessment || assessment.status !== 'READY' || !assessment.contractType) return false;
+        const assignment = getIndependentBotContractAssignment(assessment.botId);
+        if (assessment.family !== assignment.family || !isContractAllowedForIndependentBot(assessment.botId, assessment.contractType)) return false;
+        const familyBot: AssassinBotId = assignment.family === 'RISE_FALL' ? 'rise-fall'
+            : assignment.family === 'EVEN_ODD' ? 'even-odd'
+            : assignment.family === 'OVER_UNDER' ? 'over-under' : 'matches-differs';
+        if (!this.configs[familyBot].enabled) return false;
+        const marketIsActive = this.markets.some(item => item.symbol === market.symbol);
+        if (!marketIsActive || !Number.isFinite(market.pip_size) || market.pip_size < 0) return false;
+        const tickAtMs = tickTime > 1e12 ? tickTime : tickTime * 1000;
+        const now = Date.now();
+        if (!Number.isFinite(tickAtMs) || tickAtMs <= 0 || now < tickAtMs || now - tickAtMs > 15000) return false;
+        const validation = getIndependentContractValidation(assessment.botId, market.symbol, assessment.contractType, assessment.barrier);
+        // Sample sufficiency is checked here; the exact live proposal break-even
+        // and required +3% edge are checked after Deriv returns the proposal.
+        if (validation.settled < 500) return false;
+        const lowerBound = validation.lowerConfidenceBound;
+        if (lowerBound === null || !Number.isFinite(lowerBound) || lowerBound <= 0 || lowerBound >= 1) return false;
+        const signalKey = ['specialist', assessment.botId, market.symbol, assessment.contractType, assessment.barrier ?? '', String(tickTime)].join(':');
+        if (this.inFlight.has(signalKey) || this.executedSpecialistSignals.has(signalKey)) return false;
+        this.assertDemoAccount();
+        this.inFlight.add(signalKey);
+        this.executedSpecialistSignals.add(signalKey);
+        if (this.executedSpecialistSignals.size > 10000) {
+            const oldest = this.executedSpecialistSignals.values().next().value;
+            if (oldest) this.executedSpecialistSignals.delete(oldest);
+        }
+        try {
+            await this.executeTrade(familyBot, market, {
+                type: assessment.contractType,
+                barrier: assessment.barrier,
+                score: lowerBound * 100,
+                detail: `Independent specialist ${assessment.botId}; chronological forward-test Wilson 95% lower bound ${(lowerBound * 100).toFixed(2)}%.`,
+                forwardValidation: validation,
+            }, this.configs[familyBot].stake, signalKey, tickAtMs, now);
+            return true;
+        } finally {
+            this.inFlight.delete(signalKey);
+        }
+    }
+
+    private async executeTrade(id: AssassinBotId, market: Market, signal: { type: ContractType; barrier?: string; score: number; detail: string; forwardValidation?: IndependentContractValidationSummary }, stake: number, signalKey: string, signalDetectedAt: number, lastTickReceivedAt: number) {
         const authenticatedLogin = this.assertDemoAccount();
         const dailyLossBlock = this.dailyLossBlockReason();
         if (dailyLossBlock) { this.emergencyStop(); throw new Error(dailyLossBlock); }
@@ -636,6 +728,9 @@ export class AssassinSuperBotsEngine {
         const expectedPayout = safeNumber(proposal.payout);
         if (!(askPrice > 0) || !(expectedPayout > askPrice)) throw new Error('Proposal payout is unavailable or invalid; the AI edge check blocked this trade.');
         const payoutBreakEven = askPrice / expectedPayout;
+        if (signal.forwardValidation && !isIndependentContractEvidenceEligible(signal.forwardValidation, payoutBreakEven, 0.03)) {
+            throw new Error('Specialist demo order blocked: 500+ chronological outcomes and a Wilson lower bound above the live proposal break-even plus 3% are required.');
+        }
         const modelProbability = signal.score / 100;
         const requiredProbability = payoutBreakEven + 0.03;
         if (modelProbability < requiredProbability) {

@@ -134,6 +134,32 @@ describe('contract-specific independent bot analysis', () => {
         expect(supportResistance.signalAuthority).toBe(false);
     });
 
+    it('nominates mean-reversion and CCI candidates only outside their neutral bands', () => {
+        const highRecent = [
+            ...Array.from({ length: 900 }, (_, index) => 100 + ((index % 10) / 100)),
+            ...Array.from({ length: 100 }, () => 100.09),
+        ];
+        const lowRecent = [
+            ...Array.from({ length: 900 }, (_, index) => 100 + ((index % 10) / 100)),
+            ...Array.from({ length: 100 }, () => 100.00),
+        ];
+        const meanReversionHigh = analyzeIndependentBotContract('mean-reversion', highRecent, 2);
+        const cciHigh = analyzeIndependentBotContract('cci-cycle', highRecent, 2);
+        const meanReversionLow = analyzeIndependentBotContract('mean-reversion', lowRecent, 2);
+        const cciLow = analyzeIndependentBotContract('cci-cycle', lowRecent, 2);
+        expect(meanReversionHigh.contractType).toBe('DIGITUNDER');
+        expect(meanReversionHigh.barrier).toBe('6');
+        expect(cciHigh.contractType).toBe('DIGITUNDER');
+        expect(meanReversionLow.contractType).toBe('DIGITOVER');
+        expect(meanReversionLow.barrier).toBe('3');
+        expect(cciLow.contractType).toBe('DIGITOVER');
+        for (const assessment of [meanReversionHigh, cciHigh, meanReversionLow, cciLow]) {
+            expect(assessment.signalAuthority).toBe(false);
+            expect(assessment.metrics).toHaveProperty('oscillatorDeviation') ||
+                expect(assessment.metrics).toHaveProperty('meanDeviation');
+        }
+    });
+
     it('requires a recent-versus-baseline barrier shift for support/resistance', () => {
         const shifted = [
             ...Array.from({ length: 900 }, (_, index) => 100 + ((index % 10) / 100)),

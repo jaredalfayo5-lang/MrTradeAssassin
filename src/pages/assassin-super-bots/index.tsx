@@ -6,6 +6,7 @@ import { parseStrategySettings } from '@/services/strategy-settings.service';
 import { selectAccountTrades } from '@/services/account-trade-scope.service';
 import { getHybridBestSignal, getLatestAIReview } from '@/services/super-ai-engine';
 import ContractIntelligencePanel from './contract-intelligence-panel';
+import IndependentAIBotsPanel from './independent-ai-bots-panel';
 
 const BOT_DEFS: { id: AssassinBotId; name: string; subtitle: string; contracts: string; color: string; analysis: string }[] = [
     { id: 'over-under', name: 'ASSASSIN OVER / UNDER', subtitle: 'Digit threshold specialist', contracts: 'DIGITOVER · DIGITUNDER', color: '#e5b84b', analysis: 'AI Prediction Engine evaluates approved digit-model output against live technical alignment and adaptive regime stability before Over/Under signals.' },
@@ -182,6 +183,7 @@ export default function AssassinSuperBots() {
                 </section>
 
                 <ContractIntelligencePanel markets={snapshot.markets} />
+                <IndependentAIBotsPanel markets={snapshot.markets} />
 
                 <section className="as-panel as-detail">
                     <div className="as-detail-head"><div><div className="as-kicker">BOT CONFIGURATION</div><h3>{BOT_DEFS.find(bot => bot.id === selected)?.name}</h3></div><span className="as-state">NO MARTINGALE · MAX 3 OPEN PER BOT</span></div>

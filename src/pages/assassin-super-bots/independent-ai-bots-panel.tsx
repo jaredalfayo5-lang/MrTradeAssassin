@@ -1,7 +1,7 @@
 import React from 'react';
 import { analyzeIndependentAIBots, INDEPENDENT_AI_BOT_COUNT, type IndependentBotAnalysis } from '@/services/independent-ai-bots.service';
 import { getSuperAIMarketData } from '@/services/super-ai-engine';
-import { discoverIndependentDerivMarkets, watchIndependentDerivMarket, type IndependentDerivMarket } from '@/services/independent-ai-market-feed.service';
+import { discoverIndependentDerivMarkets, watchIndependentDerivMarkets, getIndependentDerivFeedStatus, type IndependentDerivMarket } from '@/services/independent-ai-market-feed.service';
 
 type MarketOption = { symbol: string; display_name: string };
 const number = (value: number | null) => value === null || !Number.isFinite(value) ? '—' : value.toFixed(3);
@@ -22,18 +22,24 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
             if (!active) return;
             setCatalog(items);
             if (items.length && !items.some(item => item.symbol === symbol)) setSymbol(items[0].symbol);
-            setFeedStatus(items.length ? `${items.length} active Deriv markets discovered. Select a market to warm its specialist engines.` : 'Deriv returned no active markets.');
+            setFeedStatus(`Discovering and warming ${items.length} active Deriv markets with bounded concurrency…`);
+            watchIndependentDerivMarkets(items).then(() => {
+                if (!active) return;
+                const status = getIndependentDerivFeedStatus();
+                setFeedStatus(`Multi-market feed active: ${status.subscribedMarkets} markets subscribed; 5,000-tick histories are being warmed in batches.`);
+            }).catch(error => { if (active) setFeedStatus(error?.message || 'Multi-market feed could not start.'); });
         }).catch(error => { if (active) setFeedStatus(error?.message || 'Could not discover Deriv markets.'); });
         return () => { active = false; };
     }, [enabled]);
     React.useEffect(() => {
         if (!enabled || !symbol) return;
         let active = true;
-        setFeedStatus(`Loading 5,000 ticks and live stream for ${symbol}…`);
-        watchIndependentDerivMarket(symbol).then(() => { if (active) setFeedStatus(`Live independent analysis feed connected: ${symbol}.`); })
-            .catch(error => { if (active) setFeedStatus(error?.message || `Unable to connect ${symbol}.`); });
+        const market = catalog.find(item => item.symbol === symbol);
+        if (market) watchIndependentDerivMarkets([market]).then(() => {
+            if (active) setFeedStatus(`Live analysis available for ${getIndependentDerivFeedStatus().subscribedMarkets} subscribed markets; selected: ${symbol}.`);
+        }).catch(error => { if (active) setFeedStatus(error?.message || `Unable to connect ${symbol}.`); });
         return () => { active = false; };
-    }, [enabled, symbol]);
+    }, [enabled, symbol, catalog]);
     const data = symbol ? getSuperAIMarketData(symbol) : null;
     const analyses: IndependentBotAnalysis[] = data
         ? analyzeIndependentAIBots(symbol, data.quotes, data.lastTickAt || data.updatedAt)

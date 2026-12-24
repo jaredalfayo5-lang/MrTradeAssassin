@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import {
     INDEPENDENT_BOT_CONTRACT_ASSIGNMENTS,
     INDEPENDENT_BOT_CONTRACT_COUNTS,

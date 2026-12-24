@@ -127,16 +127,35 @@ function overUnderAssessment(botId: IndependentBotId, digits: number[]): Indepen
         const digit = counts.reduce((best, count, index) => Math.abs(count - expected) > Math.abs(counts[best] - expected) ? index : best, 0);
         selected = candidates.filter(item => item.barrier === digit || item.barrier === digit + 1).sort((a, b) => b.frequency - a.frequency)[0] || selected;
     } else {
+        // Acceleration specialist: compare the change in mean last digit across
+        // consecutive windows, rather than selecting a barrier from the full
+        // sample. A flat/weak change produces no candidate.
         const recent = window.slice(-100);
         const earlier = window.slice(-200, -100);
         const recentMean = mean(recent);
         const earlierMean = mean(earlier);
-        selected = candidates.filter(item => item.barrier >= 4 && item.barrier <= 6).sort((a, b) => {
-            const af = a.type === 'DIGITOVER' ? recent.filter(d => d > a.barrier).length / Math.max(1, recent.length) : recent.filter(d => d < a.barrier).length / Math.max(1, recent.length);
-            const bf = b.type === 'DIGITOVER' ? recent.filter(d => d > b.barrier).length / Math.max(1, recent.length) : recent.filter(d => d < b.barrier).length / Math.max(1, recent.length);
-            return Math.abs(bf - .5) - Math.abs(af - .5);
-        })[0] || selected;
-        void recentMean; void earlierMean;
+        const acceleration = recentMean - earlierMean;
+        const threshold = 0.35;
+        if (Math.abs(acceleration) >= threshold) {
+            const barrier = 4;
+            selected = acceleration > 0
+                ? candidates.find(item => item.type === 'DIGITOVER' && item.barrier === barrier)!
+                : candidates.find(item => item.type === 'DIGITUNDER' && item.barrier === barrier + 1)!;
+        } else {
+            selected = { ...selected, frequency: 0.5 };
+        }
+        return {
+            botId, family: 'OVER_UNDER', contractType: Math.abs(acceleration) >= threshold ? selected.type : null,
+            barrier: Math.abs(acceleration) >= threshold ? String(selected.barrier) : undefined,
+            status: 'READY', sampleSize: window.length,
+            evidenceIndex: clamp(Math.abs(acceleration) * 10),
+            empiricalFrequency: Math.abs(acceleration) >= threshold ? selected.frequency : null,
+            signalAuthority: false,
+            explanation: Math.abs(acceleration) >= threshold
+                ? `Mean last-digit level shifted by ${acceleration.toFixed(2)} between consecutive 100-tick windows; this nominates a directional barrier for observation only.`
+                : `Mean last-digit shift was ${acceleration.toFixed(2)}, below the ${threshold.toFixed(2)} observation threshold; no candidate emitted.`,
+            metrics: { recentDigitMean: recentMean, priorDigitMean: earlierMean, digitMeanAcceleration: acceleration, accelerationThreshold: threshold, selectedBarrier: Math.abs(acceleration) >= threshold ? selected.barrier : null },
+        };
     }
     return {
         botId, family: 'OVER_UNDER', contractType: selected.type, barrier: String(selected.barrier), status: 'READY',

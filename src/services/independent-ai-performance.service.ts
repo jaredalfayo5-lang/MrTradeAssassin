@@ -42,14 +42,20 @@ export function recordIndependentAIPerformance(analyses: IndependentBotAnalysis[
     for (const item of current.pending) {
         if (item.symbol !== symbol) { retained.push(item); continue; }
         for (const horizon of INDEPENDENT_AI_EVALUATION_HORIZONS) {
-            if (item.completed.includes(horizon) || tickTime - item.issuedAt < horizon) continue;
-            const key = statKey(item.id, horizon);
-            const stat = current.stats[key] || (current.stats[key] = { observations: 0, aligned: 0, flat: 0 });
-            const movement = quote - item.referenceQuote;
-            if (Math.abs(movement) < 1e-12) stat.flat++;
-            else {
-                stat.observations++;
-                if ((movement > 0 && item.bias === 'UP') || (movement < 0 && item.bias === 'DOWN')) stat.aligned++;
+            if (item.completed.includes(horizon)) continue;
+            const elapsed = tickTime - item.issuedAt;
+            if (elapsed < horizon) continue;
+            // If the browser/feed skipped the horizon by too much, discard it
+            // rather than mislabel a later price as an earlier outcome.
+            if (elapsed <= horizon + Math.max(2_000, horizon * 0.25)) {
+                const key = statKey(item.id, horizon);
+                const stat = current.stats[key] || (current.stats[key] = { observations: 0, aligned: 0, flat: 0 });
+                const movement = quote - item.referenceQuote;
+                if (Math.abs(movement) < 1e-12) stat.flat++;
+                else {
+                    stat.observations++;
+                    if ((movement > 0 && item.bias === 'UP') || (movement < 0 && item.bias === 'DOWN')) stat.aligned++;
+                }
             }
             item.completed.push(horizon);
         }

@@ -31,7 +31,7 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
             }).catch(error => { if (active) setFeedStatus(error?.message || 'Multi-market feed could not start.'); });
         }).catch(error => { if (active) setFeedStatus(error?.message || 'Could not discover Deriv markets.'); });
         return () => { active = false; };
-    }, [enabled]);
+    }, [enabled, symbol]);
     React.useEffect(() => {
         if (!enabled || !symbol) return;
         let active = true;
@@ -42,13 +42,14 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
         return () => { active = false; };
     }, [enabled, symbol, catalog]);
     const data = symbol ? getSuperAIMarketData(symbol) : null;
-    const analyses: IndependentBotAnalysis[] = data
-        ? analyzeIndependentAIBots(symbol, data.quotes, data.lastTickAt)
-        : analyzeIndependentAIBots(symbol, [], 0);
+    const analyses: IndependentBotAnalysis[] = React.useMemo(
+        () => data ? analyzeIndependentAIBots(symbol, data.quotes, data.lastTickAt) : analyzeIndependentAIBots(symbol, [], 0),
+        [symbol, data?.quotes, data?.lastTickAt, data?.lastQuote]
+    );
     const ready = analyses.filter(item => item.status === 'READY').length;
     React.useEffect(() => {
         if (data?.lastTickAt && data.lastQuote) recordIndependentAIPerformance(analyses, data.lastQuote, data.lastTickAt);
-    }, [symbol, data?.lastTickAt, analyses]);
+    }, [symbol, data?.lastTickAt, data?.lastQuote, analyses]);
     return <>
         <style>{`.as-independent{margin-top:14px}.as-independent-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:14px}.as-independent-summary>div{background:#0a141b;border:1px solid #25443f;border-radius:10px;padding:11px}.as-independent-summary strong{display:block;color:#dfffe8;font-size:20px}.as-independent-summary span{display:block;color:#8ba3a2;font-size:9px;letter-spacing:.6px;margin-top:4px}.as-independent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.as-independent-card{min-width:0;padding:13px;border:1px solid rgba(57,255,20,.18);border-radius:12px;background:linear-gradient(145deg,#12201f,#0a131b)}.as-independent-card-head{display:flex;justify-content:space-between;align-items:center;gap:6px}.as-independent-card h4{font-size:13px;margin:10px 0 4px;color:#e8fff0}.as-independent-card p{font-size:10px;color:#9fb4b1;min-height:28px;margin:0;line-height:1.45}.as-independent-bias{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:9px;background:#ffffff08;border-radius:8px}.as-independent-bias span{font-size:9px;color:#8ba3a2}.as-independent-bias strong{font-size:12px;color:#39ff14}.as-independent-score{margin-left:auto}.as-independent-explanation{font-size:10px;line-height:1.5;color:#bdcbc7;margin-top:9px;min-height:45px}.as-independent-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}.as-independent-metrics>div{background:#ffffff06;border-radius:7px;padding:7px;min-width:0}.as-independent-metrics span{display:block;font-size:8px;color:#829b97;overflow-wrap:anywhere}.as-independent-metrics b{display:block;font-size:10px;color:#e1f8e9;margin-top:3px;overflow-wrap:anywhere}.as-independent-card .as-intel-authority{margin-top:10px}@media(max-width:900px){.as-independent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.as-independent-grid{grid-template-columns:1fr}.as-independent-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}`}</style>
         <section className="as-panel as-independent" aria-label="Fifteen independent AI trading analysis bots">

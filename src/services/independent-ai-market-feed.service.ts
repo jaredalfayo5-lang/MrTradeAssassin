@@ -11,7 +11,7 @@ export type IndependentDerivMarket = { symbol: string; display_name: string; mar
 let catalogPromise: Promise<IndependentDerivMarket[]> | null = null;
 let listener: any = null;
 let subscriptionId = '';
-let watchedSymbols = new Set<string>();
+const watchedSymbols = new Set<string>();
 let warmPromise: Promise<void> | null = null;
 
 const decimalsFromPip = (value: unknown): number => {

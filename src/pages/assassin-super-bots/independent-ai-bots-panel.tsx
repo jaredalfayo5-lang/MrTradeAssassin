@@ -43,7 +43,7 @@ export default function IndependentAIBotsPanel({ markets, enabled }: { markets: 
     }, [enabled, symbol, catalog]);
     const data = symbol ? getSuperAIMarketData(symbol) : null;
     const analyses: IndependentBotAnalysis[] = data
-        ? analyzeIndependentAIBots(symbol, data.quotes, data.lastTickAt || data.updatedAt)
+        ? analyzeIndependentAIBots(symbol, data.quotes, data.lastTickAt)
         : analyzeIndependentAIBots(symbol, [], 0);
     const ready = analyses.filter(item => item.status === 'READY').length;
     React.useEffect(() => {

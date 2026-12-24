@@ -55,7 +55,7 @@ const SPECIALISTS: Specialist[] = [
         return { bias: biasFrom(spread + slope, 0.03), score: clamp(Math.abs(spread + slope) * 12), metrics: { ema9: e9, ema21: e21, ema50: e50, spreadBps: spread, slopeBps: slope }, explanation: 'EMA alignment and 20-tick price slope; not a forecast.' };
     }},
     { id: 'breakout', name: 'ASSASSIN BREAKOUT AI', specialty: 'Range escape and breakout persistence', analyze: q => {
-        const w = q.slice(-51, -1), last = q[q.length - 1], high = Math.max(...w), low = Math.min(...w);
+        const w = q.slice(-52, -2), last = q[q.length - 1], high = Math.max(...w), low = Math.min(...w);
         const range = Math.max(1e-12, high - low), position = (last - low) / range;
         const prior = q[q.length - 2], persistence = last > high && prior > high ? 1 : last < low && prior < low ? -1 : 0;
         return { bias: persistence > 0 ? 'UP' : persistence < 0 ? 'DOWN' : 'NEUTRAL', score: clamp(Math.abs(last - (persistence > 0 ? high : low)) / range * 100), metrics: { priorRangeHigh: high, priorRangeLow: low, rangePosition: position, breakoutPersistence: persistence }, explanation: 'Checks a two-tick close beyond the preceding 50-tick range.' };
@@ -95,7 +95,7 @@ const SPECIALISTS: Specialist[] = [
         return { bias: biasFrom(line + hist, Math.max(1e-10, Math.abs(q[q.length - 1]) * 1e-7)), score: clamp(Math.abs(safeRatio(line + hist, q[q.length - 1])) * 1e8), metrics: { macdLine: line, macdChange: hist }, explanation: 'Uses fast/slow EMA spread and its recent change.' };
     }},
     { id: 'stochastic-cycle', name: 'ASSASSIN STOCHASTIC AI', specialty: 'Rolling price-location oscillator', analyze: q => {
-        const w = q.slice(-14), high = Math.max(...w), low = Math.min(...w), k = safeRatio(q[q.length - 1] - low, high - low) * 100;
+        const w = q.slice(-14), high = Math.max(...w), low = Math.min(...w), k = high > low ? safeRatio(q[q.length - 1] - low, high - low) * 100 : 50;
         return { bias: k > 85 ? 'DOWN' : k < 15 ? 'UP' : 'NEUTRAL', score: clamp(Math.max(k - 50, 50 - k) * 2), metrics: { stochasticK: k, rollingHigh: high, rollingLow: low }, explanation: 'Locates the latest quote within its 14-tick high-low range.' };
     }},
     { id: 'cci-cycle', name: 'ASSASSIN CCI AI', specialty: 'Mean deviation and cycle extremes', analyze: q => {

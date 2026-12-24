@@ -1,20 +1,39 @@
 import React from 'react';
 import { analyzeIndependentAIBots, INDEPENDENT_AI_BOT_COUNT, type IndependentBotAnalysis } from '@/services/independent-ai-bots.service';
 import { getSuperAIMarketData } from '@/services/super-ai-engine';
+import { discoverIndependentDerivMarkets, watchIndependentDerivMarket, type IndependentDerivMarket } from '@/services/independent-ai-market-feed.service';
 
 type MarketOption = { symbol: string; display_name: string };
 const number = (value: number | null) => value === null || !Number.isFinite(value) ? '—' : value.toFixed(3);
 
-export default function IndependentAIBotsPanel({ markets }: { markets: MarketOption[] }) {
+export default function IndependentAIBotsPanel({ markets, enabled }: { markets: MarketOption[]; enabled: boolean }) {
+    const [catalog, setCatalog] = React.useState<IndependentDerivMarket[]>(markets.map(market => ({ ...market, market: 'Deriv', submarket: '', pip_size: 2 })));
     const [symbol, setSymbol] = React.useState(markets[0]?.symbol || '');
+    const [feedStatus, setFeedStatus] = React.useState('Waiting for Deriv authorization…');
     const [, refresh] = React.useReducer((value: number) => value + 1, 0);
     React.useEffect(() => {
         const timer = window.setInterval(refresh, 1500);
         return () => window.clearInterval(timer);
     }, []);
     React.useEffect(() => {
-        if (markets.length && !markets.some(market => market.symbol === symbol)) setSymbol(markets[0].symbol);
-    }, [markets, symbol]);
+        if (!enabled) { setFeedStatus('Authorize Deriv to discover all available markets.'); return; }
+        let active = true;
+        discoverIndependentDerivMarkets().then(items => {
+            if (!active) return;
+            setCatalog(items);
+            if (items.length && !items.some(item => item.symbol === symbol)) setSymbol(items[0].symbol);
+            setFeedStatus(items.length ? `${items.length} active Deriv markets discovered. Select a market to warm its specialist engines.` : 'Deriv returned no active markets.');
+        }).catch(error => { if (active) setFeedStatus(error?.message || 'Could not discover Deriv markets.'); });
+        return () => { active = false; };
+    }, [enabled]);
+    React.useEffect(() => {
+        if (!enabled || !symbol) return;
+        let active = true;
+        setFeedStatus(`Loading 5,000 ticks and live stream for ${symbol}…`);
+        watchIndependentDerivMarket(symbol).then(() => { if (active) setFeedStatus(`Live independent analysis feed connected: ${symbol}.`); })
+            .catch(error => { if (active) setFeedStatus(error?.message || `Unable to connect ${symbol}.`); });
+        return () => { active = false; };
+    }, [enabled, symbol]);
     const data = symbol ? getSuperAIMarketData(symbol) : null;
     const analyses: IndependentBotAnalysis[] = data
         ? analyzeIndependentAIBots(symbol, data.quotes, data.lastTickAt || data.updatedAt)
@@ -31,10 +50,11 @@ export default function IndependentAIBotsPanel({ markets }: { markets: MarketOpt
             </div>
             <label className="as-market-select">DERIV MARKET
                 <select value={symbol} onChange={event => setSymbol(event.target.value)} aria-label="Select market for independent AI bots">
-                    {markets.map(market => <option key={market.symbol} value={market.symbol}>{market.display_name} · {market.symbol}</option>)}
+                    {catalog.map(market => <option key={market.symbol} value={market.symbol}>{market.market} / {market.submarket} · {market.display_name} · {market.symbol}</option>)}
                 </select>
             </label>
         </div>
+        <div className="as-status" role="status" aria-live="polite">{feedStatus}</div>
         <div className="as-independent-summary">
             <div><strong>{INDEPENDENT_AI_BOT_COUNT}</strong><span>INDEPENDENT ENGINES</span></div>
             <div><strong>{ready}/{INDEPENDENT_AI_BOT_COUNT}</strong><span>ANALYSIS READY</span></div>

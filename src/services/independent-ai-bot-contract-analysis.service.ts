@@ -143,12 +143,14 @@ function matchesDiffersAssessment(botId: IndependentBotId, digits: number[]): In
             ? counts.reduce((best, count, index) => count < counts[best] ? index : best, 0)
             : counts.reduce((best, count, index) => Math.abs(count - mean(counts)) > Math.abs(counts[best] - mean(counts)) ? index : best, 0);
     const matchFrequency = counts[target] / Math.max(1, window.length);
+    const contractType: IndependentContractType = matchFrequency >= .5 ? 'DIGITMATCH' : 'DIGITDIFF';
+    const contractFrequency = contractType === 'DIGITMATCH' ? matchFrequency : 1 - matchFrequency;
     return {
-        botId, family: 'MATCHES_DIFFERS', contractType: matchFrequency >= .5 ? 'DIGITDIFF' : 'DIGITMATCH',
+        botId, family: 'MATCHES_DIFFERS', contractType,
         barrier: String(target), status: 'READY', sampleSize: window.length,
-        evidenceIndex: clamp(Math.abs(matchFrequency - .1) * 100),
-        empiricalFrequency: matchFrequency, signalAuthority: false,
-        explanation: `Target digit ${target} appeared ${counts[target]} times (${(matchFrequency * 100).toFixed(1)}%) in the last ${window.length} ticks. Historical recurrence is not a next-tick probability.`,
+        evidenceIndex: clamp(Math.abs(contractFrequency - .5) * 100),
+        empiricalFrequency: contractFrequency, signalAuthority: false,
+        explanation: `Target digit ${target} appeared ${counts[target]} times (${(matchFrequency * 100).toFixed(1)}%) in the last ${window.length} ticks; the selected ${contractType === 'DIGITMATCH' ? 'MATCH' : 'DIFFERS'} event had ${(contractFrequency * 100).toFixed(1)}% historical frequency. This is not a next-tick probability.`,
         metrics: { targetDigit: target, targetCount: counts[target], targetFrequency: matchFrequency, expectedUniformCount: window.length / 10, digitEntropy: -counts.reduce((sum, count) => { const p = count / Math.max(1, window.length); return sum + (p > 0 ? p * Math.log2(p) : 0); }, 0) },
     };
 }

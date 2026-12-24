@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeIndependentBotContract } from '../independent-ai-bot-contract-analysis.service';
+import {
+    getIndependentContractValidation,
+    observeIndependentContractTick,
+    resetIndependentContractValidation,
+} from '../independent-ai-contract-forward-validation.service';
+
+describe('independent contract forward outcome monitor', () => {
+    it('settles a frozen even/odd candidate only on a later tick', () => {
+        resetIndependentContractValidation();
+        const quotes = Array.from({ length: 500 }, (_, index) => 100 + (index % 10) / 100);
+        const assessment = analyzeIndependentBotContract('tick-sequence', quotes, 2);
+        expect(assessment.contractType).not.toBeNull();
+        const contractType = assessment.contractType!;
+        observeIndependentContractTick(assessment, 'R_100', 123.41, 1000, 2);
+        let result = getIndependentContractValidation('tick-sequence', 'R_100', contractType);
+        expect(result.settled).toBe(0);
+        observeIndependentContractTick(assessment, 'R_100', contractType === 'DIGITEVEN' ? 123.42 : 123.41, 2000, 2);
+        result = getIndependentContractValidation('tick-sequence', 'R_100', contractType);
+        expect(result.settled).toBe(1);
+        expect(result.executionAuthority).toBe(false);
+        resetIndependentContractValidation();
+    });
+
+    it('does not settle duplicate or out-of-order tick timestamps', () => {
+        resetIndependentContractValidation();
+        const quotes = Array.from({ length: 500 }, (_, index) => 100 + (index % 10) / 100);
+        const assessment = analyzeIndependentBotContract('tick-sequence', quotes, 2);
+        const type = assessment.contractType!;
+        observeIndependentContractTick(assessment, 'R_100', 123.41, 1000, 2);
+        observeIndependentContractTick(assessment, 'R_100', 123.42, 1000, 2);
+        expect(getIndependentContractValidation('tick-sequence', 'R_100', type).settled).toBe(0);
+        resetIndependentContractValidation();
+    });
+});

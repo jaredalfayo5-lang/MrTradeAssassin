@@ -24,6 +24,22 @@ describe('contract-specific independent bot analysis', () => {
         }
     });
 
+    it('uses different evidence gates across the four parity specialists', () => {
+        const alternating = Array.from({ length: 600 }, (_, index) => 100 + (index % 2) / 100);
+        const sequence = analyzeIndependentBotContract('tick-sequence', alternating, 2);
+        const volatility = analyzeIndependentBotContract('volatility-regime', alternating, 2);
+        const compression = analyzeIndependentBotContract('range-compression', alternating, 2);
+        const stochastic = analyzeIndependentBotContract('stochastic-cycle', alternating, 2);
+        expect(sequence.contractType).toBeNull();
+        expect(volatility.contractType).toBeNull();
+        expect(compression.contractType).toBeNull();
+        expect(stochastic.contractType).not.toBeNull();
+        for (const assessment of [sequence, volatility, compression, stochastic]) {
+            expect(assessment.family).toBe('EVEN_ODD');
+            expect(assessment.signalAuthority).toBe(false);
+        }
+    });
+
     it('keeps digit specialists on their assigned contract family', () => {
         expect(analyzeIndependentBotContract('tick-sequence', quotes, 2).family).toBe('EVEN_ODD');
         expect(analyzeIndependentBotContract('mean-reversion', quotes, 2).family).toBe('OVER_UNDER');

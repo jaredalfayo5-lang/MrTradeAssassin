@@ -1,7 +1,7 @@
 /**
- * On-demand, read-only Deriv market feed for the 15 independent specialists.
- * It discovers the full active-symbol catalogue but subscribes only to the
- * market currently selected in the analysis panel to avoid flooding the socket.
+ * Read-only multi-market Deriv feed for the 15 independent specialists.
+ * All active symbols are subscribed through one array subscription. Initial
+ * history is warmed with bounded concurrency to avoid flooding the socket.
  */
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
@@ -9,9 +9,10 @@ import { appendSuperAITick, updateSuperAIMarketData } from '@/services/super-ai-
 
 export type IndependentDerivMarket = { symbol: string; display_name: string; market: string; submarket: string; pip_size: number };
 let catalogPromise: Promise<IndependentDerivMarket[]> | null = null;
-let activeSymbol = '';
-let tickListener: any = null;
+let listener: any = null;
 let subscriptionId = '';
+let watchedSymbols = new Set<string>();
+let warmPromise: Promise<void> | null = null;
 
 const decimalsFromPip = (value: unknown): number => {
     const pip = Number(value);
@@ -29,8 +30,8 @@ export async function discoverIndependentDerivMarkets(): Promise<IndependentDeri
         for (const item of response?.active_symbols || []) {
             const symbol = String(item?.underlying_symbol || item?.symbol || '');
             if (!symbol || item?.is_trading_suspended) continue;
-            const market = String(item?.market_display_name || item?.market || 'Other');
-            const submarket = String(item?.submarket_display_name || item?.submarket || '');
+            const market = String(item?.market || item?.market_display_name || 'Other');
+            const submarket = String(item?.submarket || item?.submarket_display_name || '');
             const name = String(item?.underlying_symbol_name || item?.display_name || symbol);
             if (!unique.has(symbol)) unique.set(symbol, { symbol, display_name: name, market, submarket, pip_size: decimalsFromPip(item?.pip_size ?? item?.pip) });
         }
@@ -39,38 +40,84 @@ export async function discoverIndependentDerivMarkets(): Promise<IndependentDeri
     return catalogPromise;
 }
 
-export async function watchIndependentDerivMarket(symbol: string): Promise<void> {
-    if (!symbol) return;
-    if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization is required for live specialist analysis.');
-    if (activeSymbol === symbol && tickListener) return;
-    if (subscriptionId) {
-        const oldId = subscriptionId;
-        subscriptionId = '';
-        void doUntilDone(() => api_base.api!.send({ forget: oldId }), [], api_base).catch(() => undefined);
-    }
-    activeSymbol = symbol;
-    if (tickListener) tickListener.unsubscribe();
-    tickListener = api_base.api.onMessage().subscribe(({ data }: any) => {
-        if (data?.msg_type !== 'tick' || data?.tick?.symbol !== activeSymbol) return;
-        const tick = data.tick;
-        const epochMs = Number(tick.epoch) * 1000;
-        appendSuperAITick(activeSymbol, Number(tick.quote), undefined, Number.isFinite(epochMs) ? epochMs : Date.now());
-    });
+async function warmMarketHistory(markets: IndependentDerivMarket[]): Promise<void> {
+    let cursor = 0;
+    const worker = async () => {
+        while (cursor < markets.length) {
+            const market = markets[cursor++];
+            try {
+                const history: any = await doUntilDone(
+                    () => api_base.api!.send({ ticks_history: market.symbol, adjust_start_time: 1, count: 5000, end: 'latest', style: 'ticks' }),
+                    [], api_base
+                );
+                if (history?.error) continue;
+                const prices = history?.history?.prices;
+                if (Array.isArray(prices)) {
+                    const valid = prices.map(Number).filter((value: number) => Number.isFinite(value) && value > 0);
+                    if (valid.length >= 20) updateSuperAIMarketData(market.symbol, valid, market.pip_size);
+                }
+            } catch {
+                // A single unavailable market must not stop the remaining catalogue.
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, markets.length) }, worker));
+}
 
-    const history: any = await doUntilDone(() => api_base.api!.send({ ticks_history: symbol, adjust_start_time: 1, count: 5000, end: 'latest', style: 'ticks' }), [], api_base);
-    if (history?.error) throw new Error(history.error.message || 'Market history could not be loaded.');
-    const prices = history?.history?.prices;
-    if (Array.isArray(prices) && prices.length) {
-        const decimals = (await discoverIndependentDerivMarkets()).find(item => item.symbol === symbol)?.pip_size ?? 2;
-        updateSuperAIMarketData(symbol, prices.map(Number).filter(Number.isFinite), decimals);
+export async function watchIndependentDerivMarkets(markets: IndependentDerivMarket[]): Promise<void> {
+    if (!api_base.api || !api_base.is_authorized) throw new Error('Deriv authorization is required for live specialist analysis.');
+    const unique = Array.from(new Map(markets.filter(item => item.symbol).map(item => [item.symbol, item])).values());
+    if (!unique.length) throw new Error('No active Deriv markets were returned.');
+    const added = unique.filter(item => !watchedSymbols.has(item.symbol));
+    if (!listener) {
+        listener = api_base.api.onMessage().subscribe(({ data }: any) => {
+            if (data?.msg_type !== 'tick' || !data?.tick?.symbol) return;
+            const symbol = String(data.tick.symbol);
+            if (!watchedSymbols.has(symbol)) return;
+            const epochMs = Number(data.tick.epoch) * 1000;
+            appendSuperAITick(symbol, Number(data.tick.quote), undefined, Number.isFinite(epochMs) ? epochMs : Date.now());
+        });
     }
-    const response: any = await doUntilDone(() => api_base.api!.send({ ticks: symbol, subscribe: 1 }), [], api_base);
-    if (response?.error && !/already.?subscribed/i.test(String(response.error.message || ''))) {
-        throw new Error(response.error.message || 'Live market subscription failed.');
+    added.forEach(item => watchedSymbols.add(item.symbol));
+    if (added.length && !subscriptionId) {
+        const response: any = await doUntilDone(
+            () => api_base.api!.send({ ticks: unique.map(item => item.symbol), subscribe: 1 }),
+            [], api_base
+        );
+        if (response?.error) {
+            added.forEach(item => watchedSymbols.delete(item.symbol));
+            throw new Error(response.error.message || 'Multi-market tick subscription failed.');
+        }
+        subscriptionId = String(response?.subscription?.id || '');
+        if (response?.tick?.symbol) {
+            const tick = response.tick;
+            appendSuperAITick(String(tick.symbol), Number(tick.quote), undefined, Number(tick.epoch) * 1000 || Date.now());
+        }
+    } else if (added.length && subscriptionId) {
+        const response: any = await doUntilDone(
+            () => api_base.api!.send({ ticks: added.map(item => item.symbol), subscribe: 1 }),
+            [], api_base
+        );
+        if (response?.error) {
+            added.forEach(item => watchedSymbols.delete(item.symbol));
+            throw new Error(response.error.message || 'Additional market subscriptions failed.');
+        }
     }
-    subscriptionId = String(response?.subscription?.id || '');
-    if (response?.tick) {
-        const tick = response.tick;
-        appendSuperAITick(symbol, Number(tick.quote), undefined, Number(tick.epoch) * 1000 || Date.now());
+    if (added.length) {
+        const batch = added.slice();
+        warmPromise = (warmPromise || Promise.resolve()).then(() => warmMarketHistory(batch));
+        await warmPromise;
     }
+}
+
+/** Backwards-compatible single-market entry point. */
+export async function watchIndependentDerivMarket(symbol: string): Promise<void> {
+    const catalog = await discoverIndependentDerivMarkets();
+    const market = catalog.find(item => item.symbol === symbol);
+    if (!market) throw new Error(`Market ${symbol} is not in the active Deriv catalogue.`);
+    await watchIndependentDerivMarkets([market]);
+}
+
+export function getIndependentDerivFeedStatus() {
+    return { subscribedMarkets: watchedSymbols.size, subscriptionActive: Boolean(subscriptionId) };
 }

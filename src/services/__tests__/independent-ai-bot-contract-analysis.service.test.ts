@@ -30,6 +30,22 @@ describe('contract-specific independent bot analysis', () => {
         expect(analyzeIndependentBotContract('macd-momentum', quotes, 2).family).toBe('MATCHES_DIFFERS');
         expect(analyzeIndependentBotContract('trend', quotes, 2).family).toBe('RISE_FALL');
     });
+    it('uses distinct contract-analysis evidence for each rise/fall specialist', () => {
+        const trend = analyzeIndependentBotContract('trend', quotes, 2);
+        const breakout = analyzeIndependentBotContract('breakout', quotes, 2);
+        const reversal = analyzeIndependentBotContract('reversal', quotes, 2);
+        const momentum = analyzeIndependentBotContract('momentum', quotes, 2);
+        expect(trend.metrics).toHaveProperty('emaFast');
+        expect(breakout.metrics).toHaveProperty('priorRangeHigh');
+        expect(reversal.metrics).toHaveProperty('priorDirectionalPressure');
+        expect(momentum.metrics).toHaveProperty('compositeMomentum');
+        expect(new Set([trend.explanation, breakout.explanation, reversal.explanation, momentum.explanation]).size).toBe(4);
+        for (const assessment of [trend, breakout, reversal, momentum]) {
+            expect(assessment.family).toBe('RISE_FALL');
+            expect(assessment.signalAuthority).toBe(false);
+        }
+    });
+
 
     it('withholds a digit contract assessment until enough ticks are available', () => {
         const result = analyzeIndependentBotContract('tick-sequence', quotes.slice(0, 499), 2);

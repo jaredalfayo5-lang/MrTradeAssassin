@@ -52,27 +52,32 @@ function parityAssessment(botId: IndependentBotId, digits: number[]): Independen
     let explanation = '';
 
     if (botId === 'tick-sequence') {
-        const runs = recent.slice(1).filter((digit, index) => digit % 2 === recent[index] % 2).length;
-        contractType = recentEven > recentOdd ? 'DIGITEVEN' : recentOdd > recentEven ? 'DIGITODD' : null;
-        frequency = Math.max(recentEven, recentOdd) / Math.max(1, recent.length);
-        explanation = `Parity sequence: ${runs} same-parity transitions and ${transitions} parity changes in the latest ${recent.length} ticks.`;
+        let runLength = 1;
+        for (let index = recent.length - 2; index >= 0 && recent[index] % 2 === lastParity; index--) runLength++;
+        contractType = runLength >= 3 ? (lastParity ? 'DIGITODD' : 'DIGITEVEN') : null;
+        frequency = runLength / Math.max(1, recent.length);
+        explanation = `Parity run continuation candidate: current parity run is ${runLength} ticks; short runs remain unclassified.`;
     } else if (botId === 'volatility-regime') {
         const flipRate = transitions / Math.max(1, recent.length - 1);
-        contractType = recentEven > recentOdd ? 'DIGITEVEN' : recentOdd > recentEven ? 'DIGITODD' : null;
+        const stable = flipRate < 0.4;
+        contractType = stable ? (recentEven > recentOdd ? 'DIGITEVEN' : recentOdd > recentEven ? 'DIGITODD' : null) : null;
         frequency = Math.max(recentEven, recentOdd) / Math.max(1, recent.length);
-        explanation = `Parity regime has a ${(flipRate * 100).toFixed(1)}% recent parity-flip rate; volatility regime is descriptive, not predictive.`;
+        explanation = `Parity regime flip rate is ${(flipRate * 100).toFixed(1)}%; candidate withheld when parity is rapidly alternating.`;
     } else if (botId === 'range-compression') {
         const window = recent.slice(-20);
         const uniqueParity = new Set(window.map(digit => digit % 2)).size;
-        contractType = recentEven > recentOdd ? 'DIGITEVEN' : recentOdd > recentEven ? 'DIGITODD' : null;
-        frequency = Math.max(recentEven, recentOdd) / Math.max(1, recent.length);
-        explanation = `Parity variety is ${uniqueParity}/2 in the latest 20 ticks; compression does not establish next-digit edge.`;
+        const windowEven = window.filter(digit => digit % 2 === 0).length;
+        const windowOdd = window.length - windowEven;
+        contractType = uniqueParity === 1 ? (windowEven ? 'DIGITEVEN' : 'DIGITODD') : null;
+        frequency = Math.max(windowEven, windowOdd) / Math.max(1, window.length);
+        explanation = `Latest 20 ticks contain ${uniqueParity}/2 parity classes; candidate withheld unless the window is parity-compressed.`;
     } else {
         const lastTwenty = recent.slice(-20);
         const parityRuns = lastTwenty.slice(1).filter((digit, index) => digit % 2 === lastTwenty[index] % 2).length;
-        contractType = recentEven > recentOdd ? 'DIGITEVEN' : recentOdd > recentEven ? 'DIGITODD' : null;
+        const flipRatio = (lastTwenty.length - 1 - parityRuns) / Math.max(1, lastTwenty.length - 1);
+        contractType = flipRatio >= 0.6 ? (lastParity ? 'DIGITODD' : 'DIGITEVEN') : null;
         frequency = Math.max(recentEven, recentOdd) / Math.max(1, recent.length);
-        explanation = `Stochastic parity-cycle observation: ${parityRuns} same-parity transitions in the latest 20 ticks; last digit parity was ${lastParity ? 'odd' : 'even'}.`;
+        explanation = `Stochastic parity-cycle candidate requires alternating parity transitions (observed ${(flipRatio * 100).toFixed(1)}%); last parity was ${lastParity ? 'odd' : 'even'}.`;
     }
     return {
         botId, family: 'EVEN_ODD', contractType, status: 'READY', sampleSize: digits.length,

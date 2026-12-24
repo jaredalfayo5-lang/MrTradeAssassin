@@ -46,6 +46,24 @@ describe('contract-specific independent bot analysis', () => {
         expect(analyzeIndependentBotContract('macd-momentum', quotes, 2).family).toBe('MATCHES_DIFFERS');
         expect(analyzeIndependentBotContract('trend', quotes, 2).family).toBe('RISE_FALL');
     });
+    it('uses distinct temporal structures for the three Matches/Differs specialists', () => {
+        const sequence = Array.from({ length: 1000 }, (_, index) => {
+            if (index < 800) return 100 + ((index % 10) / 100);
+            return 100 + ((index % 5) / 100);
+        });
+        const momentum = analyzeIndependentBotContract('macd-momentum', sequence, 2);
+        const swing = analyzeIndependentBotContract('swing-structure', sequence, 2);
+        const channel = analyzeIndependentBotContract('price-channel', sequence, 2);
+        expect(momentum.metrics).toHaveProperty('priorTargetCount');
+        expect(momentum.metrics).toHaveProperty('recentTargetCount');
+        expect(swing.metrics).toHaveProperty('strategyMetric');
+        expect(channel.metrics).toHaveProperty('strategyMetric');
+        for (const assessment of [momentum, swing, channel]) {
+            expect(assessment.family).toBe('MATCHES_DIFFERS');
+            expect(assessment.signalAuthority).toBe(false);
+        }
+    });
+
     it('gives the acceleration specialist a temporal digit-shift gate', () => {
         const risingDigits = [
             ...Array.from({ length: 500 }, (_, index) => 100 + (index % 3) / 100),

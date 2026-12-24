@@ -1,0 +1,37 @@
+import { analyzeIndependentAIBots, INDEPENDENT_AI_BOT_COUNT, INDEPENDENT_AI_BOT_IDS } from '../independent-ai-bots.service';
+
+const now = Date.now();
+const quotes = Array.from({ length: 5000 }, (_, index) => 100 + index * 0.002 + Math.sin(index / 7) * 0.08);
+
+describe('15 independent AI analysis specialists', () => {
+    it('registers exactly fifteen unique independent strategies', () => {
+        expect(INDEPENDENT_AI_BOT_COUNT).toBe(15);
+        expect(new Set(INDEPENDENT_AI_BOT_IDS).size).toBe(15);
+    });
+
+    it('returns fifteen analysis-only results for a sufficiently sampled live market', () => {
+        const results = analyzeIndependentAIBots('R_100', quotes, now, now);
+        expect(results).toHaveLength(15);
+        expect(results.every(result => result.status === 'READY')).toBe(true);
+        expect(results.every(result => result.signalAuthority === false)).toBe(true);
+        expect(results.every(result => result.symbol === 'R_100')).toBe(true);
+    });
+
+    it('withholds every assessment until 5,000 valid ticks are available', () => {
+        const results = analyzeIndependentAIBots('frxEURUSD', quotes.slice(0, 4999), now, now);
+        expect(results.every(result => result.status === 'WARMING_UP')).toBe(true);
+        expect(results.every(result => result.score === null)).toBe(true);
+    });
+
+    it('suspends all specialists when the market feed is stale', () => {
+        const results = analyzeIndependentAIBots('R_100', quotes, now - 20_000, now);
+        expect(results.every(result => result.status === 'STALE')).toBe(true);
+        expect(results.every(result => result.bias === 'UNAVAILABLE')).toBe(true);
+    });
+
+    it('keeps specialist calculations distinct rather than copying one shared score', () => {
+        const results = analyzeIndependentAIBots('R_100', quotes, now, now);
+        const metricKeys = results.map(result => Object.keys(result.metrics).sort().join(','));
+        expect(new Set(metricKeys).size).toBeGreaterThan(10);
+    });
+});

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { analyzeIndependentBotContract } from '../independent-ai-bot-contract-analysis.service';
 import {
     getIndependentContractValidation,
@@ -20,6 +20,18 @@ describe('independent contract forward outcome monitor', () => {
         result = getIndependentContractValidation('tick-sequence', 'R_100', contractType);
         expect(result.settled).toBe(1);
         expect(result.executionAuthority).toBe(false);
+        resetIndependentContractValidation();
+    });
+
+    it('settles each consecutive one-tick forecast exactly once', () => {
+        resetIndependentContractValidation();
+        const quotes = Array.from({ length: 500 }, (_, index) => 100 + (index % 2) / 50);
+        const assessment = analyzeIndependentBotContract('tick-sequence', quotes, 2);
+        const type = assessment.contractType!;
+        observeIndependentContractTick(assessment, 'R_100', 123.41, 1000, 2);
+        observeIndependentContractTick(assessment, 'R_100', 123.42, 2000, 2);
+        observeIndependentContractTick(assessment, 'R_100', 123.43, 3000, 2);
+        expect(getIndependentContractValidation('tick-sequence', 'R_100', type).settled).toBe(2);
         resetIndependentContractValidation();
     });
 

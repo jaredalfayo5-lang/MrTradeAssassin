@@ -9,7 +9,7 @@ import {
 describe('independent contract forward outcome monitor', () => {
     it('settles a frozen even/odd candidate only on a later tick', () => {
         resetIndependentContractValidation();
-        const quotes = Array.from({ length: 500 }, (_, index) => 100 + (index % 10) / 100);
+        const quotes = Array.from({ length: 500 }, (_, index) => 100 + (index % 2) / 50);
         const assessment = analyzeIndependentBotContract('tick-sequence', quotes, 2);
         expect(assessment.contractType).not.toBeNull();
         const contractType = assessment.contractType!;

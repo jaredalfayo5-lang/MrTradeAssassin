@@ -184,16 +184,59 @@ export function analyzeIndependentBotContract(
     if (assignment.family === 'EVEN_ODD') return parityAssessment(botId, digits);
     if (assignment.family === 'OVER_UNDER') return overUnderAssessment(botId, digits);
     if (assignment.family === 'MATCHES_DIFFERS') return matchesDiffersAssessment(botId, digits);
-    const changes = quotes.slice(-100).slice(1).map((value, index) => value - quotes.slice(-100)[index]);
+    const prices = quotes.filter(value => Number.isFinite(value) && value > 0).slice(-120);
+    const changes = prices.slice(1).map((value, index) => value - prices[index]);
     const up = changes.filter(value => value > 0).length / Math.max(1, changes.length);
     const down = changes.filter(value => value < 0).length / Math.max(1, changes.length);
-    const contractType: IndependentContractType | null = up > down ? 'CALL' : down > up ? 'PUT' : null;
+    const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+    const ema = (values: number[], period: number) => {
+        const alpha = 2 / (period + 1);
+        return values.slice(1).reduce((value, quote) => alpha * quote + (1 - alpha) * value, values[0] || 0);
+    };
+    const last = prices[prices.length - 1];
+    const previous = prices[prices.length - 2];
+    let contractType: IndependentContractType | null = null;
+    let explanation = '';
+    const metrics: Record<string, number | null> = { upMoveShare: up, downMoveShare: down, flatMoveShare: 1 - up - down };
+
+    if (botId === 'trend') {
+        const fast = ema(prices.slice(-60), 9), medium = ema(prices.slice(-80), 21), slow = ema(prices.slice(-120), 50);
+        const slope = last - prices[Math.max(0, prices.length - 11)];
+        contractType = fast > medium && medium > slow && slope > 0 ? 'CALL'
+            : fast < medium && medium < slow && slope < 0 ? 'PUT' : null;
+        metrics.emaFast = fast; metrics.emaMedium = medium; metrics.emaSlow = slow; metrics.slope10 = slope;
+        explanation = 'Trend specialist requires aligned fast/medium/slow EMA structure and a matching 10-tick slope.';
+    } else if (botId === 'breakout') {
+        const range = prices.slice(-51, -1);
+        const high = Math.max(...range), low = Math.min(...range);
+        contractType = last > high ? 'CALL' : last < low ? 'PUT' : null;
+        metrics.priorRangeHigh = high; metrics.priorRangeLow = low;
+        metrics.rangeWidth = high - low; metrics.breakoutDistance = last > high ? last - high : last < low ? low - last : 0;
+        explanation = 'Breakout specialist only nominates a direction after the latest quote escapes the preceding 50-tick range.';
+    } else if (botId === 'reversal') {
+        const recent = changes.slice(-20);
+        const pressure = average(recent);
+        const tailMove = last - prices[Math.max(0, prices.length - 4)];
+        contractType = pressure < 0 && tailMove > 0 ? 'CALL' : pressure > 0 && tailMove < 0 ? 'PUT' : null;
+        metrics.priorDirectionalPressure = pressure; metrics.lastThreeTickMove = tailMove;
+        explanation = 'Reversal specialist looks for a short counter-move against the preceding 20-tick directional pressure.';
+    } else {
+        const momentum5 = last - prices[Math.max(0, prices.length - 6)];
+        const momentum20 = last - prices[Math.max(0, prices.length - 21)];
+        const momentum60 = last - prices[Math.max(0, prices.length - 61)];
+        const composite = momentum5 * .5 + momentum20 * .3 + momentum60 * .2;
+        contractType = composite > 0 ? 'CALL' : composite < 0 ? 'PUT' : null;
+        metrics.momentum5 = momentum5; metrics.momentum20 = momentum20; metrics.momentum60 = momentum60; metrics.compositeMomentum = composite;
+        explanation = 'Momentum specialist combines 5-, 20- and 60-tick price changes with short-horizon emphasis.';
+    }
+
+    const selectedFrequency = contractType === 'CALL' ? up : contractType === 'PUT' ? down : null;
     return {
         botId, family: 'RISE_FALL', contractType, status: 'READY', sampleSize: changes.length,
-        evidenceIndex: clamp(Math.abs(up - down) * 100), empiricalFrequency: Math.max(up, down),
-        signalAuthority: false,
-        explanation: `Directional tick share: ${(up * 100).toFixed(1)}% up and ${(down * 100).toFixed(1)}% down over the latest ${changes.length} changes. This descriptive statistic is not a calibrated next-tick forecast.`,
-        metrics: { upMoveShare: up, downMoveShare: down, flatMoveShare: 1 - up - down },
+        evidenceIndex: contractType ? clamp(Math.abs((selectedFrequency || 0) - .5) * 200) : 0,
+        empiricalFrequency: selectedFrequency, signalAuthority: false,
+        explanation: explanation + ' Historical directional share is descriptive, not a calibrated next-tick forecast.',
+        metrics,
     };
 }
 

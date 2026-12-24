@@ -38,6 +38,7 @@ export default function AssassinSuperBots() {
     const latestReviews = snapshot.markets.map(market => ({ market, review: getLatestAIReview(market.symbol, selected, activeLoginId) })).filter(item => item.review).sort((a, b) => (b.review?.reviewedAt || 0) - (a.review?.reviewedAt || 0)).slice(0, 5);
     const selectedConfig = snapshot.configs[selected];
     const [strategyTransferStatus, setStrategyTransferStatus] = React.useState('');
+    const [autoStartStatus, setAutoStartStatus] = React.useState('');
     const exportStrategySettings = () => {
         const payload = {
             format: 'mrtradeassassin-strategy-settings',
@@ -124,6 +125,18 @@ export default function AssassinSuperBots() {
         catch (reason: any) { setError(reason?.message || 'Unable to start this bot.'); }
     };
     const stop = (id: AssassinBotId) => { setError(''); engine.stopBot(id); };
+    const startAllDemoBots = async () => {
+        setError('');
+        setAutoStartStatus('Connecting to Deriv demo and preparing the four automated bots…');
+        try {
+            await engine.startAllBots(15000);
+            setAutoStartStatus('All four contract bots armed after the 15-second demo warm-up. Waiting for approved, fresh signals.');
+        } catch (reason: any) {
+            const message = reason?.message || 'Unable to start all demo bots.';
+            setAutoStartStatus(message);
+            setError(message);
+        }
+    };
 
     return (
         <main className="assassin-super">
@@ -152,10 +165,11 @@ export default function AssassinSuperBots() {
             <div className="as-wrap">
                 <header className="as-hero">
                     <div className="as-brand"><img className="as-logo" src="/mrtradeassassin-logo.webp" alt="MrTradeAssassin logo" /><div><div className="as-kicker">MRTRADEASSASSIN · AUTONOMOUS TRADING SYSTEMS</div><h1 className="as-title">ASSASSIN SUPER BOTS</h1><div className="as-sub">Four contract families. One AI Prediction Engine combines approved model output, technical alignment and adaptive market-regime checks across the live Deriv feed.</div></div></div>
-                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button gold" disabled={!isAuthorized || !snapshot.markets.length} onClick={loadStrongestApprovedSignal}>LOAD APPROVED SIGNAL INTO DBOT</button><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
+                    <div className="as-actions"><span className="as-state">{isAuthorized ? (isDemo ? 'DEMO ACCOUNT' : 'REAL ACCOUNT') : 'NOT AUTHORIZED'}</span><button className="as-button gold" disabled={!isAuthorized || !snapshot.markets.length} onClick={loadStrongestApprovedSignal}>LOAD APPROVED SIGNAL INTO DBOT</button><button className="as-button gold" disabled={!isDemo} onClick={() => void startAllDemoBots()}>START ALL DEMO BOTS · 15S WARM-UP</button><button className="as-button danger" onClick={() => engine.emergencyStop()}>■ EMERGENCY STOP</button></div>
                 </header>
 
                 {signalLoadStatus && <div className="as-status" role="status" aria-live="polite">{signalLoadStatus}</div>}
+                {autoStartStatus && <div className="as-status" role="status" aria-live="polite">{autoStartStatus}</div>}
 
                 <section className="as-stats">
                     <div className="as-stat"><span>ACTIVE BOTS</span><strong>{activeBots} / 4</strong></div>

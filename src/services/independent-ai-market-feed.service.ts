@@ -106,11 +106,8 @@ export async function watchIndependentDerivMarkets(markets: IndependentDerivMark
             throw new Error(response.error.message || 'Multi-market tick subscription failed.');
         }
         subscriptionId = String(response?.subscription?.id || '');
-        if (response?.tick?.symbol) {
-            const tick = response.tick;
-            const quote = Number(tick.quote);
-            if (Number.isFinite(quote) && quote > 0) appendSuperAITick(String(tick.symbol), quote, undefined, nextReceivedTickAt());
-        }
+        // The onMessage listener above receives the subscription's initial tick too.
+        // Do not append response.tick separately or that first outcome may be counted twice.
     } else if (added.length && subscriptionId) {
         const response: any = await doUntilDone(
             () => api_base.api!.send({ ticks: added.map(item => item.symbol), subscribe: 1 }),

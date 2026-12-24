@@ -155,8 +155,11 @@ describe('contract-specific independent bot analysis', () => {
         expect(cciLow.contractType).toBe('DIGITOVER');
         for (const assessment of [meanReversionHigh, cciHigh, meanReversionLow, cciLow]) {
             expect(assessment.signalAuthority).toBe(false);
-            expect(assessment.metrics).toHaveProperty('oscillatorDeviation') ||
+            if (assessment.botId === 'cci-cycle') {
+                expect(assessment.metrics).toHaveProperty('oscillatorDeviation');
+            } else {
                 expect(assessment.metrics).toHaveProperty('meanDeviation');
+            }
         }
     });
 

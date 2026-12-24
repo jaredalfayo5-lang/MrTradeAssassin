@@ -284,6 +284,51 @@ export class AssassinSuperBotsEngine {
             }
         }
     }
+    /** Arm all four contract bots after a short demo-only live-feed warm-up. */
+    async startAllBots(warmupMs = 15000) {
+        const authenticatedLogin = this.assertDemoAccount();
+        const lossBlock = this.dailyLossBlockReason();
+        if (lossBlock) {
+            this.emergencyStop();
+            this.message = lossBlock;
+            this.emit();
+            throw new Error(lossBlock);
+        }
+        this.pendingBotStarts += 1;
+        try {
+            if (!this.started) {
+                if (!this.startPromise) {
+                    this.startPromise = this.startMarketFeed().finally(() => { this.startPromise = null; });
+                }
+                await this.startPromise;
+            }
+            this.assertDemoAccount(authenticatedLogin);
+            const generation = this.startupGeneration;
+            this.message = 'Demo feed connected. Completing a 15-second live-data warm-up before arming all four contract bots…';
+            this.emit();
+            await new Promise<void>(resolve => setTimeout(resolve, Math.max(10000, Math.min(20000, warmupMs))));
+            this.assertDemoAccount(authenticatedLogin);
+            if (generation !== this.startupGeneration || !this.started) {
+                throw new Error('Demo bot start was cancelled by a stop, disconnect, or account change.');
+            }
+            const finalLossBlock = this.dailyLossBlockReason();
+            if (finalLossBlock) {
+                this.emergencyStop();
+                this.message = finalLossBlock;
+                this.emit();
+                throw new Error(finalLossBlock);
+            }
+            this.configs = Object.fromEntries(IDS.map(id => [id, { ...this.configs[id], enabled: true }])) as Record<AssassinBotId, BotConfig>;
+            this.message = 'All four automated contract bots are armed on the verified demo account. Orders will be placed only when a fresh, approved model signal clears every existing risk and payout gate.';
+            this.emit();
+        } finally {
+            this.pendingBotStarts = Math.max(0, this.pendingBotStarts - 1);
+            if (this.pendingBotStarts === 0 && !IDS.some(id => this.configs[id].enabled) && this.started) {
+                this.stopMarketFeed();
+                this.emit();
+            }
+        }
+    }
     stopBot(id: AssassinBotId) {
         this.botStartGeneration[id] += 1;
         this.configs = { ...this.configs, [id]: { ...this.configs[id], enabled: false } };

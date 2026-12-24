@@ -6,6 +6,7 @@
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { doUntilDone } from '@/external/bot-skeleton/services/tradeEngine/utils/helpers';
 import { appendSuperAITick, updateSuperAIMarketData } from '@/services/super-ai-engine';
+import { createMonotonicTickClock } from '@/services/independent-ai-tick-clock.service';
 
 export type IndependentDerivMarket = { symbol: string; display_name: string; market: string; submarket: string; pip_size: number };
 let catalogPromise: Promise<IndependentDerivMarket[]> | null = null;
@@ -13,13 +14,8 @@ let listener: any = null;
 let subscriptionId = '';
 const watchedSymbols = new Set<string>();
 const tickObservers = new Set<(symbol: string, quote: number, tickTime: number) => void>();
-// Deriv tick.epoch is second-resolution; use a monotonic local receive time so
-// distinct ticks arriving within the same second are never discarded.
-let lastReceivedTickAt = 0;
-const nextReceivedTickAt = (): number => {
-    lastReceivedTickAt = Math.max(Date.now(), lastReceivedTickAt + 1);
-    return lastReceivedTickAt;
-};
+// Deriv tick.epoch is second-resolution; preserve every received tick in order.
+const nextReceivedTickAt = createMonotonicTickClock();
 
 /** Subscribe to every accepted live tick from the multi-market feed. */
 export function subscribeIndependentDerivTickObserver(observer: (symbol: string, quote: number, tickTime: number) => void): () => void {

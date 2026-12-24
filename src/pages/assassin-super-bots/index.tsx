@@ -183,7 +183,7 @@ export default function AssassinSuperBots() {
                 </section>
 
                 <ContractIntelligencePanel markets={snapshot.markets} />
-                <IndependentAIBotsPanel markets={snapshot.markets} />
+                <IndependentAIBotsPanel markets={snapshot.markets} enabled={isAuthorized} />
 
                 <section className="as-panel as-detail">
                     <div className="as-detail-head"><div><div className="as-kicker">BOT CONFIGURATION</div><h3>{BOT_DEFS.find(bot => bot.id === selected)?.name}</h3></div><span className="as-state">NO MARTINGALE · MAX 3 OPEN PER BOT</span></div>

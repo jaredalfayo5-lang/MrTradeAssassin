@@ -39,6 +39,7 @@ export default function AssassinSuperBots() {
     const selectedConfig = snapshot.configs[selected];
     const [strategyTransferStatus, setStrategyTransferStatus] = React.useState('');
     const [autoStartStatus, setAutoStartStatus] = React.useState('');
+    const autoStartAttempted = React.useRef('');
     const exportStrategySettings = () => {
         const payload = {
             format: 'mrtradeassassin-strategy-settings',
@@ -137,6 +138,16 @@ export default function AssassinSuperBots() {
             setError(message);
         }
     };
+
+    // User explicitly enabled demo testing: auto-arm the four existing contract
+    // bots once per demo account after the engine's 15-second live-data warm-up.
+    // Account validation, model approval, freshness, payout and risk gates remain
+    // enforced by the engine before every purchase.
+    React.useEffect(() => {
+        if (!isDemo || !activeLoginId || autoStartAttempted.current === activeLoginId) return;
+        autoStartAttempted.current = activeLoginId;
+        void startAllDemoBots();
+    }, [engine, isDemo, activeLoginId]);
 
     return (
         <main className="assassin-super">

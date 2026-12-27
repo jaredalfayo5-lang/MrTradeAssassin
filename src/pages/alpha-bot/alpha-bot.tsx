@@ -4,7 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
-import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation } from '@/services/alpha-bot-orchestrator';
+import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, evaluateAlphaBotRisk, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation, type AlphaBotRiskDecision } from '@/services/alpha-bot-orchestrator';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -41,6 +41,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [marketClock, setMarketClock] = useState(Date.now());
     const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
     const [proposalEvaluations, setProposalEvaluations] = useState<AlphaBotProposalEvaluation[]>([]);
+    const [riskDecisions, setRiskDecisions] = useState<AlphaBotRiskDecision[]>([]);
     const [evaluationStatus, setEvaluationStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
@@ -153,6 +154,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             if (!accessToken) {
                 if (mounted) {
                     setProposalEvaluations([]);
+                    setRiskDecisions([]);
                     setEvaluationStatus('unavailable');
                 }
                 return;
@@ -164,6 +166,8 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 if (!mounted) return;
                 if (!session || session.environment !== 'demo' || session.state !== 'running') {
                     setOpportunityEvaluations([]);
+                    setProposalEvaluations([]);
+                    setRiskDecisions([]);
                     setEvaluationStatus('idle');
                     return;
                 }
@@ -189,6 +193,9 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 });
                 if (!mounted) return;
                 setProposalEvaluations(proposals);
+                const decisions = evaluateAlphaBotRisk({ session, proposals });
+                if (!mounted) return;
+                setRiskDecisions(decisions);
                 setEvaluationStatus('ready');
             } catch {
                 if (mounted) setEvaluationStatus('unavailable');
@@ -507,7 +514,28 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                                     </div>
                                 )) : <p className="alpha-bot__market-placeholder">Waiting for a validated model candidate and a fresh Deriv proposal quote.</p>}
                             </div>
-                            <small>Proposal preview only: live ask/payout and expected value are checked. No reservation, stake lock, or purchase authorization is created.</small>
+                            <div className="alpha-bot__risk-review">
+                                <span className="alpha-bot__eyebrow">INDEPENDENT RISK DECISION</span>
+                                <div className="alpha-bot__registry-status">
+                                    <span>Session exposure</span>
+                                    <strong>{serverSession ? formatMoney(serverSession.open_exposure, serverSession.currency) + ' / ' + formatMoney(serverSession.max_combined_exposure, serverSession.currency) : 'Not verified'}</strong>
+                                </div>
+                                <div className="alpha-bot__registry-status">
+                                    <span>Per-trade stake ceiling</span>
+                                    <strong>{serverSession ? formatMoney(serverSession.max_stake, serverSession.currency) : 'Not verified'}</strong>
+                                </div>
+                                {riskDecisions.length > 0 ? riskDecisions.slice(0, 4).map((item, index) => (
+                                    <div className="alpha-bot__candidate" key={item.symbol + ':risk:' + index}>
+                                        <div><strong>{item.symbol} · {item.family}</strong><small>{item.status === 'risk_eligible_for_review' ? 'ELIGIBLE FOR SERVER RESERVATION REVIEW' : 'RISK BLOCKED'}</small></div>
+                                        <div className="alpha-bot__candidate-meta">
+                                            <b>Stake {formatMoney(item.stake, serverSession?.currency || 'USD')}</b>
+                                            <span className={item.status === 'risk_eligible_for_review' ? 'is-qualified' : 'is-watch'}>Projected exposure {formatMoney(item.projectedExposure, serverSession?.currency || 'USD')}</span>
+                                        </div>
+                                        <p>{item.reason}</p>
+                                    </div>
+                                )) : <p className="alpha-bot__market-placeholder">No positive-EV proposal is currently eligible for risk review.</p>}
+                            </div>
+                            <small>Risk evaluation is read-only and selects at most one highest-EV candidate. The server must still perform an atomic risk reservation. No purchase is authorized.</small>
                         </div>
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>

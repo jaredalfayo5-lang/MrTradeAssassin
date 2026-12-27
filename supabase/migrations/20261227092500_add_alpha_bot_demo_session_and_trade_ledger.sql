@@ -129,7 +129,7 @@ grant select on public.alpha_bot_trades to authenticated;
 grant select on public.alpha_bot_session_events to authenticated;
 grant all on public.alpha_bot_sessions to service_role;
 grant all on public.alpha_bot_trades to service_role;
-grant all on public.alpha_bot_session_events to service_role;
+grant select, insert on public.alpha_bot_session_events to service_role;
 grant usage, select on sequence public.alpha_bot_session_events_id_seq to service_role;
 
 comment on table public.alpha_bot_sessions is
@@ -140,3 +140,30 @@ comment on table public.alpha_bot_trades is
     'Idempotent Alpha Bot trade ledger including ambiguous-purchase reconciliation and archive state.';
 comment on table public.alpha_bot_session_events is
     'Append-only Alpha Bot safety and session lifecycle audit history.';
+
+
+-- Enforce append-only semantics for safety events, including privileged callers.
+create schema if not exists alpha_private;
+revoke all on schema alpha_private from public, anon, authenticated;
+grant usage on schema alpha_private to service_role;
+
+create or replace function alpha_private.reject_alpha_event_mutation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+    raise exception 'Alpha Bot session events are append-only';
+end;
+$$;
+revoke all on function alpha_private.reject_alpha_event_mutation() from public, anon, authenticated;
+grant execute on function alpha_private.reject_alpha_event_mutation() to service_role;
+
+drop trigger if exists alpha_bot_session_events_append_only
+    on public.alpha_bot_session_events;
+create trigger alpha_bot_session_events_append_only
+    before update or delete on public.alpha_bot_session_events
+    for each row execute function alpha_private.reject_alpha_event_mutation();
+
+revoke all on public.alpha_bot_session_events from service_role;
+grant select, insert on public.alpha_bot_session_events to service_role;

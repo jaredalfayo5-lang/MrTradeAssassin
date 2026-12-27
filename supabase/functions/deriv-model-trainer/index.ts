@@ -15,7 +15,7 @@ const VERSION = "walkforward-logistic-v16-batched-family-contiguous-one-tick";
 const TRAINING_TICK_LIMIT = 3000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
-const RUNTIME_FEATURE_SCHEMA_READY = false;
+const RUNTIME_FEATURE_SCHEMA_READY = true;
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {

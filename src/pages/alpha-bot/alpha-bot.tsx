@@ -145,6 +145,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 if (mounted) {
                     setOpportunityEvaluations([]);
                     setProposalEvaluations([]);
+                    setRiskDecisions([]);
                     setEvaluationStatus('idle');
                 }
                 return;
@@ -153,6 +154,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             const accessToken = OAuthTokenExchangeService.getAccessToken();
             if (!accessToken) {
                 if (mounted) {
+                    setOpportunityEvaluations([]);
                     setProposalEvaluations([]);
                     setRiskDecisions([]);
                     setEvaluationStatus('unavailable');
@@ -198,7 +200,11 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 setRiskDecisions(decisions);
                 setEvaluationStatus('ready');
             } catch {
-                if (mounted) setEvaluationStatus('unavailable');
+                if (mounted) {
+                    setProposalEvaluations([]);
+                    setRiskDecisions([]);
+                    setEvaluationStatus('unavailable');
+                }
             } finally {
                 evaluating = false;
             }

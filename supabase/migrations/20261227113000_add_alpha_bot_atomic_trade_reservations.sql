@@ -181,7 +181,7 @@ begin
     return jsonb_build_object('updated', true, 'maximum_price', v_trade.buy_price,
                               'fresh_price', p_new_buy_price, 'expected_value', v_ev);
 end;
-$;
+$$;
 revoke all on function public.alpha_bot_refresh_approved_proposal(text,uuid,text,numeric,numeric,timestamptz)
     from public, anon, authenticated;
 grant execute on function public.alpha_bot_refresh_approved_proposal(text,uuid,text,numeric,numeric,timestamptz)
@@ -235,7 +235,7 @@ begin
     return jsonb_build_object('updated', true, 'status', 'purchase_pending',
                               'purchase_requested_at', now());
 end;
-$;
+$$;
 revoke all on function public.alpha_bot_mark_purchase_pending(text,uuid)
     from public, anon, authenticated;
 grant execute on function public.alpha_bot_mark_purchase_pending(text,uuid)
@@ -282,7 +282,7 @@ begin
 
     return jsonb_build_object('updated', true, 'status', 'cancelled', 'stake_released', true);
 end;
-$;
+$$;
 revoke all on function public.alpha_bot_release_reservation(text,uuid,text)
     from public, anon, authenticated;
 grant execute on function public.alpha_bot_release_reservation(text,uuid,text)

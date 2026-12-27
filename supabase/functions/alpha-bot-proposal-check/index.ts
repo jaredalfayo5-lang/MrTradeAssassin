@@ -70,7 +70,7 @@ function decodeBase64Url(value: string): Uint8Array {
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
 async function verifyModelAttestation(
-  token: unknown, accountKey: string, symbol: string, family: Family,
+  token: unknown, accountKey: string, sessionId: string, symbol: string, family: Family,
   direction: string, barrier: string | undefined, contract: string,
 ): Promise<{ probability: number; modelVersion: string } | null> {
   if (typeof token !== "string" || token.length > 4000) return null;
@@ -92,7 +92,7 @@ async function verifyModelAttestation(
   const probability = Number(payload.probability);
   const age = Date.now() - issuedAt;
   if (!valid || payload.v !== 1 || payload.accountKey !== accountKey ||
-      payload.symbol !== symbol || payload.family !== family ||
+      payload.sessionId !== sessionId || payload.symbol !== symbol || payload.family !== family ||
       payload.direction !== direction || (payload.barrier ?? undefined) !== barrier ||
       payload.contractCode !== contract || !Number.isFinite(probability) ||
       probability <= 0 || probability >= 1 || !Number.isFinite(issuedAt) ||
@@ -211,7 +211,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[A-Z]{3,8}$/.test(currency)) return json({ error: "demo_currency_unverified" }, 403, corsOrigin);
 
     const accountKey = await deriveAccountKey(accountId);
-    const attestation = await verifyModelAttestation(body.modelAttestation, accountKey, symbol, family,
+    const attestation = await verifyModelAttestation(body.modelAttestation, accountKey, sessionId, symbol, family,
       direction, mapped.barrier, mapped.code);
     if (!attestation) return json({ error: "model_attestation_invalid_or_expired" }, 409, corsOrigin);
     const probability = attestation.probability;

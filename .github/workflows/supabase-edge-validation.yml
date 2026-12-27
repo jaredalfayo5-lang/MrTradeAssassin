@@ -8,6 +8,8 @@ on:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
       - 'supabase/tests/**'
+      - 'scripts/alpha-bot-deployment-preflight.mjs'
+      - 'supabase/config.toml'
       - '.github/workflows/supabase-edge-validation.yml'
   pull_request:
     paths:
@@ -28,6 +30,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Validate Alpha Bot deployment safety gates
+        run: node scripts/alpha-bot-deployment-preflight.mjs
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:

@@ -5,7 +5,8 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DERIV_APP_ID = Deno.env.get("DERIV_APP_ID") ?? "";
 // Fail closed: the demo purchase endpoint remains disabled until explicitly enabled
 // in the server environment after the complete readiness review.
-const DEMO_EXECUTION_ENABLED = Deno.env.get("ALPHA_BOT_DEMO_EXECUTION_ENABLED") === "true";
+// Hard-disabled in this release; an environment variable cannot unlock purchases.
+const DEMO_EXECUTION_ENABLED = false;
 const DERIV_ACCOUNTS_URL = "https://api.derivws.com/trading/v1/options/accounts";
 const DERIV_PUBLIC_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
 const ALLOWED_ORIGINS = new Set(["https://mrtradeassassin.vercel.app"]);

@@ -22,8 +22,8 @@ const HORIZON = 1;
 const FEATURE_COUNT = 76;
 // Minimum live quotes required by the exact feature and forward-label window.
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
-type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
-type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string; horizon?: number }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; training_decimals?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string; horizon?: number; decimals?: number }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 const MODEL_FAMILIES: AIBotId[] = ['rise-fall', 'over-under', 'even-odd', 'matches-differs'];
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
 export function setValidatedModels(models: unknown[]): number {
@@ -44,6 +44,7 @@ export function setValidatedModels(models: unknown[]): number {
         // Exact schema matching prevents a model trained with a different feature
         // ordering or forecast horizon from silently producing live predictions.
         if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== 'compact-v1' || model.feature_schema?.horizon !== HORIZON) continue;
+        if (!Number.isInteger(model.feature_schema?.decimals) || Number(model.feature_schema?.decimals) < 0 || Number(model.feature_schema?.decimals) > 10) continue;
         const validWeights = family === 'matches-differs'
             ? (artifact.weights as number[][]).length === 10
                 && (artifact.weights as number[][]).every(row => Array.isArray(row) && row.length === FEATURE_COUNT + 1 && row.every(Number.isFinite))
@@ -58,6 +59,7 @@ export function setValidatedModels(models: unknown[]): number {
         if (!validWeights || !validNormalization) continue;
         VALIDATED_MODELS.set(symbol + ':' + family, {
             ...artifact,
+            training_decimals: model.feature_schema.decimals,
             validation_summary: validation,
             model_version: model.model_version || artifact.model_version,
         });
@@ -107,7 +109,7 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
     const cleanQuotes = Array.isArray(quotes) ? quotes.slice(-5000) : [];
     // Never compress the stream by silently dropping malformed ticks: that would
     // make non-adjacent observations appear to be consecutive one-tick samples.
-    if (!artifact || cleanQuotes.length < LOOKBACK + HORIZON + 2 ||
+    if (!artifact || artifact.training_decimals !== decimals || cleanQuotes.length < LOOKBACK + HORIZON + 2 ||
         cleanQuotes.some(value => !Number.isFinite(value) || value <= 0)) return null;
     const rawFeatures = features(cleanQuotes, cleanQuotes.length - 1, decimals);
     const normalization = artifact.normalization!;

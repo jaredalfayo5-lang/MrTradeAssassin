@@ -7,6 +7,7 @@ on:
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
+      - 'supabase/tests/**'
       - '.github/workflows/supabase-edge-validation.yml'
   pull_request:
     paths:
@@ -84,3 +85,8 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql
+      - name: Test Alpha Bot reservation and STOP lifecycle
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/alpha_bot_reservations.sql

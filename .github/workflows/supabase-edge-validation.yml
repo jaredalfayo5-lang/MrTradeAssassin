@@ -11,12 +11,18 @@ on:
       - 'supabase/tests/**'
       - 'scripts/alpha-bot-deployment-preflight.mjs'
       - 'supabase/config.toml'
+      - 'src/lib/compact-v1-features.ts'
+      - 'src/lib/compact-v1-features.test.ts'
+      - 'src/services/validated-model-inference.ts'
       - '.github/workflows/supabase-edge-validation.yml'
   pull_request:
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
       - 'supabase/tests/**'
+      - 'src/lib/compact-v1-features.ts'
+      - 'src/lib/compact-v1-features.test.ts'
+      - 'src/services/validated-model-inference.ts'
       - '.github/workflows/supabase-edge-validation.yml'
   workflow_dispatch:
 
@@ -37,6 +43,10 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check canonical compact-v1 feature builder
+        run: deno check src/lib/compact-v1-features.ts
+      - name: Test canonical compact-v1 feature builder
+        run: deno test src/lib/compact-v1-features.test.ts
       - name: Type-check model trainer
         run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
       - name: Type-check sequential model challenger baselines

@@ -137,21 +137,27 @@ as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
     v_session public.alpha_bot_sessions%rowtype;
+    v_session_id uuid;
     v_probability numeric;
     v_ev numeric;
 begin
-    select * into v_trade from public.alpha_bot_trades t
-     where t.id = p_trade_id and t.account_key = p_account_key for update;
-    if not found or v_trade.status <> 'proposal_approved' then
-        raise exception 'Reservation is not awaiting fresh quote validation';
+    select t.session_id into v_session_id from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot reservation not found';
     end if;
     select * into v_session from public.alpha_bot_sessions s
-     where s.id = v_trade.session_id and s.account_key = p_account_key for update;
+     where s.id = v_session_id and s.account_key = p_account_key for update;
     if not found or v_session.environment <> 'demo' or v_session.state <> 'running'
        or v_session.heartbeat_at is null
        or v_session.heartbeat_at < now() - interval '60 seconds'
        or v_session.heartbeat_at > now() + interval '5 seconds' then
         raise exception 'Alpha Bot session is not trade-ready';
+    end if;
+    select * into v_trade from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key for update;
+    if not found or v_trade.status <> 'proposal_approved' then
+        raise exception 'Reservation is not awaiting fresh quote validation';
     end if;
     if p_new_proposal_id is null or length(p_new_proposal_id) < 4 or length(p_new_proposal_id) > 128
        or p_new_buy_price is null or p_new_buy_price <= 0
@@ -200,7 +206,25 @@ as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
     v_session public.alpha_bot_sessions%rowtype;
+    v_session_id uuid;
 begin
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot reservation not found';
+    end if;
+    select * into v_session
+      from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found or v_session.state <> 'running'
+       or v_session.environment <> 'demo'
+       or v_session.heartbeat_at is null
+       or v_session.heartbeat_at < now() - interval '60 seconds'
+       or v_session.heartbeat_at > now() + interval '5 seconds' then
+        raise exception 'Alpha Bot session is not eligible for purchase';
+    end if;
     select * into v_trade
       from public.alpha_bot_trades t
      where t.id = p_trade_id and t.account_key = p_account_key
@@ -216,17 +240,6 @@ begin
     end if;
     if v_trade.proposal_expires_at is null or v_trade.proposal_expires_at <= now() then
         raise exception 'Proposal has expired';
-    end if;
-
-    select * into v_session
-      from public.alpha_bot_sessions s
-     where s.id = v_trade.session_id and s.account_key = p_account_key
-     for update;
-    if not found or v_session.state <> 'running'
-       or v_session.environment <> 'demo'
-       or v_session.heartbeat_at is null
-       or v_session.heartbeat_at < now() - interval '60 seconds' then
-        raise exception 'Alpha Bot session is not eligible for purchase';
     end if;
 
     update public.alpha_bot_trades
@@ -253,7 +266,20 @@ set search_path = ''
 as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
+    v_session_id uuid;
 begin
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot reservation not found';
+    end if;
+    perform 1 from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
+    end if;
     select * into v_trade
       from public.alpha_bot_trades t
      where t.id = p_trade_id and t.account_key = p_account_key

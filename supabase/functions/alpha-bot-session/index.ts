@@ -183,8 +183,34 @@ Deno.serve(async (req: Request) => {
         signal: AbortSignal.timeout(7000),
       });
       if (!response.ok) return json({ error: "session_status_unavailable" }, 502, corsOrigin);
-      const sessions = await response.json();
-      return json({ session: Array.isArray(sessions) ? sessions[0] ?? null : null, executionEnabled: false }, 200, corsOrigin);
+      const sessions = await response.json() as JsonRecord[];
+      const session = Array.isArray(sessions) ? sessions[0] ?? null : null;
+      let outstandingTrades: JsonRecord[] = [];
+      if (session && typeof session.id === "string") {
+        const tradeParams = new URLSearchParams({
+          select: "id,status",
+          account_key: `eq.${accountKey}`,
+          session_id: `eq.${session.id}`,
+          status: "in.(purchase_pending,purchase_unknown,open)",
+          order: "created_at.asc",
+          limit: "25",
+        });
+        const tradesResponse = await fetch(`${SUPABASE_URL}/rest/v1/alpha_bot_trades?${tradeParams.toString()}`, {
+          headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!tradesResponse.ok) return json({ error: "outstanding_trade_recovery_unavailable" }, 502, corsOrigin);
+        outstandingTrades = await tradesResponse.json() as JsonRecord[];
+      }
+      return json({
+        session,
+        outstandingTrades: outstandingTrades.map(trade => ({
+          tradeId: trade.id,
+          status: trade.status,
+        })),
+        reconciliationRequired: outstandingTrades.length > 0,
+        executionEnabled: false,
+      }, 200, corsOrigin);
     }
 
     if (action === "stop") {

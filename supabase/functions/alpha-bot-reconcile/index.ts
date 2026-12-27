@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
 
     const accountKey = await deriveAccountKey(accountId);
     const params = new URLSearchParams({
-      select: "id,session_id,status,deriv_contract_id,stake,currency",
+      select: "id,session_id,status,deriv_contract_id,stake,currency,symbol,contract_code,purchase_requested_at",
       id: `eq.${tradeId}`, account_key: `eq.${accountKey}`, limit: "1",
     });
     const tradeResponse = await fetch(`${SUPABASE_URL}/rest/v1/alpha_bot_trades?${params}`, {
@@ -103,13 +103,8 @@ Deno.serve(async (req: Request) => {
     const trades = await tradeResponse.json() as JsonRecord[];
     const trade = trades[0];
     if (!trade) return json({ error: "trade_not_found" }, 404, corsOrigin);
-    if (trade.status === "purchase_unknown") {
-      return json({ status: "manual_reconciliation_required",
-        reason: "The purchase outcome is ambiguous. Do not retry a buy. Resolve the original buy using Deriv statement records before changing this ledger entry.",
-        executionAuthorized: false }, 409, corsOrigin);
-    }
-    if (trade.status !== "open" || !trade.deriv_contract_id) {
-      return json({ error: "trade_is_not_open" }, 409, corsOrigin);
+    if (!["purchase_pending", "purchase_unknown", "open"].includes(String(trade.status))) {
+      return json({ error: "trade_is_not_reconcilable", status: trade.status }, 409, corsOrigin);
     }
 
     const otpResponse = await fetch(`${DERIV_ACCOUNTS_URL}/${encodeURIComponent(accountId)}/otp`, {
@@ -131,6 +126,69 @@ Deno.serve(async (req: Request) => {
         ws.onopen = () => { clearTimeout(timer); resolve(); };
         ws.onerror = () => { clearTimeout(timer); reject(new Error("deriv_websocket_connect_failed")); };
       });
+      if (trade.status === "purchase_pending" || trade.status === "purchase_unknown") {
+        const requestedAt = Date.parse(String(trade.purchase_requested_at ?? ""));
+        if (!Number.isFinite(requestedAt)) {
+          return json({ status: "manual_reconciliation_required",
+            reason: "Purchase request timestamp is missing; no automated conclusion is safe.",
+            executionAuthorized: false }, 409, corsOrigin);
+        }
+        if (Date.now() - requestedAt < 8000) {
+          return json({ status: "reconciliation_waiting",
+            retryAfterSeconds: Math.ceil((8000 - (Date.now() - requestedAt)) / 1000),
+            retryAllowed: false, executionAuthorized: false }, 202, corsOrigin);
+        }
+        const statementResponse = await wsRequest(ws, {
+          statement: 1, action_type: "buy", description: 1, limit: 100,
+          date_from: Math.max(0, Math.floor(requestedAt / 1000) - 3),
+        }, 44022, "statement");
+        const statement = statementResponse.statement as JsonRecord | undefined;
+        const transactions = Array.isArray(statement?.transactions)
+          ? statement.transactions as JsonRecord[] : [];
+        const stake = Number(trade.stake);
+        const matches = transactions.filter(tx => {
+          const txTime = Number(tx.transaction_time);
+          const txAmount = Math.abs(Number(tx.amount));
+          const shortcode = String(tx.shortcode ?? "");
+          const txCurrency = String(tx.currency ?? "").toUpperCase();
+          const appMatches = !DERIV_APP_ID || String(tx.app_id ?? "") === DERIV_APP_ID;
+          return tx.action_type === "buy" &&
+            typeof (tx.contract_id) === "string" || typeof tx.contract_id === "number"
+              ? tx.action_type === "buy" && Number.isFinite(txTime) &&
+                txTime >= Math.floor(requestedAt / 1000) - 3 &&
+                txTime <= Math.floor(Date.now() / 1000) + 2 &&
+                Number.isFinite(txAmount) && Math.abs(txAmount - stake) <= 0.0000001 &&
+                txCurrency === String(trade.currency).toUpperCase() &&
+                shortcode.includes(String(trade.symbol)) &&
+                shortcode.includes(String(trade.contract_code)) && appMatches
+              : false;
+        });
+        if (matches.length > 1) {
+          return json({ status: "manual_reconciliation_required",
+            reason: "Multiple statement purchases match the same reservation; automatic contract attribution is ambiguous.",
+            retryAllowed: false, executionAuthorized: false }, 409, corsOrigin);
+        }
+        if (matches.length === 1) {
+          const tx = matches[0];
+          const contractId = String(tx.contract_id);
+          await rpc("alpha_bot_record_purchase_outcome", {
+            p_account_key: accountKey, p_trade_id: tradeId,
+            p_outcome: "open", p_deriv_contract_id: contractId,
+            p_buy_price: Math.abs(Number(tx.amount)),
+          });
+          return json({ status: "purchase_recovered", contractId,
+            recoveredFrom: "deriv_statement", executionAuthorized: false }, 200, corsOrigin);
+        }
+        // Deriv's statement endpoint lists committed buys immediately. After the
+        // grace interval, no matching buy means this reservation can be released.
+        await rpc("alpha_bot_record_purchase_outcome", {
+          p_account_key: accountKey, p_trade_id: tradeId, p_outcome: "rejected",
+        });
+        return json({ status: "purchase_not_found_released",
+          recoveredFrom: "deriv_statement", retryAllowed: false,
+          executionAuthorized: false }, 200, corsOrigin);
+      }
+
       const response = await wsRequest(ws, {
         proposal_open_contract: 1,
         contract_id: Number(trade.deriv_contract_id),

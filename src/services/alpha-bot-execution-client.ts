@@ -1,0 +1,179 @@
+export type AlphaBotContractFamily = 'rise-fall' | 'over-under' | 'even-odd' | 'matches-differs';
+
+export type AlphaBotInferenceCandidate = {
+    sessionId: string;
+    symbol: string;
+    family: AlphaBotContractFamily;
+    direction: string;
+    barrier?: string | null;
+    probability: number;
+    contractType: string;
+    modelVersion: string;
+    issuedAt: number;
+    marketEpoch: number;
+    attestation: string;
+};
+
+export type AlphaBotProposalResult = {
+    candidate: {
+        symbol: string;
+        family: AlphaBotContractFamily;
+        contractType: string;
+        direction: string;
+        barrier: string | null;
+        duration: 1;
+        durationUnit: 't';
+        currency: string;
+        stake: number;
+        proposalId: string;
+        askPrice: number;
+        payout: number;
+        breakEvenProbability: number;
+        modelProbability: number;
+        modelVersion: string;
+        expectedValue: number;
+        requiredProbability: number;
+        positiveExpectedValue: boolean;
+        quoteReceivedAt: string;
+        quoteExpiresAt: number | string | null;
+    };
+    risk: Record<string, unknown>;
+    reservation: {
+        created?: boolean;
+        trade_id?: string;
+        status?: string;
+        stake_reserved?: boolean;
+    } | null;
+};
+
+export type AlphaBotExecutionResult = {
+    purchased?: boolean;
+    demoExecutionCompleted?: boolean;
+    environment?: 'demo';
+    status?: string;
+    tradeId?: string;
+    contractId?: string;
+    retryAllowed?: false;
+    reconcileRequired?: boolean;
+    error?: string;
+    reason?: string;
+};
+
+const FUNCTION_BASE = 'https://calcoydizouivldqlvpn.supabase.co/functions/v1';
+const ENDPOINTS = {
+    inference: FUNCTION_BASE + '/alpha-bot-inference',
+    proposal: FUNCTION_BASE + '/alpha-bot-proposal-check',
+    execute: FUNCTION_BASE + '/alpha-bot-execute',
+    reconcile: FUNCTION_BASE + '/alpha-bot-reconcile',
+} as const;
+
+async function post<T>(
+    endpoint: string,
+    accessToken: string,
+    payload: Record<string, unknown>,
+    timeoutMs = 10000
+): Promise<T> {
+    if (!accessToken || accessToken.length < 20) {
+        throw new Error('Deriv demo authorization is unavailable.');
+    }
+    const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            Authorization: 'Bearer ' + accessToken,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+        const code = typeof body.error === 'string' ? body.error : 'alpha_bot_service_error';
+        throw new Error(code);
+    }
+    return body as T;
+}
+
+/** Requests a short-lived, server-signed model decision bound to this exact active demo session. */
+export async function requestAlphaBotInference(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+    family: AlphaBotContractFamily;
+}): Promise<AlphaBotInferenceCandidate | null> {
+    const result = await post<{ status: string; candidate?: AlphaBotInferenceCandidate }>(
+        ENDPOINTS.inference,
+        input.accessToken,
+        {
+            accountId: input.accountId,
+            sessionId: input.sessionId,
+            symbol: input.symbol,
+            family: input.family,
+        },
+        12000
+    );
+    return result.status === 'candidate' && result.candidate ? result.candidate : null;
+}
+
+/** Obtains a fresh one-tick proposal and optionally reserves risk atomically on the server. */
+export async function reserveAlphaBotProposal(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+    family: AlphaBotContractFamily;
+    direction: string;
+    barrier?: string | null;
+    stake: number;
+    currency: string;
+    attestation: string;
+    idempotencyKey: string;
+}): Promise<AlphaBotProposalResult> {
+    if (!Number.isFinite(input.stake) || input.stake <= 0) {
+        throw new Error('invalid_stake');
+    }
+    if (!/^[A-Za-z0-9:_-]{16,128}$/.test(input.idempotencyKey)) {
+        throw new Error('invalid_idempotency_key');
+    }
+    return post<AlphaBotProposalResult>(ENDPOINTS.proposal, input.accessToken, {
+        action: 'reserve',
+        accountId: input.accountId,
+        sessionId: input.sessionId,
+        symbol: input.symbol,
+        family: input.family,
+        direction: input.direction,
+        barrier: input.barrier ?? null,
+        stake: input.stake,
+        currency: input.currency,
+        modelAttestation: input.attestation,
+        idempotencyKey: input.idempotencyKey,
+    }, 12000);
+}
+
+/** Sends exactly one purchase request for an already reserved proposal; this client never retries. */
+export async function executeAlphaBotDemoTrade(input: {
+    accessToken: string;
+    accountId: string;
+    tradeId: string;
+}): Promise<AlphaBotExecutionResult> {
+    return post<AlphaBotExecutionResult>(ENDPOINTS.execute, input.accessToken, {
+        environment: 'demo',
+        confirmDemoExecution: true,
+        accountId: input.accountId,
+        tradeId: input.tradeId,
+    }, 15000);
+}
+
+/** Reconciles pending, ambiguous or open trades; it is deliberately separate from purchase. */
+export async function reconcileAlphaBotDemoTrade(input: {
+    accessToken: string;
+    accountId: string;
+    tradeId: string;
+}): Promise<AlphaBotExecutionResult> {
+    return post<AlphaBotExecutionResult>(ENDPOINTS.reconcile, input.accessToken, {
+        accountId: input.accountId,
+        tradeId: input.tradeId,
+    }, 15000);
+}

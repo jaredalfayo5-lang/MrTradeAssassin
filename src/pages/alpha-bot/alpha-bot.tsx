@@ -190,7 +190,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                                         <div><strong>{item.displayName}</strong><small>{item.symbol}</small></div>
                                         <div className="alpha-bot__candidate-meta">
                                             <b>{item.strategy === 'DIGIT_OVER' ? 'DIGIT OVER ' + item.barrier : item.contractType + ' · ' + item.direction}</b>
-                                            <span className={item.qualified === false ? 'is-watch' : 'is-qualified'}>{item.qualified === false ? 'WATCH ONLY' : 'MODEL QUALIFIED'}</span>
+                                            <span className={item.qualified === false ? 'is-watch' : 'is-qualified'}>{item.qualified === false ? 'WATCH ONLY' : 'MODEL QUALIFIED · NO BUY'}</span>
                                             <strong>{item.score}/100</strong>
                                         </div>
                                         <p>{item.entryExplanation || item.invalidation}</p>

@@ -41,6 +41,8 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
       - name: Type-check sequential model challenger baselines
         run: deno check supabase/functions/deriv-model-trainer/baseline-comparison.ts
+      - name: Test one-tick training sample alignment
+        run: deno test supabase/functions/deriv-model-trainer/sample-alignment.test.ts
       - name: Type-check live forecast recorder
         run: deno check --node-modules-dir=auto supabase/functions/live-forecast-recorder/index.ts
       - name: Type-check AI market intelligence

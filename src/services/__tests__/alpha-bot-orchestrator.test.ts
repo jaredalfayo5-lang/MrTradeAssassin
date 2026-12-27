@@ -1,0 +1,163 @@
+import { processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
+import {
+    executeAlphaBotDemoTrade,
+    reconcileAlphaBotDemoTrade,
+    requestAlphaBotInference,
+    reserveAlphaBotProposal,
+} from '../alpha-bot-execution-client';
+import type { AlphaBotServerSession } from '../alpha-bot-session-client';
+import type { TradeRecommendation } from '../continuous-market-intelligence.service';
+
+jest.mock('../alpha-bot-execution-client', () => ({
+    executeAlphaBotDemoTrade: jest.fn(),
+    reconcileAlphaBotDemoTrade: jest.fn(),
+    requestAlphaBotInference: jest.fn(),
+    reserveAlphaBotProposal: jest.fn(),
+}));
+
+const now = Date.now();
+const session: AlphaBotServerSession = {
+    id: 'a2c9b4f2-0b1c-4a87-8b2f-cc4c27b2a6c1',
+    state: 'running',
+    environment: 'demo',
+    currency: 'USD',
+    stop_loss: 10,
+    target_profit: 10,
+    max_stake: 2,
+    max_combined_exposure: 10,
+    realized_pnl: 0,
+    open_exposure: 0,
+    revision: 1,
+    stop_reason: null,
+    started_at: new Date(now - 60_000).toISOString(),
+    stopped_at: null,
+    heartbeat_at: new Date(now).toISOString(),
+    created_at: new Date(now - 60_000).toISOString(),
+    updated_at: new Date(now).toISOString(),
+};
+const recommendation: TradeRecommendation = {
+    symbol: 'R_10',
+    displayName: 'Volatility 10',
+    direction: 'RISE',
+    contractType: 'CALL',
+    duration: 1,
+    durationUnit: 't',
+    score: 90,
+    quality: 'HIGH',
+    entryPrice: 100,
+    generatedAt: now,
+    confirmations: [],
+    invalidation: 'invalidated',
+};
+const candidate = {
+    sessionId: session.id,
+    symbol: 'R_10',
+    family: 'rise-fall' as const,
+    direction: 'rise',
+    probability: 0.72,
+    contractType: 'CALL',
+    modelVersion: 'approved-v1',
+    issuedAt: now,
+    marketEpoch: 1900000000,
+    attestation: 'signed-server-attestation',
+};
+const proposal = {
+    candidate: { positiveExpectedValue: true },
+    reservation: { created: true, trade_id: 'trade-uuid-1234', status: 'proposal_approved', stake_reserved: true },
+};
+
+describe('Alpha Bot orchestration safety gates', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (requestAlphaBotInference as jest.Mock).mockResolvedValue(candidate);
+        (reserveAlphaBotProposal as jest.Mock).mockResolvedValue(proposal);
+        (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValue({
+            purchased: true, environment: 'demo', status: 'open',
+        });
+    });
+
+    it('does not scan unless the server session is active demo and heartbeat is fresh', async () => {
+        await expect(processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session: { ...session, state: 'stopped' },
+            recommendations: [recommendation],
+            now,
+        })).resolves.toEqual([]);
+        expect(requestAlphaBotInference).not.toHaveBeenCalled();
+    });
+
+    it('never promotes WATCH-only recommendations to inference or execution', async () => {
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [{ ...recommendation, qualified: false }],
+            now,
+        });
+        expect(result).toEqual([]);
+        expect(requestAlphaBotInference).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('reserves and submits exactly one demo purchase after a matching signed candidate', async () => {
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [recommendation],
+            now,
+        });
+        expect(reserveAlphaBotProposal).toHaveBeenCalledWith(expect.objectContaining({
+            sessionId: session.id, family: 'rise-fall', direction: 'rise', stake: 2, currency: 'USD',
+        }));
+        expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
+        expect(result[0].status).toBe('opened');
+    });
+
+    it('does not execute if the server candidate disagrees with the scanner contract', async () => {
+        (requestAlphaBotInference as jest.Mock).mockResolvedValueOnce({ ...candidate, contractType: 'PUT' });
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [recommendation],
+            now,
+        });
+        expect(result[0].status).toBe('held');
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('does not purchase without an atomic approved reservation', async () => {
+        (reserveAlphaBotProposal as jest.Mock).mockResolvedValueOnce({
+            candidate: { positiveExpectedValue: true },
+            reservation: { trade_id: 'trade-uuid-1234', status: 'rejected' },
+        });
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [recommendation],
+            now,
+        });
+        expect(result[0].status).toBe('held');
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('requests reconciliation on an ambiguous purchase outcome and never retries purchase', async () => {
+        (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValueOnce({
+            purchased: false, reconcileRequired: true, retryAllowed: false,
+        });
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [recommendation],
+            now,
+        });
+        expect(reconcileAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
+        expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
+        expect(result[0].status).toBe('reconciliation_required');
+    });
+});

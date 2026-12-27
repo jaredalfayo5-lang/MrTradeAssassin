@@ -3,6 +3,7 @@ import { validateContiguousTickWindow } from "./tick-window-validation.ts";
 import { isRuntimeFeatureSchemaCompatible } from "./artifact-compatibility.ts";
 import { buildCompactV1Features } from "../../../src/lib/compact-v1-features.ts";
 import { isValidCalibrationTemperature } from "../../../src/lib/model-calibration.ts";
+import { inferCompactV1Contract } from "../../../src/lib/compact-v1-inference.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -127,28 +128,11 @@ function infer(artifact:Artifact,family:Family,quotes:number[],decimals:number) 
   if(raw.length!==FEATURE_COUNT)throw new Error("feature_schema_mismatch");
   const x=raw.map((v,i)=>clamp((v-norm.mean[i])/Math.max(1e-6,norm.scale[i]),-5,5));
   const temp=clamp(Number(artifact.temperature||1),0.5,3);
-  let direction="",barrier:string|undefined,probability=0,contractCode="";
-  if(family==="matches-differs"){
-    const weights=artifact.weights as number[][];
-    const probabilities=softmax(weights.map(row=>(row[0]+x.reduce((s,v,i)=>s+v*row[i+1],0))/temp));
-    const predicted=probabilities.indexOf(Math.max(...probabilities));
-    if(probabilities[predicted]>=0.18){direction="matches";contractCode="DIGITMATCH";barrier=String(predicted);probability=probabilities[predicted];}
-    else{direction="differs";contractCode="DIGITDIFF";barrier=String(predicted);probability=1-probabilities[predicted];}
-  }else{
-    const weights=artifact.weights as number[];
-    const p=sigmoid((weights[0]+x.reduce((s,v,i)=>s+v*weights[i+1],0))/temp);
-    if(family==="rise-fall"){
-      if(p>=0.62){direction="rise";contractCode="CALL";probability=p;}
-      else if(p<=0.38){direction="fall";contractCode="PUT";probability=1-p;}
-    }else if(family==="over-under"){
-      if(p>=0.60){direction="over";contractCode="DIGITOVER";barrier="4";probability=p;}
-      else if(p<=0.40){direction="under";contractCode="DIGITUNDER";barrier="5";probability=1-p;}
-    }else{
-      if(p>=0.60){direction="even";contractCode="DIGITEVEN";probability=p;}
-      else if(p<=0.40){direction="odd";contractCode="DIGITODD";probability=1-p;}
-    }
-  }
-  if(!direction)return null;
+  const contract=inferCompactV1Contract(family,artifact.weights,x,temp);
+  if(!contract)return null;
+  const {direction,barrier,probability,contractCode}= {
+    direction:contract.direction,barrier:contract.barrier,probability:contract.probability,contractCode:contract.contractCode
+  };
   return {direction,barrier:barrier??null,contractCode,probability,modelVersion:artifact.model_version??"",validationAccuracy:Number((artifact as any).validation_summary?.meanAccuracy),validationBrier:Number((artifact as any).validation_summary?.meanBrier)};
 }
 

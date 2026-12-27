@@ -10,6 +10,23 @@ create table cron.job (
   command text not null
 );
 
+create function cron.alter_job(
+  job_id bigint,
+  schedule text default null,
+  command text default null,
+  database name default null,
+  username name default null,
+  active boolean default null
+)
+returns void
+language sql
+as $
+  update cron.job as j
+     set schedule = coalesce($2, j.schedule),
+         command = coalesce($3, j.command)
+   where j.jobid = $1;
+$;
+
 create table vault.decrypted_secrets (
   name text primary key,
   decrypted_secret text not null
@@ -45,6 +62,14 @@ values (
   '9,24,39,54 * * * *',
   'old collector schedule without an apikey header'
 );
+
+
+insert into cron.job(jobname, schedule, command)
+select 'mrta-model-train-' || symbol, '10,25,40,55 * * * *', 'old training command'
+from unnest(array[
+  '1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V',
+  '1HZ100V','R_10','R_25','R_50','R_75','R_100'
+]) as symbols(symbol);
 
 insert into vault.decrypted_secrets(name, decrypted_secret)
 values

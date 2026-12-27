@@ -1,6 +1,7 @@
-import { evaluateAlphaBotOpportunities, processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
+import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
 import {
     executeAlphaBotDemoTrade,
+    previewAlphaBotProposal,
     reconcileAlphaBotDemoTrade,
     requestAlphaBotInference,
     reserveAlphaBotProposal,
@@ -10,6 +11,7 @@ import type { TradeRecommendation } from '../continuous-market-intelligence.serv
 
 jest.mock('../alpha-bot-execution-client', () => ({
     executeAlphaBotDemoTrade: jest.fn(),
+    previewAlphaBotProposal: jest.fn(),
     reconcileAlphaBotDemoTrade: jest.fn(),
     requestAlphaBotInference: jest.fn(),
     reserveAlphaBotProposal: jest.fn(),
@@ -65,6 +67,91 @@ const proposal = {
     candidate: { positiveExpectedValue: true },
     reservation: { created: true, trade_id: 'trade-uuid-1234', status: 'proposal_approved', stake_reserved: true },
 };
+
+describe('Alpha Bot non-reserving proposal evaluation', () => {
+    const modelEvaluation = {
+        symbol: 'R_10',
+        family: 'rise-fall' as const,
+        contractType: 'CALL',
+        status: 'model_candidate' as const,
+        probability: 0.72,
+        modelVersion: 'approved-v1',
+        direction: 'rise',
+        barrier: null,
+        attestation: 'signed-server-attestation',
+        reason: 'fresh inference',
+    };
+    const previewResult = {
+        candidate: {
+            symbol: 'R_10', family: 'rise-fall' as const, contractType: 'CALL',
+            direction: 'rise', barrier: null, duration: 1 as const, durationUnit: 't' as const,
+            currency: 'USD', stake: 2, proposalId: 'proposal-123', askPrice: 2,
+            payout: 3.2, breakEvenProbability: 0.625, modelProbability: 0.72,
+            modelVersion: 'approved-v1', expectedValue: 0.304, requiredProbability: 0.645,
+            positiveExpectedValue: true, quoteReceivedAt: new Date(now).toISOString(),
+            quoteExpiresAt: now + 30_000,
+        },
+        risk: {},
+        reservation: null,
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (previewAlphaBotProposal as jest.Mock).mockResolvedValue(previewResult);
+    });
+
+    it('checks live payout and expected value without reserving or purchasing', async () => {
+        const result = await evaluateAlphaBotProposals({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            evaluations: [modelEvaluation],
+        });
+        expect(result).toEqual([expect.objectContaining({
+            symbol: 'R_10', status: 'positive_ev', askPrice: 2, payout: 3.2,
+            breakEvenProbability: 0.625, modelProbability: 0.72,
+            expectedValue: 0.304, requiredProbability: 0.645,
+        })]);
+        expect(previewAlphaBotProposal).toHaveBeenCalledWith(expect.objectContaining({
+            accountId: 'VRTC123456', sessionId: session.id, stake: 2,
+            currency: 'USD', attestation: 'signed-server-attestation',
+        }));
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('holds a quote whose expected value does not match its price and payout', async () => {
+        (previewAlphaBotProposal as jest.Mock).mockResolvedValueOnce({
+            ...previewResult,
+            candidate: { ...previewResult.candidate, expectedValue: 99 },
+        });
+        const result = await evaluateAlphaBotProposals({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            evaluations: [modelEvaluation],
+        });
+        expect(result[0].status).toBe('held');
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('holds a response that unexpectedly contains a reservation', async () => {
+        (previewAlphaBotProposal as jest.Mock).mockResolvedValueOnce({
+            ...previewResult,
+            reservation: { trade_id: 'unexpected-reservation', status: 'proposal_approved' },
+        });
+        const result = await evaluateAlphaBotProposals({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            evaluations: [modelEvaluation],
+        });
+        expect(result[0].status).toBe('held');
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+});
 
 describe('Alpha Bot read-only opportunity evaluation', () => {
     beforeEach(() => {

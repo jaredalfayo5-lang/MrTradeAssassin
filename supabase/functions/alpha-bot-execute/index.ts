@@ -115,12 +115,16 @@ async function recordUnknown(accountKey: string, tradeId: string): Promise<void>
     p_account_key: accountKey, p_trade_id: tradeId, p_outcome: "purchase_unknown",
   });
 }
-async function releaseUnsubmitted(accountKey: string, tradeId: string, reason: string): Promise<void> {
+async function releaseUnsubmitted(accountKey: string, tradeId: string, reason: string): Promise<boolean> {
   try {
-    await rpc("alpha_bot_release_reservation", {
+    const result = await rpc("alpha_bot_release_reservation", {
       p_account_key: accountKey, p_trade_id: tradeId, p_reason: reason,
-    });
-  } catch { /* only proposal_approved reservations can be released; pending claims stay reconciliation-only */ }
+    }) as JsonRecord;
+    return result.updated === true || (result.idempotent === true && result.status === "cancelled");
+  } catch {
+    // Only proposal_approved reservations can be released; pending claims stay reconciliation-only.
+    return false;
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -195,11 +199,12 @@ Deno.serve(async (req: Request) => {
     // This check occurs only after the caller's active demo account and the
     // account-scoped reservation have both been independently verified.
     if (!DEMO_EXECUTION_ENABLED) {
-      await releaseUnsubmitted(accountKey, tradeId, "demo_execution_disabled");
+      const reservationReleased = await releaseUnsubmitted(accountKey, tradeId, "demo_execution_disabled");
       return json({
         error: "demo_execution_disabled",
         executionEnabled: false,
         retryAllowed: false,
+        reservationReleased,
       }, 423, corsOrigin);
     }
 

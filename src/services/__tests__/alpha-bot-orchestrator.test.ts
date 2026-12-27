@@ -69,7 +69,10 @@ const proposal = {
 describe('Alpha Bot orchestration safety gates', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        (requestAlphaBotInference as jest.Mock).mockResolvedValue(candidate);
+        // Each test models a distinct market tick/epoch. The production
+        // idempotency guard intentionally remembers already-processed epochs.
+        candidate.marketEpoch += 1;
+        (requestAlphaBotInference as jest.Mock).mockResolvedValue({ ...candidate });
         (reserveAlphaBotProposal as jest.Mock).mockResolvedValue(proposal);
         (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValue({
             purchased: true, environment: 'demo', status: 'open',

@@ -37,6 +37,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [registryState, setRegistryState] = useState<RegistryState>('checking');
     const [approvedModelCount, setApprovedModelCount] = useState(0);
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
+    const [marketClock, setMarketClock] = useState(Date.now());
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
     const [stopBusy, setStopBusy] = useState(false);
@@ -46,6 +47,12 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const isDemoAccount = isAuthorized && isConfirmedDemoAccount(authData);
 
     useEffect(() => subscribeAlphaBotMarketSnapshot(setMarketSnapshot), []);
+
+    // Re-evaluate recommendation freshness even when the scanner is temporarily quiet.
+    useEffect(() => {
+        const timer = window.setInterval(() => setMarketClock(Date.now()), 5000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -147,7 +154,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const riskErrors = validateAlphaRiskSettings(risk);
     // The shared scanner publishes timestamped observations. Never present an
     // expired recommendation as a current opportunity in Alpha Bot.
-    const marketNow = Date.now();
+    const marketNow = marketClock;
     const freshMarketRecommendations = marketSnapshot.recommendations.filter(item =>
         Number.isFinite(item.generatedAt) &&
         marketNow - item.generatedAt >= -5_000 &&

@@ -3,6 +3,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DERIV_APP_ID = Deno.env.get("DERIV_APP_ID") ?? "";
+// Fail closed: the demo purchase endpoint remains disabled until explicitly enabled
+// in the server environment after the complete readiness review.
+const DEMO_EXECUTION_ENABLED = Deno.env.get("ALPHA_BOT_DEMO_EXECUTION_ENABLED") === "true";
 const DERIV_ACCOUNTS_URL = "https://api.derivws.com/trading/v1/options/accounts";
 const DERIV_PUBLIC_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
 const ALLOWED_ORIGINS = new Set(["https://mrtradeassassin.vercel.app"]);
@@ -129,6 +132,11 @@ Deno.serve(async (req: Request) => {
   }});
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405, corsOrigin);
   if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: "executor_not_configured" }, 503, corsOrigin);
+  if (!DEMO_EXECUTION_ENABLED) return json({
+    error: "demo_execution_disabled",
+    executionEnabled: false,
+    retryAllowed: false,
+  }, 423, corsOrigin);
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
   if (token.length < 20 || token.length > 4096) return json({ error: "deriv_auth_required" }, 401, corsOrigin);
 

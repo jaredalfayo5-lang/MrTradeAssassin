@@ -41,7 +41,7 @@ registerTest("Rise/Fall baseline resets its transition and rolling histories acr
 
 registerTest("Rise/Fall test forecasts do not inspect outcomes after their target tick", () => {
   const epochs = [1, 2, 3, 4, 5, 6, 7];
-  const first = compareRiseFallBaselinesWithTies(epochs, [100, 101, 101, 100, 100, 101, 102], [3], 3);
+  const first = compareRiseFallBaselinesWithTies(epochs, [100, 101, 101, 100, 100, 101, 102], [4], 3);
   const changedFuture = compareRiseFallBaselinesWithTies(epochs, [100, 101, 101, 100, 100, 99, 98], [3], 3);
   close(first.markovTransition.brier, changedFuture.markovTransition.brier, "Markov forecast is independent of future ticks");
   close(first.rollingFrequency.logLoss, changedFuture.rollingFrequency.logLoss, "rolling forecast is independent of future ticks");

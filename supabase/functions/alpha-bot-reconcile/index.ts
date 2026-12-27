@@ -152,16 +152,16 @@ Deno.serve(async (req: Request) => {
           const shortcode = String(tx.shortcode ?? "");
           const txCurrency = String(tx.currency ?? "").toUpperCase();
           const appMatches = !DERIV_APP_ID || String(tx.app_id ?? "") === DERIV_APP_ID;
-          return tx.action_type === "buy" &&
-            typeof (tx.contract_id) === "string" || typeof tx.contract_id === "number"
-              ? tx.action_type === "buy" && Number.isFinite(txTime) &&
-                txTime >= Math.floor(requestedAt / 1000) - 3 &&
-                txTime <= Math.floor(Date.now() / 1000) + 2 &&
-                Number.isFinite(txAmount) && Math.abs(txAmount - stake) <= 0.0000001 &&
-                txCurrency === String(trade.currency).toUpperCase() &&
-                shortcode.includes(String(trade.symbol)) &&
-                shortcode.includes(String(trade.contract_code)) && appMatches
-              : false;
+          const hasContractId = typeof tx.contract_id === "string" ||
+            (typeof tx.contract_id === "number" && Number.isFinite(tx.contract_id));
+          return tx.action_type === "buy" && hasContractId &&
+            Number.isFinite(txTime) &&
+            txTime >= Math.floor(requestedAt / 1000) - 3 &&
+            txTime <= Math.floor(Date.now() / 1000) + 2 &&
+            Number.isFinite(txAmount) && Math.abs(txAmount - stake) <= 0.0000001 &&
+            txCurrency === String(trade.currency).toUpperCase() &&
+            shortcode.includes(String(trade.symbol)) &&
+            shortcode.includes(String(trade.contract_code)) && appMatches;
         });
         if (matches.length > 1) {
           return json({ status: "manual_reconciliation_required",

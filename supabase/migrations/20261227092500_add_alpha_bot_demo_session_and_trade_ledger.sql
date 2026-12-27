@@ -229,7 +229,7 @@ begin
     select count(*) into v_open_count
       from public.alpha_bot_trades t
      where t.session_id = p_session_id and t.account_key = p_account_key
-       and t.status in ('purchase_pending', 'purchase_unknown', 'open');
+       and t.status in ('proposal_approved', 'purchase_pending', 'purchase_unknown', 'open');
 
     if v_open_count > 0 then
         return false;

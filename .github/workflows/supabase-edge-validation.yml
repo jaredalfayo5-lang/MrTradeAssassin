@@ -107,7 +107,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227150000_fix_training_collector_gateway_api_key.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227092437_fix_training_collector_gateway_api_key.sql
       - name: Verify collector API key and cron token remain separate
         env:
           PGPASSWORD: postgres

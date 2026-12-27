@@ -20,12 +20,12 @@ create function cron.alter_job(
 )
 returns void
 language sql
-as $
+as $cron_alter_job$
   update cron.job as j
      set schedule = coalesce($2, j.schedule),
          command = coalesce($3, j.command)
    where j.jobid = $1;
-$;
+$cron_alter_job$;
 
 create table vault.decrypted_secrets (
   name text primary key,

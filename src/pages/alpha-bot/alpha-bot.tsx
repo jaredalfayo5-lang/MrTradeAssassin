@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
+import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
 import './alpha-bot.scss';
 
@@ -27,6 +28,9 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [activeSection, setActiveSection] = useState('overview');
     const [registryState, setRegistryState] = useState<RegistryState>('checking');
     const [approvedModelCount, setApprovedModelCount] = useState(0);
+    const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
+
+    useEffect(() => subscribeAlphaBotMarketSnapshot(setMarketSnapshot), []);
 
     useEffect(() => {
         let mounted = true;
@@ -173,7 +177,37 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
 
                     <article className="alpha-bot__panel alpha-bot__panel--markets" id="alpha-bot-markets">
                         <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">SHARED DERIV INTELLIGENCE</span><h3>Market universe</h3></div><span className="alpha-bot__pill">SCANNER INTEGRATED</span></div>
-                        <div className="alpha-bot__market-placeholder"><div className="alpha-bot__scan-icon">⌁</div><strong>Use the shared live market scanner</strong><p>Alpha Bot reuses MrTradeAssassin's existing Deriv WebSocket subscriptions and Hybrid Prediction Engine. The scanner checks live ticks, approved model decisions and contract availability without placing trades.</p><button type="button" className="alpha-bot__market-open" onClick={onOpenMarketScanner} disabled={!onOpenMarketScanner}>OPEN LIVE MARKET SCANNER <span>↗</span></button></div>
+                        <div className="alpha-bot__market-summary">
+                            <div><span>LIVE STATUS</span><strong className={marketSnapshot.isScanning ? 'is-live' : ''}>{marketSnapshot.isStarting ? 'CONNECTING' : marketSnapshot.isScanning ? 'SCANNING' : 'WAITING'}</strong></div>
+                            <div><span>MARKETS</span><strong>{marketSnapshot.diagnostics.subscribedMarkets}/{marketSnapshot.diagnostics.discoveredMarkets}</strong></div>
+                            <div><span>LIVE TICKS</span><strong>{marketSnapshot.diagnostics.liveTicks.toLocaleString()}</strong></div>
+                            <div><span>MODEL CANDIDATES</span><strong>{marketSnapshot.recommendations.length}</strong></div>
+                        </div>
+                        {marketSnapshot.recommendations.length > 0 ? (
+                            <div className="alpha-bot__candidate-list">
+                                {marketSnapshot.recommendations.slice(0, 4).map(item => (
+                                    <article className="alpha-bot__candidate" key={item.symbol + ':' + item.contractType}>
+                                        <div><strong>{item.displayName}</strong><small>{item.symbol}</small></div>
+                                        <div className="alpha-bot__candidate-meta">
+                                            <b>{item.strategy === 'DIGIT_OVER' ? 'DIGIT OVER ' + item.barrier : item.contractType + ' · ' + item.direction}</b>
+                                            <span className={item.qualified === false ? 'is-watch' : 'is-qualified'}>{item.qualified === false ? 'WATCH ONLY' : 'MODEL QUALIFIED'}</span>
+                                            <strong>{item.score}/100</strong>
+                                        </div>
+                                        <p>{item.entryExplanation || item.invalidation}</p>
+                                    </article>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="alpha-bot__market-placeholder">
+                                <div className="alpha-bot__scan-icon">⌁</div>
+                                <strong>{marketSnapshot.isScanning ? 'Live analysis is running' : 'Waiting for live market analysis'}</strong>
+                                <p>{marketSnapshot.diagnostics.blocker}</p>
+                            </div>
+                        )}
+                        <div className="alpha-bot__market-actions">
+                            <span>Read-only intelligence · no purchase authority</span>
+                            <button type="button" className="alpha-bot__market-open" onClick={onOpenMarketScanner} disabled={!onOpenMarketScanner}>OPEN LIVE MARKET SCANNER <span>↗</span></button>
+                        </div>
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 

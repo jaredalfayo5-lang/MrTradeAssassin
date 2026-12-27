@@ -183,11 +183,14 @@ Deno.serve(async (req: Request) => {
     const family = body.family as Family;
     const direction = typeof body.direction === "string" ? body.direction : "";
     const stake = body.stake;
+    const reserveRequested = body.action === "reserve";
+    const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : "";
     if (!accountId || accountId.length > 64 ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId) ||
         !/^[A-Z0-9_]{2,30}$/.test(symbol) ||
         !["rise-fall", "over-under", "even-odd", "matches-differs"].includes(family) ||
-        !validMoney(stake) || typeof body.modelAttestation !== "string") {
+        !validMoney(stake) || typeof body.modelAttestation !== "string" ||
+        (reserveRequested && !/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey))) {
       return json({ error: "invalid_candidate" }, 400, corsOrigin);
     }
     const mapped = contractCode(family, direction, body.barrier);
@@ -262,6 +265,52 @@ Deno.serve(async (req: Request) => {
     const expectedValue = probability * payout - askPrice;
     const requiredProbability = breakEvenProbability + EV_SAFETY_MARGIN;
     const positiveExpectedValue = probability >= requiredProbability && expectedValue > 0;
+    let reservation: JsonRecord | null = null;
+    if (reserveRequested && positiveExpectedValue) {
+      const expiryRaw = Number(proposal.date_expiry);
+      const expiry = Number.isFinite(expiryRaw)
+        ? new Date(expiryRaw > 10_000_000_000 ? expiryRaw : expiryRaw * 1000).toISOString()
+        : "";
+      if (!expiry || Date.parse(expiry) <= Date.now()) {
+        return json({ error: "proposal_expiry_unavailable_or_expired" }, 409, corsOrigin);
+      }
+      const reservationResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/rpc/alpha_bot_reserve_purchase`,
+        {
+          method: "POST",
+          headers: {
+            apikey: SERVICE_KEY,
+            Authorization: `Bearer ${SERVICE_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            p_account_key: accountKey,
+            p_session_id: sessionId,
+            p_idempotency_key: idempotencyKey,
+            p_symbol: symbol,
+            p_contract_type: family,
+            p_contract_code: mapped.code,
+            p_proposal_id: proposalId,
+            p_stake: stake,
+            p_buy_price: askPrice,
+            p_payout: payout,
+            p_expected_value: expectedValue,
+            p_currency: currency,
+            p_proposal_expires_at: expiry,
+            p_model_version: attestation.modelVersion,
+          }),
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (!reservationResponse.ok) {
+        const errorBody = await reservationResponse.text();
+        return json({ error: "atomic_risk_reservation_failed", detail: errorBody.slice(0, 300) }, 409, corsOrigin);
+      }
+      const reservationBody = await reservationResponse.json();
+      reservation = (typeof reservationBody === "object" && reservationBody !== null)
+        ? reservationBody as JsonRecord
+        : { result: reservationBody };
+    }
     return json({
       candidate: {
         symbol, family, contractType: mapped.code, direction,
@@ -280,6 +329,8 @@ Deno.serve(async (req: Request) => {
         profitAndLossLimitsClear: realizedPnl > -stopLoss && realizedPnl < targetProfit,
       },
       eligibleForReview: positiveExpectedValue,
+      reservation,
+      stakeReserved: reservation !== null,
       executionAuthorized: false,
       modelProbabilityTrusted: true,
       reason: "The probability is HMAC-attested by the server-side validated registry inference endpoint using Deriv tick history. This endpoint still does not authorize or purchase a contract.",

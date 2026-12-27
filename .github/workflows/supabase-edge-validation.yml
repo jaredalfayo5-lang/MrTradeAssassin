@@ -143,3 +143,13 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/training_collector_gateway_migration_assertions.sql
+      - name: Apply bounded contract-family training schedule migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227134000_batch_model_training_by_contract_family.sql
+      - name: Verify all markets rotate contract-family training safely
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/training_collector_gateway_migration_assertions.sql

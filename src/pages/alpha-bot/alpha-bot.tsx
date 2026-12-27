@@ -145,6 +145,15 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     });
 
     const riskErrors = validateAlphaRiskSettings(risk);
+    // The shared scanner publishes timestamped observations. Never present an
+    // expired recommendation as a current opportunity in Alpha Bot.
+    const marketNow = Date.now();
+    const freshMarketRecommendations = marketSnapshot.recommendations.filter(item =>
+        Number.isFinite(item.generatedAt) &&
+        marketNow - item.generatedAt >= -5_000 &&
+        marketNow - item.generatedAt <= 15_000
+    );
+    const qualifiedMarketSetups = freshMarketRecommendations.filter(item => item.qualified === true).length;
     const hasActiveSession = !!serverSession && ['running', 'paused', 'stopping'].includes(serverSession.state);
     const settledTrades = (serverSession?.recentTrades ?? []).filter(trade => ['won', 'lost', 'sold'].includes(trade.status));
     const winRate = settledTrades.length > 0
@@ -360,11 +369,11 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             <div><span>LIVE STATUS</span><strong className={marketSnapshot.isScanning ? 'is-live' : ''}>{marketSnapshot.isStarting ? 'CONNECTING' : marketSnapshot.isScanning ? 'SCANNING' : 'WAITING'}</strong></div>
                             <div><span>MARKETS</span><strong>{marketSnapshot.diagnostics.subscribedMarkets}/{marketSnapshot.diagnostics.discoveredMarkets}</strong></div>
                             <div><span>LIVE TICKS</span><strong>{marketSnapshot.diagnostics.liveTicks.toLocaleString()}</strong></div>
-                            <div><span>MODEL CANDIDATES</span><strong>{marketSnapshot.recommendations.length}</strong></div>
+                            <div><span>FRESH SCANNER SETUPS</span><strong>{freshMarketRecommendations.length}</strong></div>
                         </div>
-                        {marketSnapshot.recommendations.length > 0 ? (
+                        {freshMarketRecommendations.length > 0 ? (
                             <div className="alpha-bot__candidate-list">
-                                {marketSnapshot.recommendations.slice(0, 4).map(item => (
+                                {freshMarketRecommendations.slice(0, 4).map(item => (
                                     <article className="alpha-bot__candidate" key={item.symbol + ':' + item.contractType}>
                                         <div><strong>{item.displayName}</strong><small>{item.symbol}</small></div>
                                         <div className="alpha-bot__candidate-meta">
@@ -379,12 +388,12 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         ) : (
                             <div className="alpha-bot__market-placeholder">
                                 <div className="alpha-bot__scan-icon">⌁</div>
-                                <strong>{marketSnapshot.isScanning ? 'Live analysis is running' : 'Waiting for live market analysis'}</strong>
+                                <strong>{marketSnapshot.isScanning ? (marketSnapshot.recommendations.length > 0 ? 'Waiting for fresh scanner updates' : 'Live analysis is running') : 'Waiting for live market analysis'}</strong>
                                 <p>{marketSnapshot.diagnostics.blocker}</p>
                             </div>
                         )}
                         <div className="alpha-bot__market-actions">
-                            <span>Read-only intelligence · no purchase authority</span>
+                            <span>{qualifiedMarketSetups} qualified · {freshMarketRecommendations.length - qualifiedMarketSetups} watch · read-only</span>
                             <button type="button" className="alpha-bot__market-open" onClick={onOpenMarketScanner} disabled={!onOpenMarketScanner}>OPEN LIVE MARKET SCANNER <span>↗</span></button>
                         </div>
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>

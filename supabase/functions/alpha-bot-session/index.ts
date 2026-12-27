@@ -205,12 +205,45 @@ Deno.serve(async (req: Request) => {
         if (!tradesResponse.ok) return json({ error: "outstanding_trade_recovery_unavailable" }, 502, corsOrigin);
         outstandingTrades = await tradesResponse.json() as JsonRecord[];
       }
+      let recentTrades: JsonRecord[] = [];
+      let recentEvents: JsonRecord[] = [];
+      if (session && typeof session.id === "string") {
+        const historyParams = new URLSearchParams({
+          select: "id,symbol,contract_type,status,stake,payout,profit,currency,created_at,settled_at",
+          account_key: `eq.${accountKey}`,
+          session_id: `eq.${session.id}`,
+          order: "created_at.desc",
+          limit: "20",
+        });
+        const historyResponse = await fetch(`${SUPABASE_URL}/rest/v1/alpha_bot_trades?${historyParams.toString()}`, {
+          headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!historyResponse.ok) return json({ error: "trade_history_unavailable" }, 502, corsOrigin);
+        recentTrades = await historyResponse.json() as JsonRecord[];
+
+        const eventParams = new URLSearchParams({
+          select: "id,event_type,severity,details,created_at",
+          account_key: `eq.${accountKey}`,
+          session_id: `eq.${session.id}`,
+          order: "created_at.desc",
+          limit: "20",
+        });
+        const eventResponse = await fetch(`${SUPABASE_URL}/rest/v1/alpha_bot_session_events?${eventParams.toString()}`, {
+          headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!eventResponse.ok) return json({ error: "session_event_history_unavailable" }, 502, corsOrigin);
+        recentEvents = await eventResponse.json() as JsonRecord[];
+      }
       return json({
         session,
         outstandingTrades: outstandingTrades.map(trade => ({
           tradeId: trade.id,
           status: trade.status,
         })),
+        recentTrades,
+        recentEvents,
         reconciliationRequired: outstandingTrades.length > 0,
         executionEnabled: false,
       }, 200, corsOrigin);

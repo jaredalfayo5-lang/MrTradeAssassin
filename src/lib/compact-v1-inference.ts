@@ -30,8 +30,10 @@ export function inferCompactV1Contract(
   if (family === "matches-differs") {
     if (!Array.isArray(weights) || weights.length !== 10 ||
         !weights.every(row => Array.isArray(row) && row.length === 77 && row.every(Number.isFinite))) return null;
-    const probabilities = softmax((weights as number[][]).map(row =>
-      (row[0] + normalizedFeatures.reduce((sum, value, index) => sum + value * row[index + 1], 0)) / temperature));
+    const logits = (weights as number[][]).map(row =>
+      (row[0] + normalizedFeatures.reduce((sum, value, index) => sum + value * row[index + 1], 0)) / temperature);
+    if (!logits.every(Number.isFinite)) return null;
+    const probabilities = softmax(logits);
     const predictedClass = probabilities.indexOf(Math.max(...probabilities));
     if (predictedClass < 0) return null;
     if (probabilities[predictedClass] >= 0.18) {
@@ -43,8 +45,10 @@ export function inferCompactV1Contract(
   }
 
   if (!Array.isArray(weights) || weights.length !== 77 || !weights.every(Number.isFinite)) return null;
-  const p = sigmoid(((weights as number[])[0] + normalizedFeatures.reduce(
-    (sum, value, index) => sum + value * (weights as number[])[index + 1], 0)) / temperature);
+  const logit = ((weights as number[])[0] + normalizedFeatures.reduce(
+    (sum, value, index) => sum + value * (weights as number[])[index + 1], 0)) / temperature;
+  if (!Number.isFinite(logit)) return null;
+  const p = sigmoid(logit);
   const probabilities = [1 - p, p];
   if (family === "rise-fall") {
     if (p >= 0.62) return { direction: "rise", contractCode: "CALL", probability: p, predictedClass: 1, probabilities };

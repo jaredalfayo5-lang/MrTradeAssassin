@@ -76,11 +76,11 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             refreshing = true;
             try {
                 let session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
-                // Rehydrate the durable ledger after reload/device reconnect. Process a
-                // bounded batch sequentially; the reconcile endpoint never submits buys.
+                // Rehydrate the durable ledger after reload/device reconnect. Process at most
+                // five rows sequentially per 15-second pass; reconciliation never submits buys.
                 if (session) {
                     const outstanding = session.outstandingTrades ?? [];
-                    for (const trade of outstanding.slice(0, 1)) {
+                    for (const trade of outstanding.slice(0, 5)) {
                         if (!mounted) return;
                         try {
                             await reconcileAlphaBotDemoTrade({

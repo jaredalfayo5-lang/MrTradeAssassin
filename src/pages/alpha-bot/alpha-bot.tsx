@@ -4,6 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
+import { evaluateAlphaBotOpportunities, type AlphaBotOpportunityEvaluation } from '@/services/alpha-bot-orchestrator';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -38,6 +39,8 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [approvedModelCount, setApprovedModelCount] = useState(0);
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
     const [marketClock, setMarketClock] = useState(Date.now());
+    const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
+    const [evaluationStatus, setEvaluationStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
     const [stopBusy, setStopBusy] = useState(false);
@@ -129,6 +132,64 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             window.clearInterval(timer);
         };
     }, [isAuthorized, isDemoAccount, activeLoginid]);
+
+    // Read-only model evaluation: refresh the server session and request inference only.
+    // This loop never calls proposal reservation or any purchase endpoint.
+    useEffect(() => {
+        let mounted = true;
+        let evaluating = false;
+        const evaluate = async () => {
+            if (!isAuthorized || !isDemoAccount || !activeLoginid || registryState !== 'ready') {
+                if (mounted) {
+                    setOpportunityEvaluations([]);
+                    setEvaluationStatus('idle');
+                }
+                return;
+            }
+            if (evaluating) return;
+            const accessToken = OAuthTokenExchangeService.getAccessToken();
+            if (!accessToken) {
+                if (mounted) setEvaluationStatus('unavailable');
+                return;
+            }
+            evaluating = true;
+            if (mounted) setEvaluationStatus('checking');
+            try {
+                const session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                if (!mounted) return;
+                if (!session || session.environment !== 'demo' || session.state !== 'running') {
+                    setOpportunityEvaluations([]);
+                    setEvaluationStatus('idle');
+                    return;
+                }
+                const snapshot = getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT;
+                const now = Date.now();
+                const freshRecommendations = snapshot.recommendations.filter(item =>
+                    Number.isFinite(item.generatedAt) && item.generatedAt <= now + 5_000 && now - item.generatedAt <= 15_000
+                );
+                const evaluations = await evaluateAlphaBotOpportunities({
+                    accessToken,
+                    accountId: activeLoginid,
+                    session,
+                    recommendations: freshRecommendations,
+                    now,
+                });
+                if (!mounted) return;
+                setOpportunityEvaluations(evaluations);
+                setEvaluationStatus('ready');
+            } catch {
+                if (mounted) setEvaluationStatus('unavailable');
+            } finally {
+                evaluating = false;
+            }
+        };
+        void evaluate();
+        const timer = window.setInterval(() => { void evaluate(); }, 15000);
+        return () => {
+            mounted = false;
+            window.clearInterval(timer);
+        };
+    }, [isAuthorized, isDemoAccount, activeLoginid, registryState]);
 
     useEffect(() => {
         let mounted = true;
@@ -402,6 +463,23 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         <div className="alpha-bot__market-actions">
                             <span>{qualifiedMarketSetups} qualified · {freshMarketRecommendations.length - qualifiedMarketSetups} watch · read-only</span>
                             <button type="button" className="alpha-bot__market-open" onClick={onOpenMarketScanner} disabled={!onOpenMarketScanner}>OPEN LIVE MARKET SCANNER <span>↗</span></button>
+                        </div>
+                        <div className="alpha-bot__opportunity-preview" aria-live="polite">
+                            <div className="alpha-bot__panel-heading">
+                                <div><span className="alpha-bot__eyebrow">READ-ONLY MODEL PASS</span><h3>Alpha opportunity evaluation</h3></div>
+                                <span className="alpha-bot__pill">{evaluationStatus === 'ready' ? 'EVALUATED' : evaluationStatus === 'checking' ? 'ANALYZING' : evaluationStatus === 'unavailable' ? 'UNAVAILABLE' : 'STANDBY'}</span>
+                            </div>
+                            {opportunityEvaluations.length > 0 ? opportunityEvaluations.slice(0, 4).map((item, index) => (
+                                <div className="alpha-bot__candidate" key={item.symbol + ':' + item.family + ':' + index}>
+                                    <div><strong>{item.symbol} · {item.family}</strong><small>{item.contractType} {item.modelVersion ? '· ' + item.modelVersion : ''}</small></div>
+                                    <div className="alpha-bot__candidate-meta">
+                                        <b>{item.status === 'model_candidate' && typeof item.probability === 'number' ? (item.probability * 100).toFixed(1) + '% model probability' : item.status.toUpperCase()}</b>
+                                        <span className={item.status === 'model_candidate' ? 'is-qualified' : 'is-watch'}>{item.status === 'model_candidate' ? 'INFERENCE ONLY · NOT APPROVED TO TRADE' : 'HELD'}</span>
+                                    </div>
+                                    <p>{item.reason}</p>
+                                </div>
+                            )) : <p className="alpha-bot__market-placeholder">{evaluationStatus === 'checking' ? 'Requesting fresh signed model evaluations…' : evaluationStatus === 'unavailable' ? 'Model evaluation is unavailable. No fallback or trade action is permitted.' : 'Initialize a verified demo session and wait for fresh qualified scanner setups.'}</p>}
+                            <small>Inference-only stage. No proposal, payout, EV reservation, stake reservation or purchase request is made here.</small>
                         </div>
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>

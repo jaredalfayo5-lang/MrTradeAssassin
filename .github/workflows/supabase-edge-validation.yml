@@ -44,3 +44,5 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-inference/index.ts
       - name: Type-check Alpha Bot contract reconciliation
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-reconcile/index.ts
+      - name: Type-check Alpha Bot demo executor
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-execute/index.ts

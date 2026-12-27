@@ -148,6 +148,24 @@ describe('Alpha Bot orchestration safety gates', () => {
         expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
     });
 
+    it('reconciles a thrown purchase transport error and never retries the purchase', async () => {
+        (executeAlphaBotDemoTrade as jest.Mock).mockRejectedValueOnce(new Error('network timeout'));
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [recommendation],
+            now,
+        });
+        expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
+        expect(reconcileAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
+        expect(reconcileAlphaBotDemoTrade).toHaveBeenCalledWith(expect.objectContaining({
+            tradeId: 'trade-uuid-1234',
+        }));
+        expect(result[0].status).toBe('reconciliation_required');
+        expect(result[0].tradeId).toBe('trade-uuid-1234');
+    });
+
     it('requests reconciliation on an ambiguous purchase outcome and never retries purchase', async () => {
         (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValueOnce({
             purchased: false, reconcileRequired: true, retryAllowed: false,

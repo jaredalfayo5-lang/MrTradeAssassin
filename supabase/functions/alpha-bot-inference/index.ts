@@ -92,7 +92,7 @@ async function getMarketTicks(symbol:string):Promise<{quotes:number[];decimals:n
     const times=Array.isArray(data?.times)?data!.times.map(Number):[];
     if(prices.length<MIN_TICKS||prices.length!==times.length||prices.some(v=>!Number.isFinite(v)||v<=0)||
        times.some((v,i)=>!Number.isFinite(v)||(i>0&&v<=times[i-1])))throw new Error("insufficient_or_invalid_tick_history");
-    const tickWindow=validateContiguousTickWindow(times,MIN_TICKS);
+    const tickWindow=validateContiguousTickWindow(times,LOOKBACK+1);
     if(!tickWindow.valid)throw new Error("non_contiguous_inference_tick_window:"+tickWindow.reason);
     const latestEpoch=times[times.length-1];
     const tickAgeSeconds=Date.now()/1000-latestEpoch;

@@ -285,15 +285,17 @@ end;
 $$;
 
 
--- An idempotency key is bound to the complete quote economics, not merely
--- the symbol/stake. A replay may return the original reservation only when
--- price, payout, expected value, expiry and model identity are unchanged.
+-- An idempotency key is bound to the signed signal and reserved risk.
+-- Ephemeral proposal quote changes return the original reservation and price
+-- ceiling; changed signal or stake parameters remain rejected.
 do $idempotency$
 declare
     v_account_key text := repeat('1', 64);
     v_session_id uuid;
     v_trade_id uuid;
     v_replay_id uuid;
+    v_original_ceiling numeric;
+    v_exposure numeric;
     v_expiry timestamptz := now() + interval '2 minutes';
     v_first jsonb;
     v_replay jsonb;
@@ -314,70 +316,52 @@ begin
 
     v_replay := public.alpha_bot_reserve_purchase(
         v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
-        'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.4,
-        'USD', v_expiry, 'test-model-v1', 0.8, null
+        'rise-fall', 'CALL', 'proposal-idempotency-renewed-0001', 2, 2.1, 3.1, 0.38,
+        'USD', v_expiry + interval '1 second', 'test-model-v1', 0.8, null
     );
     v_replay_id := (v_replay->>'trade_id')::uuid;
+    v_original_ceiling := (v_replay->>'original_price_ceiling')::numeric;
+    select open_exposure into v_exposure
+      from public.alpha_bot_sessions where id = v_session_id;
+
     if v_replay_id <> v_trade_id
        or v_replay->>'created' <> 'false'
-       or v_replay->>'execution_authorized' <> 'false' then
-        raise exception 'Exact idempotent replay did not return the original non-authorized reservation';
+       or v_replay->>'idempotent_replay' <> 'true'
+       or v_replay->>'execution_authorized' <> 'false'
+       or v_original_ceiling <> 2
+       or v_exposure <> 2 then
+        raise exception 'Changed quote replay did not preserve the original reservation, ceiling and exposure';
     end if;
 
+    -- Replaying the same key with a changed stake must fail closed.
     begin
         perform public.alpha_bot_reserve_purchase(
             v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
-            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2.1, 3, 0.4,
+            'rise-fall', 'CALL', 'proposal-idempotency-renewed-0002', 1.9, 2, 3, 0.4,
             'USD', v_expiry, 'test-model-v1', 0.8, null
         );
-        raise exception 'Idempotency key accepted a changed buy price';
+        raise exception 'Idempotency key accepted a changed stake';
     exception when others then
-        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
+        if sqlerrm not like '%Idempotency key already used with different signal or risk parameters%' then
             raise;
         end if;
     end;
 
+    -- Replaying the same key with a changed model probability must fail closed.
     begin
         perform public.alpha_bot_reserve_purchase(
             v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
-            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3.1, 0.4,
-            'USD', v_expiry, 'test-model-v1', 0.8, null
+            'rise-fall', 'CALL', 'proposal-idempotency-renewed-0003', 2, 2, 3, 0.4,
+            'USD', v_expiry, 'test-model-v1', 0.81, null
         );
-        raise exception 'Idempotency key accepted a changed payout';
+        raise exception 'Idempotency key accepted a changed model probability';
     exception when others then
-        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
-            raise;
-        end if;
-    end;
-
-    begin
-        perform public.alpha_bot_reserve_purchase(
-            v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
-            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.5,
-            'USD', v_expiry, 'test-model-v1', 0.8, null
-        );
-        raise exception 'Idempotency key accepted a changed expected value';
-    exception when others then
-        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
-            raise;
-        end if;
-    end;
-
-    begin
-        perform public.alpha_bot_reserve_purchase(
-            v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
-            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.4,
-            'USD', v_expiry + interval '1 second', 'test-model-v1', 0.8, null
-        );
-        raise exception 'Idempotency key accepted a changed proposal expiry';
-    exception when others then
-        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
+        if sqlerrm not like '%Idempotency key already used with different signal or risk parameters%' then
             raise;
         end if;
     end;
 end;
 $idempotency$;
-
 
 
 -- Ambiguous purchase outcomes are reconciliation-only: they retain exposure,

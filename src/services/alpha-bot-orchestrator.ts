@@ -130,6 +130,7 @@ export type AlphaBotProposalEvaluation = {
     modelProbability?: number;
     expectedValue?: number;
     requiredProbability?: number;
+    quoteReceivedAt?: string;
     quoteExpiresAt?: number | string | null;
     reason: string;
 };
@@ -214,7 +215,8 @@ export async function evaluateAlphaBotProposals(input: {
                 askPrice: quote.askPrice, payout: quote.payout, stake: quote.stake,
                 breakEvenProbability: quote.breakEvenProbability,
                 modelProbability: quote.modelProbability, expectedValue: quote.expectedValue,
-                requiredProbability: quote.requiredProbability, quoteExpiresAt: quote.quoteExpiresAt,
+                requiredProbability: quote.requiredProbability, quoteReceivedAt: quote.quoteReceivedAt,
+                quoteExpiresAt: quote.quoteExpiresAt,
                 reason: positive
                     ? 'Live one-tick proposal passes server expected-value threshold. No stake is reserved and no purchase is authorized.'
                     : 'Live proposal does not meet the required probability and positive expected-value threshold.',
@@ -282,8 +284,19 @@ export function evaluateAlphaBotRisk(input: {
     for (let index = 0; index < candidates.length; index += 1) {
         const item = candidates[index];
         const stake = item.stake ?? NaN;
+        const quoteReceivedAt = Date.parse(item.quoteReceivedAt ?? '');
+        const quoteAge = now - quoteReceivedAt;
+        const expiryAt = proposalExpiryMs(item.quoteExpiresAt ?? null);
+        const probabilityValid = Number.isFinite(item.modelProbability) &&
+            Number.isFinite(item.requiredProbability) &&
+            Number.isFinite(item.breakEvenProbability) &&
+            (item.modelProbability ?? 0) >= (item.requiredProbability ?? 1) &&
+            (item.requiredProbability ?? 1) >= (item.breakEvenProbability ?? 1) + 0.02 - 1e-8;
+        const quoteFresh = Number.isFinite(quoteReceivedAt) && quoteAge >= -5_000 &&
+            quoteAge <= 10_000 && expiryAt !== null && expiryAt > now;
         const validStake = Number.isFinite(stake) && stake > 0 && stake <= session.max_stake &&
-            stake <= remaining && Number.isFinite(item.expectedValue) && (item.expectedValue ?? 0) > 0;
+            stake <= remaining && Number.isFinite(item.expectedValue) && (item.expectedValue ?? 0) > 0 &&
+            probabilityValid && quoteFresh;
         const firstEligible = index === 0 && validStake;
         decisions.push({
             symbol: item.symbol,
@@ -295,7 +308,7 @@ export function evaluateAlphaBotRisk(input: {
             reason: firstEligible
                 ? 'Passes configured session limits as the single highest-EV candidate. Server atomic reservation is still required; this is not trade authorization.'
                 : !validStake
-                    ? 'Stake, exposure capacity, or positive expected-value checks failed.'
+                    ? 'Stake, exposure, quote freshness, expiry, probability margin, or positive expected-value checks failed.'
                     : 'Another higher-ranked candidate is already selected. Only one candidate may proceed to server reservation review at a time.',
         });
     }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "./free-bots.css";
-import { ADDITIONAL_BOTS, AUTOMATED_BOTS, LICENSE_COMMENT, type FreeBot } from "./bot-manifest";
+import { ADDITIONAL_BOTS, LICENSE_COMMENT, type FreeBot } from "./bot-manifest";
 type BaseFreeBot = Omit<FreeBot, "sourceRepo" | "asset">;
 
 
@@ -89,9 +89,8 @@ function prepareBrandedOneTickXml(source: string, bot: FreeBot) {
   return new XMLSerializer().serializeToString(document);
 }
 
-export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = () => {} }) {
+export default function FreeBots({ onOpenBuilder = () => {} }) {
   const [category, setCategory] = useState("All");
-  const [mode, setMode] = useState<"manual" | "automated">("manual");
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [status, setStatus] = useState("Choose a manual XML strategy to import into the native DBot Builder. Importing never starts a trade.");
   useEffect(() => {
@@ -126,15 +125,9 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
       <div>
         <span className="free-bots-eyebrow">MRTRADEASSASSIN COMMUNITY LIBRARY</span>
         <h2>MrTradeAssassin Free Bots</h2>
-        <p>96 manual XML strategies plus 4 automated Hybrid specialists. Manual imports load into the native DBot Builder; automated specialists use the single approved Hybrid Prediction Engine.</p>
+        <p>96 manual XML strategies for loading into the native DBot Builder. Imports do not start trades.</p>
       </div>
-      <span className="free-bots-count">100 TOTAL BOTS</span>
-    </div>
-
-    <div className="free-bots-mode">
-      <strong>ONE AI SIGNAL AUTHORITY · HYBRID PREDICTION ENGINE</strong>
-      <span>These are community strategy files, not approved Hybrid Engine signals. Loading imports XML only; it does not authorize or start automated purchases.</span>
-      <button type="button" onClick={onOpenHybridBots}>OPEN ASSASSIN SUPER BOTS</button>
+      <span className="free-bots-count">96 MANUAL BOTS</span>
     </div>
 
     <div className="free-bots-safety">
@@ -142,11 +135,6 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
       <span>Community XML may contain different risk-management logic. No bot is represented as profitable or guaranteed.</span>
     </div>
 
-    <div className="free-bots-mode-tabs" role="tablist" aria-label="Bot execution mode">
-      <button type="button" role="tab" aria-selected={mode === "manual"} className={mode === "manual" ? "is-active" : ""} onClick={() => setMode("manual")}>MANUAL XML BOTS <strong>96</strong></button>
-      <button type="button" role="tab" aria-selected={mode === "automated"} className={mode === "automated" ? "is-active" : ""} onClick={() => setMode("automated")}>AUTOMATED HYBRID BOTS <strong>4</strong></button>
-    </div>
-    {mode === "manual" ? <>
     <div className="free-bots-filters" aria-label="Filter strategies">
       {["All", "Indicators", "Digits", "Rise / Fall", "Candles", "Volatility"].map(item => (
         <button type="button" key={item} className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>
@@ -168,17 +156,5 @@ export default function FreeBots({ onOpenBuilder = () => {}, onOpenHybridBots = 
         <button type="button" disabled={!!loadingId} onClick={() => void loadBot(bot)}>{loadingId === bot.id ? "LOADING XML…" : "LOAD INTO BOT BUILDER"}</button>
       </article>)}
     </div>
-    </> : <>
-      <div className="free-bots-results"><span>4 Hybrid-gated automated specialists</span><span>Execution: demo account only · approved model required</span></div>
-      <div className="free-bots-grid">
-        {AUTOMATED_BOTS.map(bot => <article className="free-bot-card free-bot-card--automated" key={bot.id}>
-          <div className="free-bot-card__top"><span>AI</span><small>HYBRID ENGINE</small></div>
-          <h3>{bot.name}</h3><p>{bot.subtitle} · {bot.description}</p>
-          <div className="free-bot-card__meta"><span>{bot.contracts}</span><span>Demo-only · Hybrid-gated</span></div>
-          <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent("trade-assassin:select-hybrid-bot", { detail: { botId: bot.id } })); onOpenHybridBots(); }}>OPEN AUTOMATED BOT</button>
-        </article>)}
-      </div>
-      <div className="free-bots-status" role="status">Automated bots never use imported XML signals. They require a validated Hybrid Engine model, a verified demo account and the existing risk gates. When no model is approved, they remain in HOLD.</div>
-    </>}
   </section>;
 }

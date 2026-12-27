@@ -44,6 +44,10 @@ begin
         raise exception 'STOP did not confirm after unsubmitted reservation release';
     end if;
 
+    -- Use a separate account key so each scenario independently exercises
+    -- the one-active-session-per-account constraint.
+    v_account_key := repeat('b', 64);
+
     -- A reservation must not bypass a session loss limit reached after
     -- proposal approval but before the final purchase claim.
     insert into public.alpha_bot_sessions(
@@ -79,6 +83,9 @@ begin
         raise exception 'Blocked purchase claim unexpectedly changed reservation state';
     end if;
 
+    -- Isolate the pending-purchase STOP scenario from the previous session.
+    v_account_key := repeat('c', 64);
+
     -- STOP must retain a purchase already claimed for submission until its
     -- outcome is reconciled; it must not cancel an in-flight purchase.
     insert into public.alpha_bot_sessions(
@@ -108,6 +115,9 @@ begin
     if not public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
         raise exception 'STOP did not confirm after definitive purchase rejection';
     end if;
+
+    -- Isolate the settlement-triggered risk-stop scenario as well.
+    v_account_key := repeat('d', 64);
 
     -- A settled loss crossing the user stop-loss must pause the session and
     -- release exposure; an explicit STOP can then close the paused session.

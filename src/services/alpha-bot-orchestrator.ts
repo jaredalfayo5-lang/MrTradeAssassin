@@ -145,11 +145,31 @@ export async function processAlphaBotRecommendations(input: {
                 // Mark before invoking the purchase endpoint: even an ambiguous
                 // network result must never cause this browser to submit another buy.
                 completedCandidates.add(candidateKey);
-                const execution = await executeAlphaBotDemoTrade({
-                    accessToken: input.accessToken,
-                    accountId: input.accountId,
-                    tradeId: reservation.trade_id,
-                });
+                let execution;
+                try {
+                    execution = await executeAlphaBotDemoTrade({
+                        accessToken: input.accessToken,
+                        accountId: input.accountId,
+                        tradeId: reservation.trade_id,
+                    });
+                } catch (purchaseError) {
+                    // A transport error after the purchase request is sent is ambiguous:
+                    // the Deriv side may have accepted it. Reconcile the durable trade
+                    // reservation, and never retry the purchase from this client.
+                    await Promise.resolve(reconcileAlphaBotDemoTrade({
+                        accessToken: input.accessToken,
+                        accountId: input.accountId,
+                        tradeId: reservation.trade_id,
+                    })).catch(() => undefined);
+                    results.push({
+                        symbol: recommendation.symbol,
+                        family,
+                        status: 'reconciliation_required',
+                        reason: 'Purchase request returned an ambiguous error; reconciliation was requested. No purchase retry is allowed.',
+                        tradeId: reservation.trade_id,
+                    });
+                    continue;
+                }
                 if (execution.reconcileRequired) {
                     await Promise.resolve(reconcileAlphaBotDemoTrade({
                         accessToken: input.accessToken,

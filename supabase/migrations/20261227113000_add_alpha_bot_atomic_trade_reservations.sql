@@ -42,7 +42,7 @@ begin
        or p_proposal_expires_at is null or p_proposal_expires_at <= now()
        or p_model_version is null or length(p_model_version) < 1 or length(p_model_version) > 128
        or p_model_probability is null or p_model_probability <= 0 or p_model_probability >= 1
-       or (p_barrier is not null and p_barrier !~ '^[0-9]
+       or (p_barrier is not null and p_barrier !~ '^[0-9]$') then
         raise exception 'Invalid Alpha Bot reservation parameters';
     end if;
 
@@ -114,7 +114,7 @@ end;
 $$;
 revoke all on function public.alpha_bot_reserve_purchase(text,uuid,text,text,text,text,text,numeric,numeric,numeric,numeric,text,timestamptz,text,numeric,text)
     from public, anon, authenticated;
-grant execute on function public.alpha_bot_reserve_purchase(text,uuid,text,text,text,text,text,numeric,numeric,numeric,numeric,text,timestamptz,text)
+grant execute on function public.alpha_bot_reserve_purchase(text,uuid,text,text,text,text,text,numeric,numeric,numeric,numeric,text,timestamptz,text,numeric,text)
     to service_role;
 
 
@@ -131,7 +131,7 @@ create or replace function public.alpha_bot_refresh_approved_proposal(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
     v_session public.alpha_bot_sessions%rowtype;

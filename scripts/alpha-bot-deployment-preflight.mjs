@@ -7,6 +7,7 @@ const requiredFiles = [
   "supabase/config.toml",
   "supabase/migrations/20261227092500_add_alpha_bot_demo_session_and_trade_ledger.sql",
   "supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql",
+  "supabase/migrations/20261227134000_batch_model_training_by_contract_family.sql",
   "supabase/tests/alpha_bot_reservations.sql",
   "supabase/functions/alpha-bot-session/index.ts",
   "supabase/functions/alpha-bot-inference/index.ts",
@@ -100,8 +101,13 @@ if (errors.length === 0) {
       !/contiguous_one_tick_targets_without_collection_gaps/.test(trainer)) {
     errors.push("Model trainer must exclude training and target windows that cross collection outages");
   }
-  if (!/walkforward-logistic-v15-contiguous-one-tick-tie-aware-rise-fall-baseline/.test(trainer)) {
+  if (!/walkforward-logistic-v16-batched-family-contiguous-one-tick/.test(trainer)) {
     errors.push("Model trainer must use the current contiguous one-tick validation candidate");
+  }
+  if (!/const TRAINING_TICK_LIMIT = 3000;/.test(trainer) ||
+      !/selectedFamilies/.test(trainer) ||
+      !/body\.families/.test(trainer)) {
+    errors.push("Model trainer must bound per-call work and support explicit contract-family batching");
   }
 
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");

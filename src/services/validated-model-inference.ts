@@ -39,7 +39,8 @@ export function setValidatedModels(models: unknown[]): number {
         if (!artifact || artifact.family !== family || !Array.isArray(artifact.weights)) continue;
         if (validation?.passed !== true) continue;
         if (!Number.isFinite(Number(validation.meanAccuracy)) || Number(validation.meanAccuracy) < 0 || Number(validation.meanAccuracy) > 1) continue;
-        if (!Number.isFinite(Number(validation.meanBrier)) || Number(validation.meanBrier) < 0 || Number(validation.meanBrier) > 1) continue;
+        const maximumBrier = family === 'matches-differs' ? 2 : 1;
+        if (!Number.isFinite(Number(validation.meanBrier)) || Number(validation.meanBrier) < 0 || Number(validation.meanBrier) > maximumBrier) continue;
         // Exact schema matching prevents a model trained with a different feature
         // ordering or forecast horizon from silently producing live predictions.
         if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== 'compact-v1' || model.feature_schema?.horizon !== HORIZON) continue;

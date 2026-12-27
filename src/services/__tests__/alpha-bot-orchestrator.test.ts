@@ -360,7 +360,8 @@ describe('Alpha Bot orchestration safety gates', () => {
         });
         (reserveAlphaBotProposal as jest.Mock).mockResolvedValue(proposal);
         (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValue({
-            purchased: true, environment: 'demo', status: 'open',
+            purchased: true, environment: 'demo', demoExecutionCompleted: true,
+            status: 'open', contractId: '900000001', retryAllowed: false,
         });
     });
 

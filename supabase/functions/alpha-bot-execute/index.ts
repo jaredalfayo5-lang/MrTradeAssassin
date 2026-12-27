@@ -132,11 +132,6 @@ Deno.serve(async (req: Request) => {
   }});
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405, corsOrigin);
   if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: "executor_not_configured" }, 503, corsOrigin);
-  if (!DEMO_EXECUTION_ENABLED) return json({
-    error: "demo_execution_disabled",
-    executionEnabled: false,
-    retryAllowed: false,
-  }, 423, corsOrigin);
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
   if (token.length < 20 || token.length > 4096) return json({ error: "deriv_auth_required" }, 401, corsOrigin);
 
@@ -194,6 +189,21 @@ Deno.serve(async (req: Request) => {
         instruction: "A purchase may only be submitted once. Reconcile pending or unknown outcomes; do not retry." }, 409, corsOrigin);
     }
     if (trade.status === "proposal_approved") reservationLoaded = true;
+
+    // When the fail-closed switch is off, release this still-unsubmitted
+    // reservation so it cannot strand stake/exposure in the session ledger.
+    // This check occurs only after the caller's active demo account and the
+    // account-scoped reservation have both been independently verified.
+    if (!DEMO_EXECUTION_ENABLED) {
+      await releaseUnsubmitted(accountKey, tradeId, "demo_execution_disabled");
+      return json({
+        error: "demo_execution_disabled",
+        executionEnabled: false,
+        retryAllowed: false,
+        reservationReleased: true,
+      }, 423, corsOrigin);
+    }
+
     if (trade.currency !== currency) {
       await releaseUnsubmitted(accountKey, tradeId, "currency_mismatch");
       return json({ error: "reservation_currency_mismatch" }, 409, corsOrigin);

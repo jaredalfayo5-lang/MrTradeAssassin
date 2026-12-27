@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateContiguousTickWindow } from "./tick-window-validation.ts";
+import { isRuntimeFeatureSchemaCompatible } from "./artifact-compatibility.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -116,10 +117,7 @@ function validateArtifact(model:RecordValue,family:Family,decimals:number,pipSiz
   const artifact=model.artifact as Artifact|undefined, schema=model.feature_schema as RecordValue|undefined;
   const validation=model.validation_summary as RecordValue|undefined;
   if(parts.length!==2||parts[0]!==family||!parts[1]||!artifact||artifact.family!==family||
-    validation?.passed!==true||schema?.features!==FEATURE_COUNT||schema?.feature_version!=="compact-v1"||
-    schema?.horizon!==HORIZON||schema?.decimals!==decimals||
-    !Number.isFinite(Number(schema?.pip_size))||Number(schema?.pip_size)<=0||
-    Math.abs(Number(schema?.pip_size)-pipSize)>Math.max(1e-12,pipSize*1e-8))return null;
+    validation?.passed!==true||!isRuntimeFeatureSchemaCompatible(schema,decimals,pipSize))return null;
   const accuracy=Number(validation.meanAccuracy),brier=Number(validation.meanBrier);
   const maxBrier=family==="matches-differs"?2:1;
   if(!Number.isFinite(accuracy)||accuracy<0||accuracy>1||!Number.isFinite(brier)||brier<0||brier>maxBrier)return null;

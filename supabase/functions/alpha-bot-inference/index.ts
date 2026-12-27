@@ -4,7 +4,6 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DERIV_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
 const ALLOWED_ORIGINS = new Set(["https://mrtradeassassin.vercel.app"]);
-const SYMBOLS = new Set(["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"]);
 const FAMILIES = new Set(["rise-fall","over-under","even-odd","matches-differs"]);
 const LOOKBACK = 20, FEATURE_COUNT = 76, HORIZON = 1;
 const MIN_TICKS = LOOKBACK + HORIZON + 2;
@@ -113,7 +112,7 @@ function validateArtifact(model:RecordValue,family:Family):Artifact|null {
   const parts=String(model.model_name??"").split(":");
   const artifact=model.artifact as Artifact|undefined, schema=model.feature_schema as RecordValue|undefined;
   const validation=model.validation_summary as RecordValue|undefined;
-  if(parts.length!==2||parts[0]!==family||!SYMBOLS.has(parts[1])||!artifact||artifact.family!==family||
+  if(parts.length!==2||parts[0]!==family||!parts[1]||!artifact||artifact.family!==family||
     validation?.passed!==true||schema?.features!==FEATURE_COUNT||schema?.feature_version!=="compact-v1"||schema?.horizon!==HORIZON)return null;
   const accuracy=Number(validation.meanAccuracy),brier=Number(validation.meanBrier);
   const maxBrier=family==="matches-differs"?2:1;
@@ -173,7 +172,7 @@ Deno.serve(async(req:Request)=>{
   const symbol=typeof body.symbol==="string"?body.symbol:"";
   const family=body.family as Family;
   const sessionId=typeof body.sessionId==="string"?body.sessionId:"";
-  if(!accountId||accountId.length>64||!SYMBOLS.has(symbol)||!FAMILIES.has(family)||
+  if(!accountId||accountId.length>64||!/^[A-Z0-9_]{2,32}$/.test(symbol)||!FAMILIES.has(family)||
      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId))
     return json({error:"invalid_inference_request"},400,corsOrigin);
   try{

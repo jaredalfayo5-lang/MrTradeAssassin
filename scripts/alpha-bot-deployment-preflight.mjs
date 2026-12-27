@@ -62,7 +62,8 @@ if (errors.length) {
 } else {
   console.log("Alpha Bot deployment preflight: PASS");
   console.log("Validated: required migrations, five Edge Functions, Supabase function config, server-side secret references, and fail-closed execution controls.");
-  console.log("Required Supabase secrets (configure through Supabase secrets; never commit values): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DERIV_APP_ID.");
+  console.log("Required Supabase secrets (configure through Supabase secrets; never commit values): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.");
+  console.log("Optional Deriv configuration: DERIV_APP_ID.");
   console.log("Optional execution gate: ALPHA_BOT_DEMO_EXECUTION_ENABLED. Keep unset/false; this preflight does not enable it.");
   console.log("No network calls, Supabase mutations, deployments, or trading actions were performed.");
 }

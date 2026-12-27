@@ -48,6 +48,7 @@ const recommendation: TradeRecommendation = {
     quality: 'HIGH',
     entryPrice: 100,
     generatedAt: now,
+    qualified: true,
     confirmations: [],
     invalidation: 'invalidated',
 };

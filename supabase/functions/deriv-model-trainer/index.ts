@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { compareSequentialBaselines } from "./baseline-comparison.ts";
+import { compareRiseFallBaselinesWithTies } from "./rise-fall-baseline.ts";
 import { buildOneTickSampleIndices } from "./sample-alignment.ts";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
@@ -8,7 +9,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 1;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v14-contiguous-one-tick";
+const VERSION = "walkforward-logistic-v15-contiguous-one-tick-tie-aware-rise-fall-baseline";
 const TRAINING_TICK_LIMIT = 20000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
@@ -88,7 +89,7 @@ function feature(q: number[], i: number, decimals: number) {
   return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
 }
 function makeSamples(q: number[], family: string, decimals: number, featureRows: Map<number, number[]>, sampleIndices: number[]) {
-  const out: {x:number[],y:number}[]=[];
+  const out: {x:number[],y:number,index:number}[]=[];
   for(const i of sampleIndices){
     const d=digit(q[i+1], decimals);
     let y=0;
@@ -97,7 +98,7 @@ function makeSamples(q: number[], family: string, decimals: number, featureRows:
     else if(family==="even-odd") y=d%2===0?1:0;
     else y=d;
     const x=featureRows.get(i);
-    if(x) out.push({x,y});
+    if(x) out.push({x,y,index:i});
   }
   return out;
 }
@@ -182,7 +183,7 @@ function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],fami
   }
   return {accuracy:correct/n,baselineAccuracy:baselineCorrect/n,brier:brier/n,baselineBrier:baseBrier/n,logLoss:loss/n,baselineLogLoss:baselineLoss/n,correct,n,prevalence:base};
 }
-function walkForward(samples:{x:number[],y:number}[],family:string){
+function walkForward(samples:{x:number[],y:number,index:number}[],family:string,epochs:number[],quotes:number[],maximumGapSeconds:number){
   const multi=family==="matches-differs",folds:any[]=[];
   for(const cut of [0.55,0.65,0.75]){
     const end=Math.floor(samples.length*cut),testEnd=Math.min(samples.length,Math.floor(samples.length*(cut+0.1)));
@@ -199,12 +200,9 @@ function walkForward(samples:{x:number[],y:number}[],family:string){
     const baselineCounts=Array(multi?10:2).fill(0);for(const sample of train)baselineCounts[sample.y]++;
     const baselineRates=baselineCounts.map(v=>v/train.length);
     const metrics=evaluate(normalizedTest,model,family,baselineRates,temperature);
-    const challengerBaselines=compareSequentialBaselines(
-      train.map(sample=>sample.y),
-      test.map(sample=>sample.y),
-      multi?10:2,
-      200
-    );
+    const challengerBaselines=family==="rise-fall"
+      ? compareRiseFallBaselinesWithTies(epochs,quotes,test.map(sample=>sample.index),maximumGapSeconds,200)
+      : compareSequentialBaselines(train.map(sample=>sample.y),test.map(sample=>sample.y),multi?10:2,200);
     const strongestBaselineAccuracy=Math.max(metrics.baselineAccuracy,challengerBaselines.rollingFrequency.accuracy,challengerBaselines.markovTransition.accuracy);
     const strongestBaselineBrier=Math.min(metrics.baselineBrier,challengerBaselines.rollingFrequency.brier,challengerBaselines.markovTransition.brier);
     const strongestBaselineLogLoss=Math.min(metrics.baselineLogLoss,challengerBaselines.rollingFrequency.logLoss,challengerBaselines.markovTransition.logLoss);
@@ -216,7 +214,7 @@ function walkForward(samples:{x:number[],y:number}[],family:string){
   const logLossImproved=folds.filter(f=>f.logLoss<f.strongestBaselineLogLoss).length;
   const accuracyImproved=avg("accuracy")>=avg("strongestBaselineAccuracy")+0.01;
   const passed=brierImproved>=2 && logLossImproved>=2 && accuracyImproved;
-  return {passed,folds,meanAccuracy:avg("accuracy"),meanBaselineAccuracy:avg("baselineAccuracy"),meanStrongestBaselineAccuracy:avg("strongestBaselineAccuracy"),meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),meanBaselineLogLoss:avg("baselineLogLoss"),meanStrongestBaselineBrier:avg("strongestBaselineBrier"),meanStrongestBaselineLogLoss:avg("strongestBaselineLogLoss"),baseline_comparison:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",brierImprovedFolds:brierImproved,logLossImprovedFolds:logLossImproved,accuracyImproved,reason:passed?"passed":"did_not_beat_baseline_consistently"};
+  return {passed,folds,meanAccuracy:avg("accuracy"),meanBaselineAccuracy:avg("baselineAccuracy"),meanStrongestBaselineAccuracy:avg("strongestBaselineAccuracy"),meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),meanBaselineLogLoss:avg("baselineLogLoss"),meanStrongestBaselineBrier:avg("strongestBaselineBrier"),meanStrongestBaselineLogLoss:avg("strongestBaselineLogLoss"),baseline_comparison:family==="rise-fall"?"constant_prevalence_vs_tie_aware_rolling_frequency_vs_three_state_markov_transition":"constant_prevalence_vs_rolling_frequency_vs_markov_transition",brierImprovedFolds:brierImproved,logLossImprovedFolds:logLossImproved,accuracyImproved,reason:passed?"passed":"did_not_beat_baseline_consistently"};
 }
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return Response.json({error:"method_not_allowed"},{status:405});
@@ -250,7 +248,7 @@ Deno.serve(async(req:Request)=>{
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
         const samples=makeSamples(quotes,family,decimals,featureRows,sampleIndices);
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
-        const validation=walkForward(samples,family);
+        const validation=walkForward(samples,family,epochs,quotes,alignment.maximumGapSeconds);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
         const fitEnd=Math.floor(finalTrain.length*0.85);
         const fitSamples=finalTrain.slice(0,fitEnd),calibrationSamples=finalTrain.slice(fitEnd);

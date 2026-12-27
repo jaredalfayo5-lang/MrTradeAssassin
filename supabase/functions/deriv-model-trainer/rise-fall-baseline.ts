@@ -63,6 +63,9 @@ export function compareRiseFallBaselinesWithTies(
     if (epochs[index + 1] - epochs[index] > maximumGapSeconds) {
       transitions = Array.from({ length: 3 }, () => Array(3).fill(0));
       rollingCounts = [0, 0]; rollingQueue = []; previous = null;
+      // The quote change spanning an outage is not a one-tick observation.
+      // Do not score it or feed it into either baseline's history.
+      continue;
     }
     if (testSet.has(index)) {
       // Emit both forecasts using prior history before reading the target quote.

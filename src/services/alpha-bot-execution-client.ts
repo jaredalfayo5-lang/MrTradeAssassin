@@ -251,12 +251,20 @@ export async function executeAlphaBotDemoTrade(input: {
     accountId: string;
     tradeId: string;
 }): Promise<AlphaBotExecutionResult> {
-    return post<AlphaBotExecutionResult>(ENDPOINTS.execute, input.accessToken, {
+    const result = await post<AlphaBotExecutionResult>(ENDPOINTS.execute, input.accessToken, {
         environment: 'demo',
         confirmDemoExecution: true,
         accountId: input.accountId,
         tradeId: input.tradeId,
     }, 15000);
+    if (result.reconcileRequired === true) return result;
+    if (result.purchased !== true || result.environment !== 'demo' ||
+        result.demoExecutionCompleted !== true || result.status !== 'open' ||
+        typeof result.contractId !== 'string' || !result.contractId ||
+        result.retryAllowed !== false) {
+        throw new Error('demo_execution_response_unverified');
+    }
+    return result;
 }
 
 /** Reconciles pending, ambiguous or open trades; it is deliberately separate from purchase. */

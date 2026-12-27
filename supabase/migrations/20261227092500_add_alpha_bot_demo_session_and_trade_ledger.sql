@@ -87,7 +87,7 @@ create table if not exists public.alpha_bot_session_events (
         check (event_type in ('session_started', 'session_paused', 'session_resumed',
                               'stop_requested', 'stop_confirmed', 'risk_limit_reached',
                               'connection_lost', 'connection_restored', 'trade_archived',
-                              'reconciliation_required', 'safety_block')),
+                              'reconciliation_required', 'safety_block', 'purchase_reconciled')),
     severity text not null default 'info'
         check (severity in ('info', 'warning', 'critical')),
     details jsonb not null default '{}'::jsonb check (jsonb_typeof(details) = 'object'),

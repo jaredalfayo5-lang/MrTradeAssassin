@@ -99,7 +99,7 @@ describe('Alpha Bot execution client', () => {
     it('sends demo-only purchase confirmation once and never retries', async () => {
         (global.fetch as jest.Mock).mockResolvedValueOnce({
             ok: true,
-            json: async () => ({ purchased: true, environment: 'demo', demoExecutionCompleted: true }),
+            json: async () => ({ purchased: true, environment: 'demo', demoExecutionCompleted: true, status: 'open', contractId: '900000001', retryAllowed: false }),
         });
         await executeAlphaBotDemoTrade({ accessToken, accountId, tradeId: sessionId });
         expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -110,6 +110,20 @@ describe('Alpha Bot execution client', () => {
             accountId,
             tradeId: sessionId,
         });
+    });
+
+    it('rejects a purchase response without verified demo contract identity', async () => {
+        (global.fetch as jest.Mock).mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                purchased: true, environment: 'demo', demoExecutionCompleted: true,
+                status: 'open', retryAllowed: false,
+            }),
+        });
+        await expect(executeAlphaBotDemoTrade({
+            accessToken, accountId, tradeId: sessionId,
+        })).rejects.toThrow('demo_execution_response_unverified');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
     it('surfaces backend errors without retrying the request', async () => {

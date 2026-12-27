@@ -1,0 +1,52 @@
+name: Alpha Bot dependency remediation
+
+on:
+  push:
+    branches:
+      - feature/alpha-bot-foundation
+    paths:
+      - package.json
+      - package-lock.json
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-and-verify:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/alpha-bot-foundation
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate lockfile from reviewed security overrides
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Install exact locked dependencies
+        run: npm ci
+      - name: Verify production build
+        run: npm run build
+      - name: Verify application types
+        run: npm run type-check
+      - name: Run complete Jest suite
+        run: npm test -- --runInBand
+      - name: Verify dependency audit
+        run: npm audit --audit-level=high
+      - name: Commit verified lockfile update
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore(deps): refresh patched dependency lockfile"
+          git push origin HEAD:feature/alpha-bot-foundation

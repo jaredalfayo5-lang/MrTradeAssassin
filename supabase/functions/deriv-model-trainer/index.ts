@@ -7,7 +7,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 1;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v11-one-tick-chronological";
+const VERSION = "walkforward-logistic-v12-sequential-baselines";
 const TRAINING_TICK_LIMIT = 20000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
@@ -262,7 +262,7 @@ Deno.serve(async(req:Request)=>{
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
-          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward",feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",baseline_method:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
         if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){

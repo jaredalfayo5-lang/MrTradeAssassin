@@ -200,7 +200,6 @@ Deno.serve(async (req: Request) => {
         error: "demo_execution_disabled",
         executionEnabled: false,
         retryAllowed: false,
-        reservationReleased: true,
       }, 423, corsOrigin);
     }
 

@@ -179,14 +179,13 @@ Deno.serve(async (req: Request) => {
           return json({ status: "purchase_recovered", contractId,
             recoveredFrom: "deriv_statement", executionAuthorized: false }, 200, corsOrigin);
         }
-        // Deriv's statement endpoint lists committed buys immediately. After the
-        // grace interval, no matching buy means this reservation can be released.
-        await rpc("alpha_bot_record_purchase_outcome", {
-          p_account_key: accountKey, p_trade_id: tradeId, p_outcome: "rejected",
-        });
-        return json({ status: "purchase_not_found_released",
-          recoveredFrom: "deriv_statement", retryAllowed: false,
-          executionAuthorized: false }, 200, corsOrigin);
+        // A single empty statement response is not proof that Deriv did not
+        // accept the buy. Keep the reservation and require another reconciliation
+        // pass; never release exposure based on absence from one snapshot.
+        return json({ status: "reconciliation_waiting",
+          reason: "No matching buy is visible in this statement snapshot. The purchase remains ambiguous and its stake stays reserved.",
+          retryAfterSeconds: 15, retryAllowed: false,
+          executionAuthorized: false }, 202, corsOrigin);
       }
 
       const response = await wsRequest(ws, {

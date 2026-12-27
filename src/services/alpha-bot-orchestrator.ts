@@ -39,6 +39,8 @@ export type AlphaBotOpportunityEvaluation = {
     contractType: string;
     status: 'model_candidate' | 'held' | 'skipped';
     probability?: number;
+    issuedAt?: number;
+    marketEpoch?: number;
     modelVersion?: string;
     direction?: string;
     barrier?: string | null;
@@ -107,6 +109,7 @@ export async function evaluateAlphaBotOpportunities(input: {
             }
             results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
                 status: 'model_candidate', probability: candidate.probability,
+                issuedAt: candidate.issuedAt, marketEpoch: candidate.marketEpoch,
                 modelVersion: candidate.modelVersion, direction: candidate.direction, barrier: candidate.barrier ?? null,
                 attestation: candidate.attestation,
                 reason: 'Fresh signed model inference. Proposal, payout, expected value and risk checks have not run.' });
@@ -364,120 +367,125 @@ export async function processAlphaBotRecommendations(input: {
     const cycleKey = session.id;
     if (activeCycles.has(cycleKey)) return [];
     activeCycles.add(cycleKey);
-    const results: AlphaBotOrchestrationResult[] = [];
     try {
-        const seen = new Set<string>();
-        const recommendations = [...input.recommendations]
-            .filter(item => item.qualified !== false && now - item.generatedAt >= 0 &&
-                now - item.generatedAt <= MAX_RECOMMENDATION_AGE_MS &&
-                CONTRACT_FAMILY[item.contractType] !== undefined)
-            .sort((a, b) => b.score - a.score);
-
-        for (const recommendation of recommendations) {
-            const family = CONTRACT_FAMILY[recommendation.contractType];
-            const key = session.id + ':' + recommendation.symbol + ':' + family;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const availableExposure = session.max_combined_exposure - session.open_exposure;
-            const stake = Math.min(session.max_stake, availableExposure);
-            if (!Number.isFinite(stake) || stake <= 0) {
-                results.push({ symbol: recommendation.symbol, family, status: 'skipped', reason: 'No remaining exposure capacity.' });
-                continue;
-            }
-            try {
-                const candidate = await requestAlphaBotInference({
-                    accessToken: input.accessToken,
-                    accountId: input.accountId,
-                    sessionId: session.id,
-                    symbol: recommendation.symbol,
-                    family,
-                });
-                if (!candidate) {
-                    results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Server inference returned HOLD.' });
-                    continue;
-                }
-                if (candidate.sessionId !== session.id || candidate.symbol !== recommendation.symbol ||
-                    candidate.family !== family || candidate.contractType !== recommendation.contractType ||
-                    !candidate.attestation || !candidateIsFresh(candidate.issuedAt, now)) {
-                    results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Server candidate did not match the fresh scanner contract.' });
-                    continue;
-                }
-
-                const candidateKey = key + ':' + candidate.marketEpoch + ':' + candidate.contractType;
-                if (completedCandidates.has(candidateKey)) continue;
-                const idempotencyKey = await makeIdempotencyKey(candidate.attestation);
-                const proposal = await reserveAlphaBotProposal({
-                    accessToken: input.accessToken,
-                    accountId: input.accountId,
-                    sessionId: session.id,
-                    symbol: candidate.symbol,
-                    family,
-                    direction: candidate.direction,
-                    barrier: candidate.barrier,
-                    stake,
-                    currency: session.currency,
-                    attestation: candidate.attestation,
-                    idempotencyKey,
-                });
-                const reservation = proposal.reservation;
-                if (!proposal.candidate.positiveExpectedValue || !reservation?.trade_id ||
-                    reservation.status !== 'proposal_approved') {
-                    results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Fresh proposal did not produce an approved atomic reservation.' });
-                    continue;
-                }
-
-                // Mark before invoking the purchase endpoint: even an ambiguous
-                // network result must never cause this browser to submit another buy.
-                completedCandidates.add(candidateKey);
-                let execution: AlphaBotExecutionResult;
-                try {
-                    execution = await executeAlphaBotDemoTrade({
-                        accessToken: input.accessToken,
-                        accountId: input.accountId,
-                        tradeId: reservation.trade_id,
-                    });
-                } catch (purchaseError) {
-                    // A transport error after the purchase request is sent is ambiguous:
-                    // the Deriv side may have accepted it. Reconcile the durable trade
-                    // reservation, and never retry the purchase from this client.
-                    await Promise.resolve().then(() => reconcileAlphaBotDemoTrade({
-                        accessToken: input.accessToken,
-                        accountId: input.accountId,
-                        tradeId: reservation.trade_id,
-                    })).catch(() => undefined);
-                    results.push({
-                        symbol: recommendation.symbol,
-                        family,
-                        status: 'reconciliation_required',
-                        reason: 'Purchase request returned an ambiguous error; reconciliation was requested. No purchase retry is allowed.',
-                        tradeId: reservation.trade_id,
-                    });
-                    continue;
-                }
-                if (execution.reconcileRequired) {
-                    await Promise.resolve().then(() => reconcileAlphaBotDemoTrade({
-                        accessToken: input.accessToken,
-                        accountId: input.accountId,
-                        tradeId: reservation.trade_id,
-                    })).catch(() => undefined);
-                    results.push({ symbol: recommendation.symbol, family, status: 'reconciliation_required',
-                        reason: 'Purchase outcome is ambiguous; reconciliation was requested. No purchase retry is allowed.',
-                        tradeId: reservation.trade_id });
-                } else if (execution.purchased && execution.environment === 'demo') {
-                    results.push({ symbol: recommendation.symbol, family, status: 'opened',
-                        reason: 'Demo contract opened and recorded by the server.', tradeId: reservation.trade_id });
-                } else {
-                    results.push({ symbol: recommendation.symbol, family, status: 'reconciliation_required',
-                        reason: 'Execution did not return a confirmed demo purchase; reconcile the ledger before proceeding.',
-                        tradeId: reservation.trade_id });
-                }
-            } catch (error) {
-                results.push({ symbol: recommendation.symbol, family, status: 'failed',
-                    reason: error instanceof Error ? error.message : 'Alpha Bot orchestration failed.' });
-            }
+        // Reuse the exact same inference, proposal-preview and independent risk
+        // checks displayed in the dashboard. No reservation is attempted until
+        // one candidate passes all three read-only stages.
+        const opportunities = await evaluateAlphaBotOpportunities({
+            accessToken: input.accessToken,
+            accountId: input.accountId,
+            session,
+            recommendations: input.recommendations,
+            now,
+        });
+        const proposals = await evaluateAlphaBotProposals({
+            accessToken: input.accessToken,
+            accountId: input.accountId,
+            session,
+            evaluations: opportunities,
+        });
+        const decisions = evaluateAlphaBotRisk({ session, proposals, now });
+        const eligible = decisions.find(item => item.status === 'risk_eligible_for_review');
+        if (!eligible) {
+            return [
+                ...opportunities.filter(item => item.status !== 'model_candidate').map(item => ({
+                    symbol: item.symbol, family: item.family, status: item.status === 'skipped' ? 'skipped' as const : 'held' as const,
+                    reason: item.reason,
+                })),
+                ...proposals.map(item => ({
+                    symbol: item.symbol, family: item.family,
+                    status: item.status === 'positive_ev' ? 'held' as const : 'skipped' as const,
+                    reason: decisions.find(decision => decision.symbol === item.symbol)?.reason ?? item.reason,
+                })),
+            ];
         }
+
+        const evaluation = opportunities.find(item => item.symbol === eligible.symbol &&
+            item.family === eligible.family && item.status === 'model_candidate');
+        const proposalPreview = proposals.find(item => item.symbol === eligible.symbol &&
+            item.family === eligible.family && item.status === 'positive_ev');
+        if (!evaluation?.attestation || !evaluation.direction || !proposalPreview?.stake) {
+            return [{ symbol: eligible.symbol, family: eligible.family, status: 'held',
+                reason: 'Risk candidate lost its signed inference or proposal linkage before reservation.' }];
+        }
+
+        const candidateKey = session.id + ':' + evaluation.symbol + ':' + evaluation.family + ':' +
+            String(evaluation.marketEpoch ?? evaluation.issuedAt ?? now) + ':' + evaluation.contractType;
+        if (completedCandidates.has(candidateKey)) {
+            return [{ symbol: eligible.symbol, family: eligible.family, status: 'skipped',
+                reason: 'This exact signed market opportunity has already been submitted or marked for reconciliation.' }];
+        }
+
+        const idempotencyKey = await makeIdempotencyKey(evaluation.attestation);
+        const reservation = await reserveAlphaBotProposal({
+            accessToken: input.accessToken,
+            accountId: input.accountId,
+            sessionId: session.id,
+            symbol: evaluation.symbol,
+            family: evaluation.family,
+            direction: evaluation.direction,
+            barrier: evaluation.barrier,
+            stake: proposalPreview.stake,
+            currency: session.currency,
+            attestation: evaluation.attestation,
+            idempotencyKey,
+        });
+        const reservedTrade = reservation.reservation;
+        if (!reservedTrade?.trade_id || reservedTrade.status !== 'proposal_approved' ||
+            reservedTrade.stake_reserved !== true || reservedTrade.execution_authorized !== false ||
+            reservation.executionAuthorized !== false) {
+            return [{ symbol: eligible.symbol, family: eligible.family, status: 'held',
+                reason: 'Server reservation did not return an exact, non-authorized approved reservation.' }];
+        }
+
+        // Set the in-memory duplicate guard before the single execution call.
+        // The durable server ledger and no-retry purchase transition remain
+        // authoritative across reloads and concurrent browser tabs.
+        completedCandidates.add(candidateKey);
+        let execution: AlphaBotExecutionResult;
+        try {
+            execution = await executeAlphaBotDemoTrade({
+                accessToken: input.accessToken,
+                accountId: input.accountId,
+                tradeId: reservedTrade.trade_id,
+            });
+        } catch (purchaseError) {
+            const message = purchaseError instanceof Error ? purchaseError.message : '';
+            if (message === 'demo_execution_disabled') {
+                return [{ symbol: eligible.symbol, family: eligible.family, status: 'held',
+                    reason: 'Server execution kill-switch is disabled. The unsubmitted reservation was instructed to release; no purchase was attempted.' ,
+                    tradeId: reservedTrade.trade_id }];
+            }
+            // A transport or ambiguous server error after the request is sent
+            // must be reconciled, never retried.
+            await Promise.resolve().then(() => reconcileAlphaBotDemoTrade({
+                accessToken: input.accessToken,
+                accountId: input.accountId,
+                tradeId: reservedTrade.trade_id,
+            })).catch(() => undefined);
+            return [{ symbol: eligible.symbol, family: eligible.family, status: 'reconciliation_required',
+                reason: 'Purchase outcome is ambiguous; reconciliation was requested. No purchase retry is allowed.',
+                tradeId: reservedTrade.trade_id }];
+        }
+
+        if (execution.reconcileRequired) {
+            await Promise.resolve().then(() => reconcileAlphaBotDemoTrade({
+                accessToken: input.accessToken,
+                accountId: input.accountId,
+                tradeId: reservedTrade.trade_id,
+            })).catch(() => undefined);
+            return [{ symbol: eligible.symbol, family: eligible.family, status: 'reconciliation_required',
+                reason: 'Purchase outcome is ambiguous; reconciliation was requested. No purchase retry is allowed.',
+                tradeId: reservedTrade.trade_id }];
+        }
+        if (execution.purchased && execution.environment === 'demo') {
+            return [{ symbol: eligible.symbol, family: eligible.family, status: 'opened',
+                reason: 'Demo contract opened and recorded by the server.', tradeId: reservedTrade.trade_id }];
+        }
+        return [{ symbol: eligible.symbol, family: eligible.family, status: 'reconciliation_required',
+            reason: 'Execution did not return a confirmed demo purchase; reconcile the ledger before proceeding.',
+            tradeId: reservedTrade.trade_id }];
     } finally {
         activeCycles.delete(cycleKey);
     }
-    return results;
 }

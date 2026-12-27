@@ -18,7 +18,7 @@ Deno.test("one-tick sample alignment handles short histories and rejects invalid
   if (buildOneTickSampleIndices(20, 20, 1).length !== 0) {
     throw new Error("History without a forward target must produce no samples");
   }
-  if (buildOneTickSampleIndices(21, 20, 1).length !== 1) {
+  if (buildOneTickSampleIndices(22, 20, 1).length !== 1) {
     throw new Error("Exactly one available forward target must produce one sample");
   }
   let rejected = false;

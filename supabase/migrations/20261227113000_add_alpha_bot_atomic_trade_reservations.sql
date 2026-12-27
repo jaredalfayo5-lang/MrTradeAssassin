@@ -346,10 +346,25 @@ set search_path = ''
 as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
+    v_session_id uuid;
 begin
     if p_account_key !~ '^[a-f0-9]{64}$'
        or p_outcome not in ('open', 'purchase_unknown', 'rejected') then
         raise exception 'Invalid Alpha Bot purchase outcome';
+    end if;
+
+    -- Consistent parent-before-child lock order prevents ledger deadlocks.
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot trade reservation not found';
+    end if;
+    perform 1 from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
     end if;
 
     select * into v_trade
@@ -429,6 +444,7 @@ as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
     v_session public.alpha_bot_sessions%rowtype;
+    v_session_id uuid;
     v_new_pnl numeric;
     v_new_state text;
 begin
@@ -437,6 +453,22 @@ begin
        or p_profit is null
        or p_deriv_contract_id is null then
         raise exception 'Invalid Alpha Bot settlement parameters';
+    end if;
+
+    -- Lock the parent session before the trade, matching every other
+    -- ledger transition and serializing settlement against STOP and claims.
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot trade not found';
+    end if;
+    select * into v_session
+      from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
     end if;
 
     select * into v_trade
@@ -456,14 +488,6 @@ begin
     end if;
     if v_trade.status <> 'open' or v_trade.deriv_contract_id <> p_deriv_contract_id then
         raise exception 'Trade is not an open contract for this Deriv contract ID';
-    end if;
-
-    select * into v_session
-      from public.alpha_bot_sessions s
-     where s.id = v_trade.session_id and s.account_key = p_account_key
-     for update;
-    if not found then
-        raise exception 'Alpha Bot session not found';
     end if;
 
     v_new_pnl := v_session.realized_pnl + p_profit;

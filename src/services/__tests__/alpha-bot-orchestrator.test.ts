@@ -1,4 +1,4 @@
-import { processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
+import { evaluateAlphaBotOpportunities, processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
 import {
     executeAlphaBotDemoTrade,
     reconcileAlphaBotDemoTrade,
@@ -65,6 +65,65 @@ const proposal = {
     candidate: { positiveExpectedValue: true },
     reservation: { created: true, trade_id: 'trade-uuid-1234', status: 'proposal_approved', stake_reserved: true },
 };
+
+describe('Alpha Bot read-only opportunity evaluation', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        candidate.marketEpoch += 1;
+        (requestAlphaBotInference as jest.Mock).mockResolvedValue({ ...candidate });
+    });
+
+    it('evaluates fresh qualified opportunities without reserving or purchasing', async () => {
+        const result = await evaluateAlphaBotOpportunities({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [{ ...recommendation, qualified: true }],
+            now,
+        });
+        expect(result).toEqual([expect.objectContaining({
+            symbol: 'R_10',
+            status: 'model_candidate',
+            probability: 0.72,
+            modelVersion: 'approved-v1',
+        })]);
+        expect(requestAlphaBotInference).toHaveBeenCalledTimes(1);
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('ignores WATCH, stale, and unsupported recommendations without side effects', async () => {
+        const result = await evaluateAlphaBotOpportunities({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [
+                { ...recommendation, qualified: false },
+                { ...recommendation, symbol: 'R_25', generatedAt: now - 20_000 },
+                { ...recommendation, symbol: 'R_50', contractType: 'UNKNOWN', qualified: true },
+            ],
+            now,
+        });
+        expect(result).toEqual([]);
+        expect(requestAlphaBotInference).not.toHaveBeenCalled();
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('rejects a model response for a different scanner contract', async () => {
+        (requestAlphaBotInference as jest.Mock).mockResolvedValueOnce({ ...candidate, contractType: 'PUT' });
+        const result = await evaluateAlphaBotOpportunities({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [{ ...recommendation, qualified: true }],
+            now,
+        });
+        expect(result[0].status).toBe('held');
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+});
 
 describe('Alpha Bot orchestration safety gates', () => {
     beforeEach(() => {

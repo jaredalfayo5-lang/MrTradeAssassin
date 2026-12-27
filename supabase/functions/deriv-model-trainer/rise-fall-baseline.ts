@@ -29,6 +29,7 @@ function conditionalDirectionProbabilities(counts: number[]): number[] {
 export function compareRiseFallBaselinesWithTies(
   epochs: number[],
   quotes: number[],
+  startIndex: number,
   testIndices: number[],
   maximumGapSeconds: number,
   windowSize = 200,
@@ -42,8 +43,9 @@ export function compareRiseFallBaselinesWithTies(
   if (quotes.some(v => !Number.isFinite(v) || v <= 0)) throw new Error("quotes must be finite positive numbers");
   if (!Number.isFinite(maximumGapSeconds) || maximumGapSeconds <= 0) throw new Error("maximumGapSeconds must be positive");
   if (!Number.isInteger(windowSize) || windowSize < 1) throw new Error("windowSize must be positive");
+  if (!Number.isInteger(startIndex) || startIndex < 0 || startIndex >= quotes.length - 1) throw new Error("startIndex must identify a valid transition");
   if (!Array.isArray(testIndices) || !testIndices.length ||
-      testIndices.some((v, i) => !Number.isInteger(v) || v < 0 || v >= quotes.length - 1 ||
+      testIndices.some((v, i) => !Number.isInteger(v) || v < startIndex || v >= quotes.length - 1 ||
         (i > 0 && v <= testIndices[i - 1]))) {
     throw new Error("testIndices must be non-empty, strictly increasing transition indices");
   }
@@ -56,7 +58,7 @@ export function compareRiseFallBaselinesWithTies(
     return [down / (down + up), up / (down + up)];
   };
 
-  for (let index = 0; index < quotes.length - 1; index++) {
+  for (let index = startIndex; index < quotes.length - 1; index++) {
     if (epochs[index + 1] - epochs[index] > maximumGapSeconds) {
       transitions = Array.from({ length: 3 }, () => Array(3).fill(0));
       rollingCounts = [0, 0]; rollingQueue = []; previous = null;

@@ -54,8 +54,12 @@ begin
         raise exception 'Alpha Bot session not found';
     end if;
 
-    -- Idempotent retry: return the original reservation only when its core
-    -- economic parameters match exactly; never silently reuse a key.
+    -- A proposal quote is ephemeral. If a network response was lost and the
+    -- same signed signal is retried, return the original reservation even when
+    -- Deriv has issued a new proposal ID or changed the quote. Never overwrite
+    -- the original price ceiling: the executor must fetch a fresh quote and
+    -- enforce that stored ceiling before it can claim the one-time purchase.
+    -- Signal identity and reserved risk parameters must still match exactly.
     select * into v_existing
       from public.alpha_bot_trades t
      where t.account_key = p_account_key and t.idempotency_key = p_idempotency_key;
@@ -64,20 +68,17 @@ begin
            or v_existing.symbol <> p_symbol
            or v_existing.contract_type <> p_contract_type
            or v_existing.contract_code <> p_contract_code
-           or v_existing.proposal_id <> p_proposal_id
            or v_existing.stake <> p_stake
-           or v_existing.buy_price <> p_buy_price
-           or v_existing.payout <> p_payout
-           or v_existing.expected_value <> p_expected_value
-           or v_existing.proposal_expires_at is distinct from p_proposal_expires_at
            or v_existing.currency <> p_currency
            or (v_existing.metadata->>'model_probability')::numeric is distinct from p_model_probability
            or (v_existing.metadata->>'model_version') is distinct from p_model_version
            or (v_existing.metadata->>'barrier') is distinct from p_barrier then
-            raise exception 'Idempotency key already used with different trade parameters';
+            raise exception 'Idempotency key already used with different signal or risk parameters';
         end if;
-        return jsonb_build_object('created', false, 'trade_id', v_existing.id,
+        return jsonb_build_object('created', false, 'idempotent_replay', true,
+                                  'trade_id', v_existing.id,
                                   'status', v_existing.status,
+                                  'original_price_ceiling', v_existing.buy_price,
                                   'stake_reserved', v_existing.status in
                                     ('proposal_approved', 'purchase_pending', 'purchase_unknown', 'open'),
                                   'execution_authorized', false);

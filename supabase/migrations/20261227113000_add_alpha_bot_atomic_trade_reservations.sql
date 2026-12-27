@@ -356,8 +356,9 @@ begin
     if p_outcome = 'open' then
         if p_deriv_contract_id is null or length(p_deriv_contract_id) < 1
            or length(p_deriv_contract_id) > 128
-           or p_buy_price is null or p_buy_price <= 0 then
-            raise exception 'Confirmed Deriv contract requires contract ID and buy price';
+           or p_buy_price is null or p_buy_price <= 0
+           or p_buy_price > v_trade.buy_price then
+            raise exception 'Confirmed Deriv contract requires a valid buy price within the approved ceiling';
         end if;
         update public.alpha_bot_trades
            set status = 'open', deriv_contract_id = p_deriv_contract_id,

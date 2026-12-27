@@ -1,0 +1,160 @@
+import type { TradeRecommendation } from '@/services/continuous-market-intelligence.service';
+import {
+    executeAlphaBotDemoTrade,
+    reconcileAlphaBotDemoTrade,
+    requestAlphaBotInference,
+    reserveAlphaBotProposal,
+    type AlphaBotContractFamily,
+} from '@/services/alpha-bot-execution-client';
+import type { AlphaBotServerSession } from '@/services/alpha-bot-session-client';
+
+export type AlphaBotOrchestrationResult = {
+    symbol: string;
+    family: AlphaBotContractFamily;
+    status: 'skipped' | 'held' | 'reserved' | 'opened' | 'reconciliation_required' | 'failed';
+    reason: string;
+    tradeId?: string;
+};
+
+const CONTRACT_FAMILY: Record<string, AlphaBotContractFamily> = {
+    CALL: 'rise-fall',
+    PUT: 'rise-fall',
+    DIGITOVER: 'over-under',
+    DIGITUNDER: 'over-under',
+    DIGITEVEN: 'even-odd',
+    DIGITODD: 'even-odd',
+    DIGITMATCH: 'matches-differs',
+    DIGITDIFF: 'matches-differs',
+};
+const activeCycles = new Set<string>();
+const completedCandidates = new Set<string>();
+const MAX_RECOMMENDATION_AGE_MS = 15_000;
+const MAX_CANDIDATE_AGE_MS = 25_000;
+
+async function makeIdempotencyKey(attestation: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(attestation));
+    const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return 'alpha:' + hex;
+}
+
+function candidateIsFresh(issuedAt: number, now: number): boolean {
+    return Number.isFinite(issuedAt) && issuedAt <= now + 5_000 && now - issuedAt <= MAX_CANDIDATE_AGE_MS;
+}
+
+/**
+ * One guarded orchestration pass. The server remains authoritative for account,
+ * session, probability, proposal, exposure and execution checks. A purchase is
+ * never retried by this client.
+ */
+export async function processAlphaBotRecommendations(input: {
+    accessToken: string;
+    accountId: string;
+    session: AlphaBotServerSession;
+    recommendations: TradeRecommendation[];
+    now?: number;
+}): Promise<AlphaBotOrchestrationResult[]> {
+    const now = input.now ?? Date.now();
+    const session = input.session;
+    if (session.environment !== 'demo' || session.state !== 'running') return [];
+    const heartbeat = Date.parse(String(session.heartbeat_at ?? ''));
+    if (!Number.isFinite(heartbeat) || now - heartbeat > 60_000 || heartbeat > now + 5_000) return [];
+    if (session.realized_pnl <= -session.stop_loss || session.realized_pnl >= session.target_profit) return [];
+
+    const cycleKey = session.id;
+    if (activeCycles.has(cycleKey)) return [];
+    activeCycles.add(cycleKey);
+    const results: AlphaBotOrchestrationResult[] = [];
+    try {
+        const seen = new Set<string>();
+        const recommendations = [...input.recommendations]
+            .filter(item => item.qualified !== false && now - item.generatedAt >= 0 &&
+                now - item.generatedAt <= MAX_RECOMMENDATION_AGE_MS &&
+                CONTRACT_FAMILY[item.contractType] !== undefined)
+            .sort((a, b) => b.score - a.score);
+
+        for (const recommendation of recommendations) {
+            const family = CONTRACT_FAMILY[recommendation.contractType];
+            const key = session.id + ':' + recommendation.symbol + ':' + family;
+            if (seen.has(key) || completedCandidates.has(key)) continue;
+            seen.add(key);
+            const availableExposure = session.max_combined_exposure - session.open_exposure;
+            const stake = Math.min(session.max_stake, availableExposure);
+            if (!Number.isFinite(stake) || stake <= 0) {
+                results.push({ symbol: recommendation.symbol, family, status: 'skipped', reason: 'No remaining exposure capacity.' });
+                continue;
+            }
+            try {
+                const candidate = await requestAlphaBotInference({
+                    accessToken: input.accessToken,
+                    accountId: input.accountId,
+                    sessionId: session.id,
+                    symbol: recommendation.symbol,
+                    family,
+                });
+                if (!candidate) {
+                    results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Server inference returned HOLD.' });
+                    continue;
+                }
+                if (candidate.sessionId !== session.id || candidate.symbol !== recommendation.symbol ||
+                    candidate.family !== family || candidate.contractType !== recommendation.contractType ||
+                    !candidate.attestation || !candidateIsFresh(candidate.issuedAt, Date.now())) {
+                    results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Server candidate did not match the fresh scanner contract.' });
+                    continue;
+                }
+
+                const idempotencyKey = await makeIdempotencyKey(candidate.attestation);
+                const proposal = await reserveAlphaBotProposal({
+                    accessToken: input.accessToken,
+                    accountId: input.accountId,
+                    sessionId: session.id,
+                    symbol: candidate.symbol,
+                    family,
+                    direction: candidate.direction,
+                    barrier: candidate.barrier,
+                    stake,
+                    currency: session.currency,
+                    attestation: candidate.attestation,
+                    idempotencyKey,
+                });
+                const reservation = proposal.reservation;
+                if (!proposal.candidate.positiveExpectedValue || !reservation?.trade_id ||
+                    reservation.status !== 'proposal_approved') {
+                    results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Fresh proposal did not produce an approved atomic reservation.' });
+                    continue;
+                }
+
+                // Mark before invoking the purchase endpoint: even an ambiguous
+                // network result must never cause this browser to submit another buy.
+                completedCandidates.add(key);
+                const execution = await executeAlphaBotDemoTrade({
+                    accessToken: input.accessToken,
+                    accountId: input.accountId,
+                    tradeId: reservation.trade_id,
+                });
+                if (execution.reconcileRequired) {
+                    await reconcileAlphaBotDemoTrade({
+                        accessToken: input.accessToken,
+                        accountId: input.accountId,
+                        tradeId: reservation.trade_id,
+                    }).catch(() => undefined);
+                    results.push({ symbol: recommendation.symbol, family, status: 'reconciliation_required',
+                        reason: 'Purchase outcome is ambiguous; reconciliation was requested. No purchase retry is allowed.',
+                        tradeId: reservation.trade_id });
+                } else if (execution.purchased && execution.environment === 'demo') {
+                    results.push({ symbol: recommendation.symbol, family, status: 'opened',
+                        reason: 'Demo contract opened and recorded by the server.', tradeId: reservation.trade_id });
+                } else {
+                    results.push({ symbol: recommendation.symbol, family, status: 'reconciliation_required',
+                        reason: 'Execution did not return a confirmed demo purchase; reconcile the ledger before proceeding.',
+                        tradeId: reservation.trade_id });
+                }
+            } catch (error) {
+                results.push({ symbol: recommendation.symbol, family, status: 'failed',
+                    reason: error instanceof Error ? error.message : 'Alpha Bot orchestration failed.' });
+            }
+        }
+    } finally {
+        activeCycles.delete(cycleKey);
+    }
+    return results;
+}

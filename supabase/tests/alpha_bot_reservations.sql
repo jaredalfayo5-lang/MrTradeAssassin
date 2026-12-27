@@ -290,7 +290,7 @@ $$;
 -- price, payout, expected value, expiry and model identity are unchanged.
 do $idempotency$
 declare
-    v_account_key text := repeat('g', 64);
+    v_account_key text := repeat('1', 64);
     v_session_id uuid;
     v_trade_id uuid;
     v_replay_id uuid;

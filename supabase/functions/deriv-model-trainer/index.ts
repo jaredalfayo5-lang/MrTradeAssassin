@@ -201,7 +201,7 @@ function walkForward(samples:{x:number[],y:number,index:number}[],family:string,
     const baselineRates=baselineCounts.map(v=>v/train.length);
     const metrics=evaluate(normalizedTest,model,family,baselineRates,temperature);
     const challengerBaselines=family==="rise-fall"
-      ? compareRiseFallBaselinesWithTies(epochs,quotes,test.map(sample=>sample.index),maximumGapSeconds,200)
+      ? compareRiseFallBaselinesWithTies(epochs,quotes,train[0].index,test.map(sample=>sample.index),maximumGapSeconds,200)
       : compareSequentialBaselines(train.map(sample=>sample.y),test.map(sample=>sample.y),multi?10:2,200);
     const strongestBaselineAccuracy=Math.max(metrics.baselineAccuracy,challengerBaselines.rollingFrequency.accuracy,challengerBaselines.markovTransition.accuracy);
     const strongestBaselineBrier=Math.min(metrics.baselineBrier,challengerBaselines.rollingFrequency.brier,challengerBaselines.markovTransition.brier);
@@ -268,7 +268,7 @@ Deno.serve(async(req:Request)=>{
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
-          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets_without_collection_gaps",expected_tick_interval_seconds:alignment.expectedIntervalSeconds,maximum_contiguous_gap_seconds:alignment.maximumGapSeconds,skipped_gap_windows:alignment.skippedGapWindows,baseline_method:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets_without_collection_gaps",expected_tick_interval_seconds:alignment.expectedIntervalSeconds,maximum_contiguous_gap_seconds:alignment.maximumGapSeconds,skipped_gap_windows:alignment.skippedGapWindows,baseline_method:family==="rise-fall"?"constant_prevalence_vs_tie_aware_rolling_frequency_vs_three_state_markov_transition":"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rise_fall_tie_handling:family==="rise-fall"?"ties_update_markov_state_but_are_excluded_from_binary_scoring":"not_applicable",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
         if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){

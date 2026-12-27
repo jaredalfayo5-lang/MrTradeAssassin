@@ -20,6 +20,8 @@ export type AlphaBotServerSession = {
 
 type SessionResponse = {
     session?: AlphaBotServerSession | null;
+    outstandingTrades?: Array<{ tradeId: string; status: 'purchase_pending' | 'purchase_unknown' | 'open' }>;
+    reconciliationRequired?: boolean;
     stopRequested?: boolean;
     stopConfirmed?: boolean;
     state?: string;
@@ -59,6 +61,15 @@ export async function getAlphaBotSessionStatus(
 ): Promise<AlphaBotServerSession | null> {
     const payload = await requestSession(accessToken, { action: 'status', accountId });
     return payload.session ?? null;
+}
+
+/** Returns server-ledger trades requiring recovery after a browser or device reconnect. */
+export async function getAlphaBotOutstandingTrades(
+    accessToken: string,
+    accountId: string
+): Promise<Array<{ tradeId: string; status: 'purchase_pending' | 'purchase_unknown' | 'open' }>> {
+    const payload = await requestSession(accessToken, { action: 'status', accountId });
+    return Array.isArray(payload.outstandingTrades) ? payload.outstandingTrades : [];
 }
 
 /** Refresh the server heartbeat only for an already-running session. */

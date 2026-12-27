@@ -204,16 +204,18 @@ function walkForward(samples:{x:number[],y:number}[],family:string){
       multi?10:2,
       200
     );
+    const strongestBaselineAccuracy=Math.max(metrics.baselineAccuracy,challengerBaselines.rollingFrequency.accuracy,challengerBaselines.markovTransition.accuracy);
     const strongestBaselineBrier=Math.min(metrics.baselineBrier,challengerBaselines.rollingFrequency.brier,challengerBaselines.markovTransition.brier);
     const strongestBaselineLogLoss=Math.min(metrics.baselineLogLoss,challengerBaselines.rollingFrequency.logLoss,challengerBaselines.markovTransition.logLoss);
-    folds.push({...metrics,challengerBaselines,strongestBaselineBrier,strongestBaselineLogLoss,trainCount:train.length,temperature});
+    folds.push({...metrics,challengerBaselines,strongestBaselineAccuracy,strongestBaselineBrier,strongestBaselineLogLoss,trainCount:train.length,temperature});
   }
   if(folds.length!==3)return {passed:false,folds,reason:"insufficient_walk_forward_folds"};
   const avg=(k:string)=>folds.reduce((s,f)=>s+f[k],0)/folds.length;
   const brierImproved=folds.filter(f=>f.brier<f.strongestBaselineBrier*0.98).length;
   const logLossImproved=folds.filter(f=>f.logLoss<f.strongestBaselineLogLoss).length;
-  const passed=brierImproved>=2 && logLossImproved>=2 && avg("accuracy")>=avg("baselineAccuracy")+0.01;
-  return {passed,folds,meanAccuracy:avg("accuracy"),meanBaselineAccuracy:avg("baselineAccuracy"),meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),meanBaselineLogLoss:avg("baselineLogLoss"),meanStrongestBaselineBrier:avg("strongestBaselineBrier"),meanStrongestBaselineLogLoss:avg("strongestBaselineLogLoss"),baseline_comparison:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",brierImprovedFolds:brierImproved,logLossImprovedFolds:logLossImproved,reason:passed?"passed":"did_not_beat_baseline_consistently"};
+  const accuracyImproved=avg("accuracy")>=avg("strongestBaselineAccuracy")+0.01;
+  const passed=brierImproved>=2 && logLossImproved>=2 && accuracyImproved;
+  return {passed,folds,meanAccuracy:avg("accuracy"),meanBaselineAccuracy:avg("baselineAccuracy"),meanStrongestBaselineAccuracy:avg("strongestBaselineAccuracy"),meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),meanBaselineLogLoss:avg("baselineLogLoss"),meanStrongestBaselineBrier:avg("strongestBaselineBrier"),meanStrongestBaselineLogLoss:avg("strongestBaselineLogLoss"),baseline_comparison:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",brierImprovedFolds:brierImproved,logLossImprovedFolds:logLossImproved,accuracyImproved,reason:passed?"passed":"did_not_beat_baseline_consistently"};
 }
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return Response.json({error:"method_not_allowed"},{status:405});

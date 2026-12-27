@@ -1,9 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateContiguousTickWindow } from "./tick-window-validation.ts";
 import { isRuntimeFeatureSchemaCompatible } from "./artifact-compatibility.ts";
-import { buildCompactV1Features } from "../../../src/lib/compact-v1-features.ts";
-import { isValidCalibrationTemperature } from "../../../src/lib/model-calibration.ts";
-import { inferCompactV1Contract } from "../../../src/lib/compact-v1-inference.ts";
+import { buildCompactV1Features } from "./shared/compact-v1-features.ts";
+import { isValidCalibrationTemperature } from "./shared/model-calibration.ts";
+import { inferCompactV1Contract } from "./shared/compact-v1-inference.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";

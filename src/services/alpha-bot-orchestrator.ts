@@ -478,7 +478,10 @@ export async function processAlphaBotRecommendations(input: {
                 reason: 'Purchase outcome is ambiguous; reconciliation was requested. No purchase retry is allowed.',
                 tradeId: reservedTrade.trade_id }];
         }
-        if (execution.purchased && execution.environment === 'demo') {
+        if (execution.purchased && execution.environment === 'demo' &&
+            execution.demoExecutionCompleted === true && execution.status === 'open' &&
+            typeof execution.contractId === 'string' && execution.contractId.length > 0 &&
+            execution.retryAllowed === false) {
             return [{ symbol: eligible.symbol, family: eligible.family, status: 'opened',
                 reason: 'Demo contract opened and recorded by the server.', tradeId: reservedTrade.trade_id }];
         }

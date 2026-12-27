@@ -219,7 +219,7 @@ begin
     end if;
     return false;
 end;
-$;
+$$;
 revoke all on function public.alpha_bot_request_stop(text,uuid,text) from public, anon, authenticated;
 grant execute on function public.alpha_bot_request_stop(text,uuid,text) to service_role;
 

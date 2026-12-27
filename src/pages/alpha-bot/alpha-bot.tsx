@@ -17,11 +17,6 @@ const READINESS: ReadinessItem[] = [
     { title: 'Idempotent execution and reconciliation', detail: 'Ambiguous purchase outcomes must be reconciled before any retry.', state: 'pending' },
 ];
 
-const formatAmount = (value: string) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-};
-
 const AlphaBot = () => {
     const [risk, setRisk] = useState<AlphaRiskSettings>(DEFAULT_ALPHA_RISK_SETTINGS);
     const [activeSection, setActiveSection] = useState('overview');

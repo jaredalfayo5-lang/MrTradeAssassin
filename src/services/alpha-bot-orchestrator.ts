@@ -1,6 +1,7 @@
 import type { TradeRecommendation } from '@/services/continuous-market-intelligence.service';
 import {
     executeAlphaBotDemoTrade,
+    previewAlphaBotProposal,
     reconcileAlphaBotDemoTrade,
     requestAlphaBotInference,
     reserveAlphaBotProposal,
@@ -39,6 +40,9 @@ export type AlphaBotOpportunityEvaluation = {
     status: 'model_candidate' | 'held' | 'skipped';
     probability?: number;
     modelVersion?: string;
+    direction?: string;
+    barrier?: string | null;
+    attestation?: string;
     reason: string;
 };
 
@@ -103,10 +107,105 @@ export async function evaluateAlphaBotOpportunities(input: {
             }
             results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
                 status: 'model_candidate', probability: candidate.probability,
-                modelVersion: candidate.modelVersion, reason: 'Fresh signed model inference. Proposal, payout, expected value and risk checks have not run.' });
+                modelVersion: candidate.modelVersion, direction: candidate.direction, barrier: candidate.barrier ?? null,
+                attestation: candidate.attestation,
+                reason: 'Fresh signed model inference. Proposal, payout, expected value and risk checks have not run.' });
         } catch (error) {
             results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
                 status: 'held', reason: error instanceof Error ? error.message : 'Model evaluation unavailable.' });
+        }
+    }
+    return results;
+}
+
+export type AlphaBotProposalEvaluation = {
+    symbol: string;
+    family: AlphaBotContractFamily;
+    contractType: string;
+    status: 'positive_ev' | 'negative_ev' | 'held';
+    askPrice?: number;
+    payout?: number;
+    breakEvenProbability?: number;
+    modelProbability?: number;
+    expectedValue?: number;
+    requiredProbability?: number;
+    quoteExpiresAt?: number | string | null;
+    reason: string;
+};
+
+/**
+ * Independently checks a live Deriv proposal and payout. The preview action
+ * does not create a risk reservation and cannot authorize a purchase.
+ */
+export async function evaluateAlphaBotProposals(input: {
+    accessToken: string;
+    accountId: string;
+    session: AlphaBotServerSession;
+    evaluations: AlphaBotOpportunityEvaluation[];
+}): Promise<AlphaBotProposalEvaluation[]> {
+    const { session } = input;
+    if (session.environment !== 'demo' || session.state !== 'running') return [];
+    const heartbeat = Date.parse(String(session.heartbeat_at ?? ''));
+    const now = Date.now();
+    if (!Number.isFinite(heartbeat) || now - heartbeat > 60_000 || heartbeat > now + 5_000) return [];
+    const availableExposure = session.max_combined_exposure - session.open_exposure;
+    const stake = Math.min(session.max_stake, availableExposure);
+    if (!Number.isFinite(stake) || stake <= 0) return [];
+
+    const results: AlphaBotProposalEvaluation[] = [];
+    for (const evaluation of input.evaluations) {
+        if (evaluation.status !== 'model_candidate' || !evaluation.attestation ||
+            !evaluation.direction || !Number.isFinite(evaluation.probability)) continue;
+        try {
+            const preview = await previewAlphaBotProposal({
+                accessToken: input.accessToken,
+                accountId: input.accountId,
+                sessionId: session.id,
+                symbol: evaluation.symbol,
+                family: evaluation.family,
+                direction: evaluation.direction,
+                barrier: evaluation.barrier,
+                stake,
+                currency: session.currency,
+                attestation: evaluation.attestation,
+            });
+            const quote = preview.candidate;
+            const valid = quote.symbol === evaluation.symbol && quote.family === evaluation.family &&
+                quote.contractType === evaluation.contractType && quote.stake === stake &&
+                quote.currency === session.currency && quote.duration === 1 && quote.durationUnit === 't' &&
+                Number.isFinite(quote.askPrice) && quote.askPrice > 0 &&
+                Number.isFinite(quote.payout) && quote.payout > quote.askPrice &&
+                Number.isFinite(quote.modelProbability) && quote.modelProbability > 0 &&
+                quote.modelProbability < 1 &&
+                Number.isFinite(quote.breakEvenProbability) &&
+                Math.abs(quote.breakEvenProbability - quote.askPrice / quote.payout) < 1e-8 &&
+                Number.isFinite(quote.expectedValue) &&
+                Math.abs(quote.expectedValue - (quote.modelProbability * quote.payout - quote.askPrice)) < 1e-8 &&
+                Number.isFinite(quote.requiredProbability) &&
+                quote.requiredProbability >= quote.breakEvenProbability;
+            if (!valid || preview.reservation !== null) {
+                results.push({ symbol: evaluation.symbol, family: evaluation.family,
+                    contractType: evaluation.contractType, status: 'held',
+                    reason: 'Proposal response failed independent payout, contract, EV, or no-reservation validation.' });
+                continue;
+            }
+            const positive = quote.positiveExpectedValue === true &&
+                quote.expectedValue > 0 && quote.modelProbability >= quote.requiredProbability;
+            results.push({
+                symbol: evaluation.symbol, family: evaluation.family, contractType: evaluation.contractType,
+                status: positive ? 'positive_ev' : 'negative_ev',
+                askPrice: quote.askPrice, payout: quote.payout,
+                breakEvenProbability: quote.breakEvenProbability,
+                modelProbability: quote.modelProbability, expectedValue: quote.expectedValue,
+                requiredProbability: quote.requiredProbability, quoteExpiresAt: quote.quoteExpiresAt,
+                reason: positive
+                    ? 'Live one-tick proposal passes server expected-value threshold. No stake is reserved and no purchase is authorized.'
+                    : 'Live proposal does not meet the required probability and positive expected-value threshold.',
+            });
+        } catch (error) {
+            results.push({ symbol: evaluation.symbol, family: evaluation.family,
+                contractType: evaluation.contractType, status: 'held',
+                reason: error instanceof Error ? error.message : 'Proposal preview unavailable.' });
         }
     }
     return results;

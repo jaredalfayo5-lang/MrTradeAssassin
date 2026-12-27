@@ -3,7 +3,7 @@
  * Reject malformed persisted values rather than allowing NaN to poison softmax.
  * Missing values retain the historical uncalibrated default of 1.
  */
-export function isValidCalibrationTemperature(value: unknown): boolean {
+export function isValidCalibrationTemperature(value: unknown): value is number | undefined {
   return value === undefined ||
     (typeof value === "number" && Number.isFinite(value) && value >= 0.5 && value <= 3);
 }

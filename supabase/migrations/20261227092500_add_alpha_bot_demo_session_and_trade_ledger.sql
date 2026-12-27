@@ -1,15 +1,20 @@
--- Alpha Bot's durable demo-only session, exposure and trade-history ledger.
--- This migration creates storage only. It does not enable Deriv purchases.
--- All writes are reserved for trusted server-side service-role code.
+-- Alpha Bot's durable, demo-only session and trade ledger.
+-- Identity is derived from a server-side HMAC of the Deriv account ID.
+-- This project authenticates trading users with Deriv OAuth; it does not assume
+-- that a Supabase Auth user exists. All table access is service-role only.
+-- No purchase RPC or purchase permission is created by this migration.
+
+create schema if not exists alpha_private;
+revoke all on schema alpha_private from public, anon, authenticated;
+grant usage on schema alpha_private to service_role;
 
 create table if not exists public.alpha_bot_sessions (
     id uuid primary key default gen_random_uuid(),
-    user_id uuid not null references auth.users(id) on delete cascade,
-    deriv_account_hash text not null,
+    account_key text not null check (account_key ~ '^[a-f0-9]{64}$'),
     environment text not null default 'demo' check (environment = 'demo'),
     state text not null default 'idle'
         check (state in ('idle', 'running', 'paused', 'stopping', 'stopped')),
-    currency text not null check (char_length(currency) between 3 and 8),
+    currency text not null check (currency ~ '^[A-Z]{3,8}$'),
     stop_loss numeric(20, 8) not null check (stop_loss > 0),
     target_profit numeric(20, 8) not null check (target_profit > 0),
     max_stake numeric(20, 8) not null check (max_stake > 0),
@@ -24,23 +29,18 @@ create table if not exists public.alpha_bot_sessions (
     archived_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
-    constraint alpha_bot_stake_within_exposure
-        check (max_stake <= max_combined_exposure),
-    constraint alpha_bot_stopped_timestamp
-        check (state not in ('stopped', 'idle') or stopped_at is not null or started_at is null)
+    constraint alpha_bot_stake_within_exposure check (max_stake <= max_combined_exposure)
 );
-
-create unique index if not exists alpha_bot_one_active_session_per_user
-    on public.alpha_bot_sessions(user_id)
+create unique index if not exists alpha_bot_one_active_session_per_account
+    on public.alpha_bot_sessions(account_key)
     where state in ('running', 'paused', 'stopping') and archived_at is null;
-
-create index if not exists alpha_bot_sessions_user_recent_idx
-    on public.alpha_bot_sessions(user_id, created_at desc);
+create index if not exists alpha_bot_sessions_account_recent_idx
+    on public.alpha_bot_sessions(account_key, created_at desc);
 
 create table if not exists public.alpha_bot_trades (
     id uuid primary key default gen_random_uuid(),
     session_id uuid not null references public.alpha_bot_sessions(id) on delete restrict,
-    user_id uuid not null references auth.users(id) on delete cascade,
+    account_key text not null check (account_key ~ '^[a-f0-9]{64}$'),
     idempotency_key text not null,
     symbol text not null,
     contract_type text not null
@@ -57,7 +57,7 @@ create table if not exists public.alpha_bot_trades (
     payout numeric(20, 8) check (payout is null or payout >= 0),
     expected_value numeric(20, 8),
     profit numeric(20, 8),
-    currency text not null check (char_length(currency) between 3 and 8),
+    currency text not null check (currency ~ '^[A-Z]{3,8}$'),
     proposal_expires_at timestamptz,
     purchase_requested_at timestamptz,
     purchased_at timestamptz,
@@ -65,18 +65,16 @@ create table if not exists public.alpha_bot_trades (
     last_reconciled_at timestamptz,
     archive_batch_id uuid,
     archived_at timestamptz,
-    metadata jsonb not null default '{}'::jsonb
-        check (jsonb_typeof(metadata) = 'object'),
+    metadata jsonb not null default '{}'::jsonb check (jsonb_typeof(metadata) = 'object'),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
-    constraint alpha_bot_trade_idempotency_unique unique(user_id, idempotency_key),
+    constraint alpha_bot_trade_idempotency_unique unique(account_key, idempotency_key),
     constraint alpha_bot_deriv_contract_unique unique(deriv_contract_id)
 );
-
 create index if not exists alpha_bot_trades_session_recent_idx
     on public.alpha_bot_trades(session_id, created_at desc);
-create index if not exists alpha_bot_trades_user_recent_idx
-    on public.alpha_bot_trades(user_id, created_at desc);
+create index if not exists alpha_bot_trades_account_recent_idx
+    on public.alpha_bot_trades(account_key, created_at desc);
 create index if not exists alpha_bot_trades_reconciliation_idx
     on public.alpha_bot_trades(status, last_reconciled_at)
     where status in ('purchase_pending', 'purchase_unknown', 'open');
@@ -84,7 +82,7 @@ create index if not exists alpha_bot_trades_reconciliation_idx
 create table if not exists public.alpha_bot_session_events (
     id bigint generated always as identity primary key,
     session_id uuid not null references public.alpha_bot_sessions(id) on delete restrict,
-    user_id uuid not null references auth.users(id) on delete cascade,
+    account_key text not null check (account_key ~ '^[a-f0-9]{64}$'),
     event_type text not null
         check (event_type in ('session_started', 'session_paused', 'session_resumed',
                               'stop_requested', 'stop_confirmed', 'risk_limit_reached',
@@ -92,41 +90,18 @@ create table if not exists public.alpha_bot_session_events (
                               'reconciliation_required', 'safety_block')),
     severity text not null default 'info'
         check (severity in ('info', 'warning', 'critical')),
-    details jsonb not null default '{}'::jsonb
-        check (jsonb_typeof(details) = 'object'),
+    details jsonb not null default '{}'::jsonb check (jsonb_typeof(details) = 'object'),
     created_at timestamptz not null default now()
 );
-
 create index if not exists alpha_bot_session_events_recent_idx
     on public.alpha_bot_session_events(session_id, created_at desc);
 
 alter table public.alpha_bot_sessions enable row level security;
 alter table public.alpha_bot_trades enable row level security;
 alter table public.alpha_bot_session_events enable row level security;
-
--- Users may read only their own session, trade and event history.
--- No authenticated/anon write policies are created: server-side code owns writes.
-drop policy if exists alpha_bot_sessions_select_own on public.alpha_bot_sessions;
-create policy alpha_bot_sessions_select_own
-    on public.alpha_bot_sessions for select to authenticated
-    using ((select auth.uid()) = user_id);
-
-drop policy if exists alpha_bot_trades_select_own on public.alpha_bot_trades;
-create policy alpha_bot_trades_select_own
-    on public.alpha_bot_trades for select to authenticated
-    using ((select auth.uid()) = user_id);
-
-drop policy if exists alpha_bot_session_events_select_own on public.alpha_bot_session_events;
-create policy alpha_bot_session_events_select_own
-    on public.alpha_bot_session_events for select to authenticated
-    using ((select auth.uid()) = user_id);
-
-revoke all on public.alpha_bot_sessions from anon, authenticated;
-revoke all on public.alpha_bot_trades from anon, authenticated;
-revoke all on public.alpha_bot_session_events from anon, authenticated;
-grant select on public.alpha_bot_sessions to authenticated;
-grant select on public.alpha_bot_trades to authenticated;
-grant select on public.alpha_bot_session_events to authenticated;
+revoke all on public.alpha_bot_sessions from public, anon, authenticated;
+revoke all on public.alpha_bot_trades from public, anon, authenticated;
+revoke all on public.alpha_bot_session_events from public, anon, authenticated;
 grant all on public.alpha_bot_sessions to service_role;
 grant all on public.alpha_bot_trades to service_role;
 grant select, insert on public.alpha_bot_session_events to service_role;
@@ -134,23 +109,15 @@ grant usage, select on sequence public.alpha_bot_session_events_id_seq to servic
 
 comment on table public.alpha_bot_sessions is
     'Persistent Alpha Bot sessions. Demo-only by database constraint; trusted server-side writes only.';
-comment on column public.alpha_bot_sessions.deriv_account_hash is
-    'Server-generated HMAC pseudonym; never store a raw Deriv login ID or token here.';
+comment on column public.alpha_bot_sessions.account_key is
+    'HMAC-SHA-256 pseudonym of the verified Deriv account ID; raw account IDs and tokens are not stored.';
 comment on table public.alpha_bot_trades is
-    'Idempotent Alpha Bot trade ledger including ambiguous-purchase reconciliation and archive state.';
+    'Idempotent Alpha Bot trade ledger with ambiguous-purchase reconciliation and archive fields.';
 comment on table public.alpha_bot_session_events is
     'Append-only Alpha Bot safety and session lifecycle audit history.';
 
-
--- Enforce append-only semantics for safety events, including privileged callers.
-create schema if not exists alpha_private;
-revoke all on schema alpha_private from public, anon, authenticated;
-grant usage on schema alpha_private to service_role;
-
 create or replace function alpha_private.reject_alpha_event_mutation()
-returns trigger
-language plpgsql
-set search_path = ''
+returns trigger language plpgsql set search_path = ''
 as $$
 begin
     raise exception 'Alpha Bot session events are append-only';
@@ -158,12 +125,95 @@ end;
 $$;
 revoke all on function alpha_private.reject_alpha_event_mutation() from public, anon, authenticated;
 grant execute on function alpha_private.reject_alpha_event_mutation() to service_role;
-
-drop trigger if exists alpha_bot_session_events_append_only
-    on public.alpha_bot_session_events;
+drop trigger if exists alpha_bot_session_events_append_only on public.alpha_bot_session_events;
 create trigger alpha_bot_session_events_append_only
     before update or delete on public.alpha_bot_session_events
     for each row execute function alpha_private.reject_alpha_event_mutation();
 
-revoke all on public.alpha_bot_session_events from service_role;
-grant select, insert on public.alpha_bot_session_events to service_role;
+create or replace function public.alpha_bot_start_demo_session(
+    p_account_key text, p_currency text, p_stop_loss numeric, p_target_profit numeric,
+    p_max_stake numeric, p_max_combined_exposure numeric
+) returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare v_session_id uuid;
+begin
+    if p_account_key !~ '^[a-f0-9]{64}$'
+       or p_currency !~ '^[A-Z]{3,8}$'
+       or p_stop_loss <= 0 or p_target_profit <= 0
+       or p_max_stake <= 0 or p_max_combined_exposure <= 0
+       or p_max_stake > p_max_combined_exposure
+       or p_stop_loss > 1000000000 or p_target_profit > 1000000000
+       or p_max_stake > 1000000000 or p_max_combined_exposure > 1000000000 then
+        raise exception 'Invalid Alpha Bot session risk settings';
+    end if;
+
+    if exists (
+        select 1 from public.alpha_bot_sessions s
+        where s.account_key = p_account_key
+          and s.state in ('running', 'paused', 'stopping')
+          and s.archived_at is null
+    ) then
+        raise exception 'An active Alpha Bot session already exists';
+    end if;
+
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, started_at, heartbeat_at
+    ) values (
+        p_account_key, 'demo', 'running', p_currency, p_stop_loss, p_target_profit,
+        p_max_stake, p_max_combined_exposure, now(), now()
+    ) returning id into v_session_id;
+
+    insert into public.alpha_bot_session_events(session_id, account_key, event_type, details)
+    values (v_session_id, p_account_key, 'session_started',
+            jsonb_build_object('environment', 'demo', 'execution_enabled', false));
+    return v_session_id;
+end;
+$$;
+revoke all on function public.alpha_bot_start_demo_session(text,text,numeric,numeric,numeric,numeric)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_start_demo_session(text,text,numeric,numeric,numeric,numeric)
+    to service_role;
+
+create or replace function public.alpha_bot_request_stop(
+    p_account_key text, p_session_id uuid, p_reason text default 'user_requested'
+) returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare v_updated integer;
+begin
+    update public.alpha_bot_sessions
+       set state = 'stopping', stop_reason = left(coalesce(p_reason, 'user_requested'), 120),
+           revision = revision + 1, updated_at = now()
+     where id = p_session_id and account_key = p_account_key
+       and state in ('running', 'paused', 'stopping');
+    get diagnostics v_updated = row_count;
+    if v_updated > 0 then
+        insert into public.alpha_bot_session_events(session_id, account_key, event_type, severity, details)
+        values (p_session_id, p_account_key, 'stop_requested', 'warning',
+                jsonb_build_object('reason', left(coalesce(p_reason, 'user_requested'), 120)));
+        return true;
+    end if;
+    return false;
+end;
+$$;
+revoke all on function public.alpha_bot_request_stop(text,uuid,text) from public, anon, authenticated;
+grant execute on function public.alpha_bot_request_stop(text,uuid,text) to service_role;
+
+create or replace function public.alpha_bot_session_heartbeat(
+    p_account_key text, p_session_id uuid
+) returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare v_updated integer;
+begin
+    update public.alpha_bot_sessions
+       set heartbeat_at = now(), updated_at = now()
+     where id = p_session_id and account_key = p_account_key and state = 'running';
+    get diagnostics v_updated = row_count;
+    return v_updated > 0;
+end;
+$$;
+revoke all on function public.alpha_bot_session_heartbeat(text,uuid) from public, anon, authenticated;
+grant execute on function public.alpha_bot_session_heartbeat(text,uuid) to service_role;

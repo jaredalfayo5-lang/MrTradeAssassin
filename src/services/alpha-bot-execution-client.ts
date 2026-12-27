@@ -194,7 +194,7 @@ export async function previewAlphaBotProposal(input: {
         !Number.isFinite(quote.modelProbability) || quote.modelProbability <= 0 ||
         quote.modelProbability >= 1 || !Number.isFinite(quote.breakEvenProbability) ||
         !Number.isFinite(quote.expectedValue) || !Number.isFinite(quote.requiredProbability) ||
-        result.reservation !== null || result.stakeReserved === true || result.executionAuthorized === true) {
+        result.reservation !== null || result.stakeReserved !== false || result.executionAuthorized !== false) {
         throw new Error('proposal_preview_response_invalid');
     }
     return result;

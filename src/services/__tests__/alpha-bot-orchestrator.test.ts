@@ -65,7 +65,12 @@ const candidate = {
 };
 const proposal = {
     candidate: { positiveExpectedValue: true },
-    reservation: { created: true, trade_id: 'trade-uuid-1234', status: 'proposal_approved', stake_reserved: true },
+    reservation: {
+        created: true, trade_id: 'trade-uuid-1234', status: 'proposal_approved',
+        stake_reserved: true, execution_authorized: false,
+    },
+    stakeReserved: true,
+    executionAuthorized: false,
 };
 
 describe('Alpha Bot independent risk decision layer', () => {
@@ -341,6 +346,18 @@ describe('Alpha Bot orchestration safety gates', () => {
         // idempotency guard intentionally remembers already-processed epochs.
         candidate.marketEpoch += 1;
         (requestAlphaBotInference as jest.Mock).mockResolvedValue({ ...candidate });
+        (previewAlphaBotProposal as jest.Mock).mockResolvedValue({
+            candidate: {
+                symbol: 'R_10', family: 'rise-fall', contractType: 'CALL', direction: 'rise',
+                barrier: null, duration: 1, durationUnit: 't', currency: 'USD', stake: 2,
+                proposalId: 'proposal-12345', askPrice: 2, payout: 3,
+                breakEvenProbability: 2 / 3, modelProbability: 0.72, modelVersion: 'approved-v1',
+                expectedValue: 0.16, requiredProbability: 2 / 3 + 0.02,
+                positiveExpectedValue: true, quoteReceivedAt: new Date(now).toISOString(),
+                quoteExpiresAt: now + 30_000,
+            },
+            reservation: null, stakeReserved: false, executionAuthorized: false, risk: {},
+        });
         (reserveAlphaBotProposal as jest.Mock).mockResolvedValue(proposal);
         (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValue({
             purchased: true, environment: 'demo', status: 'open',

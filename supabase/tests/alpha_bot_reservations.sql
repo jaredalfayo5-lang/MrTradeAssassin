@@ -160,7 +160,7 @@ $$;
 -- Guard the global lock order in the two transitions that previously locked
 -- the child trade before the parent session. A consistent order is required
 -- to serialize these transitions against STOP and purchase claims safely.
-do $
+do $$
 declare
     v_definition text;
     v_session_lock integer;
@@ -188,6 +188,6 @@ begin
         raise exception 'Settlement must lock session before trade';
     end if;
 end;
-$;
+$$;
 
 rollback;

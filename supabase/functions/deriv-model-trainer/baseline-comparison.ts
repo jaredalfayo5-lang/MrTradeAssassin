@@ -28,16 +28,25 @@ export function compareSequentialBaselines(trainingLabels: number[], testLabels:
   if (!valid(trainingLabels) || !valid(testLabels)) throw new Error("labels must be valid class indices");
   if (!trainingLabels.length || !testLabels.length) throw new Error("training and test partitions must be non-empty");
   const history = [...trainingLabels], rollingForecasts: number[][] = [], markovForecasts: number[][] = [];
-  for (const actual of testLabels) {
-    const rollingCounts = Array(classes).fill(0);
-    for (const label of history.slice(-windowSize)) rollingCounts[label]++;
+  const transitions = Array.from({ length: classes }, () => Array(classes).fill(0));
+  for (let i = 1; i < history.length; i++) transitions[history[i - 1]][history[i]]++;
+  const rollingCounts = Array(classes).fill(0);
+  for (const label of history.slice(-windowSize)) rollingCounts[label]++;
+  let rollingStart = Math.max(0, history.length - windowSize);
+  for (let i = 0; i < testLabels.length; i++) {
+    const previous = history[history.length - 1];
     rollingForecasts.push(smoothedProbabilities(rollingCounts));
-    const transitions = Array.from({ length: classes }, () => Array(classes).fill(0));
-    for (let i = 1; i < history.length; i++) transitions[history[i - 1]][history[i]]++;
-    const row = transitions[history[history.length - 1]];
+    const row = transitions[previous];
     const observed = row.reduce((sum: number, value: number) => sum + value, 0);
     markovForecasts.push(observed ? smoothedProbabilities(row) : smoothedProbabilities(rollingCounts));
+    const actual = testLabels[i];
+    transitions[previous][actual]++;
     history.push(actual);
+    rollingCounts[actual]++;
+    if (history.length - rollingStart > windowSize) {
+      const expired = history[rollingStart++];
+      rollingCounts[expired]--;
+    }
   }
   return { rollingFrequency: scoreForecasts(testLabels, rollingForecasts), markovTransition: scoreForecasts(testLabels, markovForecasts) };
 }

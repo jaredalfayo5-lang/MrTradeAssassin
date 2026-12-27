@@ -6,6 +6,7 @@ on:
       - 'fix/**'
     paths:
       - 'supabase/functions/**'
+      - 'supabase/migrations/**'
       - '.github/workflows/supabase-edge-validation.yml'
   pull_request:
     paths:
@@ -46,3 +47,39 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-reconcile/index.ts
       - name: Type-check Alpha Bot demo executor
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-execute/index.ts
+
+  postgres-migration-check:
+    name: Validate Alpha Bot migrations on PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Create Supabase-compatible roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;"
+      - name: Apply Alpha Bot session and ledger migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227092500_add_alpha_bot_demo_session_and_trade_ledger.sql
+      - name: Apply Alpha Bot atomic reservation migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql

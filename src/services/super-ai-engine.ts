@@ -2,7 +2,7 @@
  * Central Super AI market-data registry and prediction gateway.
  * Modules publish one initial history snapshot, then append each live tick.
  */
-import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/pages/assassin-super-bots/ai-prediction';
+import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels, type AIBotId, type AIPrediction } from '@/services/validated-model-inference';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { requestAIReview } from '@/services/ai-intelligence-service';
 export { getLatestAIReview } from '@/services/ai-intelligence-service';

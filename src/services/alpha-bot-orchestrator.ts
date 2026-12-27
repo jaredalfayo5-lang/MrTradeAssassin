@@ -158,6 +158,7 @@ export async function evaluateAlphaBotProposals(input: {
     const heartbeat = Date.parse(String(session.heartbeat_at ?? ''));
     const now = Date.now();
     if (!Number.isFinite(heartbeat) || now - heartbeat > 60_000 || heartbeat > now + 5_000) return [];
+    if (session.realized_pnl <= -session.stop_loss || session.realized_pnl >= session.target_profit) return [];
     const availableExposure = session.max_combined_exposure - session.open_exposure;
     const stake = Math.min(session.max_stake, availableExposure);
     if (!Number.isFinite(stake) || stake <= 0) return [];

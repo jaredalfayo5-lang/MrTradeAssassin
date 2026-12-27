@@ -133,6 +133,16 @@ export type AlphaBotProposalEvaluation = {
     reason: string;
 };
 
+function proposalExpiryMs(value: number | string | null): number | null {
+    if (typeof value === 'number' && Number.isFinite(value)) return value < 10_000_000_000 ? value * 1000 : value;
+    if (typeof value === 'string' && value.trim()) {
+        const numeric = Number(value);
+        if (Number.isFinite(numeric)) return numeric < 10_000_000_000 ? numeric * 1000 : numeric;
+        const parsed = Date.parse(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+}
 /**
  * Independently checks a live Deriv proposal and payout. The preview action
  * does not create a risk reservation and cannot authorize a purchase.
@@ -170,19 +180,24 @@ export async function evaluateAlphaBotProposals(input: {
                 attestation: evaluation.attestation,
             });
             const quote = preview.candidate;
+            const quoteReceivedAt = Date.parse(quote.quoteReceivedAt);
+            const expiryAt = proposalExpiryMs(quote.quoteExpiresAt);
+            const quoteAge = Date.now() - quoteReceivedAt;
             const valid = quote.symbol === evaluation.symbol && quote.family === evaluation.family &&
                 quote.contractType === evaluation.contractType && quote.stake === stake &&
                 quote.currency === session.currency && quote.duration === 1 && quote.durationUnit === 't' &&
                 Number.isFinite(quote.askPrice) && quote.askPrice > 0 &&
                 Number.isFinite(quote.payout) && quote.payout > quote.askPrice &&
-                Number.isFinite(quote.modelProbability) && quote.modelProbability > 0 &&
-                quote.modelProbability < 1 &&
+                Number.isFinite(quote.modelProbability) && quote.modelProbability > 0 && quote.modelProbability < 1 &&
+                Math.abs(quote.modelProbability - (evaluation.probability ?? -1)) < 1e-8 &&
                 Number.isFinite(quote.breakEvenProbability) &&
                 Math.abs(quote.breakEvenProbability - quote.askPrice / quote.payout) < 1e-8 &&
                 Number.isFinite(quote.expectedValue) &&
                 Math.abs(quote.expectedValue - (quote.modelProbability * quote.payout - quote.askPrice)) < 1e-8 &&
                 Number.isFinite(quote.requiredProbability) &&
-                quote.requiredProbability >= quote.breakEvenProbability;
+                quote.requiredProbability >= quote.breakEvenProbability + 0.02 - 1e-8 &&
+                Number.isFinite(quoteReceivedAt) && quoteAge >= -5_000 && quoteAge <= 10_000 &&
+                expiryAt !== null && expiryAt > Date.now() && preview.reservation === null;
             if (!valid || preview.reservation !== null) {
                 results.push({ symbol: evaluation.symbol, family: evaluation.family,
                     contractType: evaluation.contractType, status: 'held',

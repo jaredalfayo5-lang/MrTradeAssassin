@@ -92,9 +92,6 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             // Keep unresolved ledger rows visible to the next recovery pass.
                         }
                     }
-                    if (outstanding.length > 0) {
-                        session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
-                    }
                 }
                 if (session?.state === 'running') {
                     const heartbeatAccepted = await heartbeatAlphaBotServerSession(accessToken, activeLoginid, session.id);

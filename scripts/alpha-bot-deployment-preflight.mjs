@@ -7,6 +7,7 @@ const requiredFiles = [
   "supabase/config.toml",
   "supabase/migrations/20261227092500_add_alpha_bot_demo_session_and_trade_ledger.sql",
   "supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql",
+  "supabase/tests/alpha_bot_reservations.sql",
   "supabase/functions/alpha-bot-session/index.ts",
   "supabase/functions/alpha-bot-inference/index.ts",
   "supabase/functions/alpha-bot-proposal-check/index.ts",
@@ -41,6 +42,24 @@ if (errors.length === 0) {
   }
   if (!allEdgeSource.includes('Deno.env.get("DERIV_APP_ID")')) {
     errors.push("Expected optional Deriv configuration reference not found: DERIV_APP_ID");
+  }
+
+  const reservationMigration = read("supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql");
+  const reservationTests = read("supabase/tests/alpha_bot_reservations.sql");
+  const replayPreservesCeiling =
+    /'idempotent_replay',\s*true/.test(reservationMigration) &&
+    /'original_price_ceiling',\s*v_existing\.buy_price/.test(reservationMigration) &&
+    /different signal or risk parameters/.test(reservationMigration);
+  if (!replayPreservesCeiling) {
+    errors.push("Reservation replay must preserve the original approved price ceiling and reject changed signal/risk parameters");
+  }
+  if (!/askPrice > Number\(trade\.buy_price\)/.test(executor)) {
+    errors.push("Executor must reject refreshed quotes above the stored reservation price ceiling");
+  }
+  if (!/idempotent_replay/.test(reservationTests) ||
+      !/original_price_ceiling/.test(reservationTests) ||
+      !/changed stake/.test(reservationTests)) {
+    errors.push("PostgreSQL tests must cover refreshed-quote replay, preserved price ceiling and changed-risk rejection");
   }
 
   const executor = read("supabase/functions/alpha-bot-execute/index.ts");

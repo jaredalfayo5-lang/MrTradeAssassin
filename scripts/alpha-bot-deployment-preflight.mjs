@@ -136,6 +136,6 @@ if (errors.length) {
   console.log("Validated: required migrations, five Edge Functions, Supabase function config, server-side secret references, demo-account verification, explicit demo confirmation, and execution-gate ordering.");
   console.log("Required Supabase secrets (configure through Supabase secrets; never commit values): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.");
   console.log("Optional Deriv configuration: DERIV_APP_ID.");
-  console.log("Optional execution gate: ALPHA_BOT_DEMO_EXECUTION_ENABLED. Keep unset/false; this preflight does not enable it.");
+  console.log("Execution release: hard-disabled in source; no environment variable can unlock purchases.");
   console.log("No network calls, Supabase mutations, deployments, or trading actions were performed.");
 }

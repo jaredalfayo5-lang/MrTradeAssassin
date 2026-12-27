@@ -6,7 +6,6 @@ const DERIV_APP_ID = Deno.env.get("DERIV_APP_ID") ?? "";
 const DERIV_ACCOUNTS_URL = "https://api.derivws.com/trading/v1/options/accounts";
 const DERIV_PUBLIC_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
 const ALLOWED_ORIGINS = new Set(["https://mrtradeassassin.vercel.app"]);
-const MAX_PROPOSAL_AGE_MS = 15_000;
 type JsonRecord = Record<string, unknown>;
 
 const json = (body: unknown, status = 200, origin = "") => new Response(JSON.stringify(body), {
@@ -238,9 +237,17 @@ Deno.serve(async (req: Request) => {
         buy: proposalId, price: askPrice,
       }, randomReqId(), "buy", 10_000);
     } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown_error";
+      if (reason.startsWith("deriv_buy_")) {
+        try {
+          await rpc("alpha_bot_record_purchase_outcome", {
+            p_account_key: accountKey, p_trade_id: tradeId, p_outcome: "rejected",
+          });
+        } catch { /* retain pending reservation for reconciliation if ledger update fails */ }
+        return json({ error: "deriv_purchase_rejected", reason, retryAllowed: false }, 409, corsOrigin);
+      }
       try { await recordUnknown(accountKey, tradeId); } catch { /* ledger remains pending for reconciliation */ }
-      return json({ error: "purchase_outcome_unknown",
-        reason: error instanceof Error ? error.message : "unknown_error",
+      return json({ error: "purchase_outcome_unknown", reason,
         retryAllowed: false, reconcileRequired: true }, 202, corsOrigin);
     }
 

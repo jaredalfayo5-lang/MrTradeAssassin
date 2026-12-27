@@ -49,6 +49,6 @@ jobs:
       - name: Verify application types
         run: node scripts/check-project-types.mjs
       - name: Run complete Jest suite
-        run: npm test -- --runInBand
+        run: npm test -- --ci
       - name: Verify dependency audit
         run: npm audit --audit-level=high

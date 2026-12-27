@@ -217,3 +217,37 @@ end;
 $$;
 revoke all on function public.alpha_bot_session_heartbeat(text,uuid) from public, anon, authenticated;
 grant execute on function public.alpha_bot_session_heartbeat(text,uuid) to service_role;
+
+
+create or replace function public.alpha_bot_confirm_stop(
+    p_account_key text, p_session_id uuid
+) returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare v_open_count integer; v_updated integer;
+begin
+    select count(*) into v_open_count
+      from public.alpha_bot_trades t
+     where t.session_id = p_session_id and t.account_key = p_account_key
+       and t.status in ('purchase_pending', 'purchase_unknown', 'open');
+
+    if v_open_count > 0 then
+        return false;
+    end if;
+
+    update public.alpha_bot_sessions
+       set state = 'stopped', stopped_at = now(), updated_at = now(),
+           revision = revision + 1
+     where id = p_session_id and account_key = p_account_key and state = 'stopping';
+    get diagnostics v_updated = row_count;
+    if v_updated > 0 then
+        insert into public.alpha_bot_session_events(session_id, account_key, event_type, details)
+        values (p_session_id, p_account_key, 'stop_confirmed',
+                jsonb_build_object('unreconciled_contracts', 0));
+        return true;
+    end if;
+    return false;
+end;
+$$;
+revoke all on function public.alpha_bot_confirm_stop(text,uuid) from public, anon, authenticated;
+grant execute on function public.alpha_bot_confirm_stop(text,uuid) to service_role;

@@ -72,6 +72,8 @@ describe('Alpha Bot independent risk decision layer', () => {
     const positive = (symbol: string, expectedValue: number, stake = 2) => ({
         symbol, family: 'rise-fall' as const, contractType: 'CALL',
         status: 'positive_ev' as const, stake, expectedValue,
+        modelProbability: 0.72, breakEvenProbability: 0.625, requiredProbability: 0.645,
+        quoteReceivedAt: new Date(now).toISOString(), quoteExpiresAt: now + 30_000,
         reason: 'positive preview',
     });
 
@@ -121,6 +123,30 @@ describe('Alpha Bot independent risk decision layer', () => {
         });
         expect(malformed[0].status).toBe('risk_blocked');
         expect(stale[0].status).toBe('risk_blocked');
+    });
+
+    it('blocks expired quotes and stakes above the configured per-trade ceiling', () => {
+        const expired = evaluateAlphaBotRisk({
+            session,
+            proposals: [{ ...positive('R_10', 0.8), quoteExpiresAt: now - 1 }],
+            now,
+        });
+        const oversized = evaluateAlphaBotRisk({
+            session,
+            proposals: [positive('R_25', 0.8, 3)],
+            now,
+        });
+        expect(expired[0].status).toBe('risk_blocked');
+        expect(oversized[0].status).toBe('risk_blocked');
+    });
+
+    it('blocks quotes that no longer meet the independent probability margin', () => {
+        const result = evaluateAlphaBotRisk({
+            session,
+            proposals: [{ ...positive('R_10', 0.8), modelProbability: 0.63 }],
+            now,
+        });
+        expect(result[0].status).toBe('risk_blocked');
     });
 
     it('returns no risk candidates for negative-EV and held proposals', () => {

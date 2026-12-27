@@ -20,26 +20,49 @@ function scoreForecasts(actual: number[], forecasts: number[][]): BaselineMetric
   return { brier: brier / count, logLoss: logLoss / count, accuracy: correct / count, count: actual.length };
 }
 
-/** Online baselines: each test forecast is emitted before its outcome enters history. */
-export function compareSequentialBaselines(trainingLabels: number[], testLabels: number[], classes: number, windowSize = 200) {
+export type SequentialBaselineForecasts = {
+  rollingFrequency: number[][];
+  markovTransition: number[][];
+};
+
+/**
+ * Build online baseline forecasts. Each prediction is emitted before the
+ * corresponding test label is added to history. Exposing forecasts separately
+ * makes the no-look-ahead property directly testable.
+ */
+export function forecastSequentialBaselines(
+  trainingLabels: number[],
+  testLabels: number[],
+  classes: number,
+  windowSize = 200,
+): SequentialBaselineForecasts {
   if (!Number.isInteger(classes) || classes < 2) throw new Error("classes must be an integer >= 2");
   if (!Number.isInteger(windowSize) || windowSize < 1) throw new Error("windowSize must be positive");
   const valid = (labels: number[]) => labels.every(label => Number.isInteger(label) && label >= 0 && label < classes);
-  if (!valid(trainingLabels) || !valid(testLabels)) throw new Error("labels must be valid class indices");
+  if (!Array.isArray(trainingLabels) || !Array.isArray(testLabels) ||
+      !valid(trainingLabels) || !valid(testLabels)) {
+    throw new Error("labels must be valid class indices");
+  }
   if (!trainingLabels.length || !testLabels.length) throw new Error("training and test partitions must be non-empty");
-  const history = [...trainingLabels], rollingForecasts: number[][] = [], markovForecasts: number[][] = [];
+
+  const history = [...trainingLabels];
+  const rollingForecasts: number[][] = [];
+  const markovForecasts: number[][] = [];
   const transitions = Array.from({ length: classes }, () => Array(classes).fill(0));
   for (let i = 1; i < history.length; i++) transitions[history[i - 1]][history[i]]++;
+
   const rollingCounts = Array(classes).fill(0);
   for (const label of history.slice(-windowSize)) rollingCounts[label]++;
   let rollingStart = Math.max(0, history.length - windowSize);
-  for (let i = 0; i < testLabels.length; i++) {
+
+  for (const actual of testLabels) {
     const previous = history[history.length - 1];
+    // Both forecasts use history strictly prior to this test outcome.
     rollingForecasts.push(smoothedProbabilities(rollingCounts));
     const row = transitions[previous];
     const observed = row.reduce((sum: number, value: number) => sum + value, 0);
     markovForecasts.push(observed ? smoothedProbabilities(row) : smoothedProbabilities(rollingCounts));
-    const actual = testLabels[i];
+
     transitions[previous][actual]++;
     history.push(actual);
     rollingCounts[actual]++;
@@ -48,5 +71,14 @@ export function compareSequentialBaselines(trainingLabels: number[], testLabels:
       rollingCounts[expired]--;
     }
   }
-  return { rollingFrequency: scoreForecasts(testLabels, rollingForecasts), markovTransition: scoreForecasts(testLabels, markovForecasts) };
+  return { rollingFrequency: rollingForecasts, markovTransition: markovForecasts };
+}
+
+/** Online baselines: each test forecast is emitted before its outcome enters history. */
+export function compareSequentialBaselines(trainingLabels: number[], testLabels: number[], classes: number, windowSize = 200) {
+  const forecasts = forecastSequentialBaselines(trainingLabels, testLabels, classes, windowSize);
+  return {
+    rollingFrequency: scoreForecasts(testLabels, forecasts.rollingFrequency),
+    markovTransition: scoreForecasts(testLabels, forecasts.markovTransition),
+  };
 }

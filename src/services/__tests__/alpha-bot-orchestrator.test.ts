@@ -1,4 +1,4 @@
-import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
+import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, evaluateAlphaBotRisk, processAlphaBotRecommendations } from '../alpha-bot-orchestrator';
 import {
     executeAlphaBotDemoTrade,
     previewAlphaBotProposal,
@@ -67,6 +67,74 @@ const proposal = {
     candidate: { positiveExpectedValue: true },
     reservation: { created: true, trade_id: 'trade-uuid-1234', status: 'proposal_approved', stake_reserved: true },
 };
+
+describe('Alpha Bot independent risk decision layer', () => {
+    const positive = (symbol: string, expectedValue: number, stake = 2) => ({
+        symbol, family: 'rise-fall' as const, contractType: 'CALL',
+        status: 'positive_ev' as const, stake, expectedValue,
+        reason: 'positive preview',
+    });
+
+    it('selects only the highest expected-value opportunity within per-trade and combined limits', () => {
+        const result = evaluateAlphaBotRisk({
+            session,
+            proposals: [positive('R_25', 0.4), positive('R_10', 0.8)],
+            now,
+        });
+        expect(result).toEqual([
+            expect.objectContaining({ symbol: 'R_10', status: 'risk_eligible_for_review', stake: 2, projectedExposure: 2 }),
+            expect.objectContaining({ symbol: 'R_25', status: 'risk_blocked' }),
+        ]);
+        expect(result[0].reason).toContain('not trade authorization');
+    });
+
+    it('blocks every candidate when stop-loss or target-profit boundary is reached', () => {
+        const result = evaluateAlphaBotRisk({
+            session: { ...session, realized_pnl: -10 },
+            proposals: [positive('R_10', 0.8)],
+            now,
+        });
+        expect(result[0].status).toBe('risk_blocked');
+        expect(result[0].reason).toContain('boundary');
+    });
+
+    it('blocks candidates when remaining combined exposure is below stake', () => {
+        const result = evaluateAlphaBotRisk({
+            session: { ...session, open_exposure: 9 },
+            proposals: [positive('R_10', 0.8)],
+            now,
+        });
+        expect(result[0].status).toBe('risk_blocked');
+        expect(result[0].remainingExposure).toBe(1);
+    });
+
+    it('blocks malformed session risk limits and stale heartbeat', () => {
+        const malformed = evaluateAlphaBotRisk({
+            session: { ...session, max_stake: Number.NaN },
+            proposals: [positive('R_10', 0.8)],
+            now,
+        });
+        const stale = evaluateAlphaBotRisk({
+            session: { ...session, heartbeat_at: new Date(now - 70_000).toISOString() },
+            proposals: [positive('R_10', 0.8)],
+            now,
+        });
+        expect(malformed[0].status).toBe('risk_blocked');
+        expect(stale[0].status).toBe('risk_blocked');
+    });
+
+    it('returns no risk candidates for negative-EV and held proposals', () => {
+        const result = evaluateAlphaBotRisk({
+            session,
+            proposals: [
+                { ...positive('R_10', 0.8), status: 'negative_ev' },
+                { ...positive('R_25', 0.2), status: 'held' },
+            ],
+            now,
+        });
+        expect(result).toEqual([]);
+    });
+});
 
 describe('Alpha Bot non-reserving proposal evaluation', () => {
     const modelEvaluation = {

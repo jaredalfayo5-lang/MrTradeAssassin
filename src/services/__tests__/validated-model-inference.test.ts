@@ -64,6 +64,23 @@ describe('validated model inference service', () => {
         expect(prediction?.validationBrier).toBe(0.19);
     });
 
+    it('accepts valid ten-class models with multiclass Brier scores above one', () => {
+        const model = validRegistryModel({
+            model_name: 'matches-differs:R_100',
+            validation_summary: { passed: true, meanAccuracy: 0.18, meanBrier: 1.2 },
+            artifact: {
+                family: 'matches-differs',
+                weights: Array.from({ length: 10 }, () => Array(77).fill(0)),
+                normalization: { mean: Array(76).fill(0), scale: Array(76).fill(1) },
+                temperature: 1,
+            },
+        });
+        setValidatedModels([model]);
+        const prediction = predictWithAI('R_100', 'matches-differs', quotes, 2);
+        expect(prediction?.type).toBe('DIGITDIFF');
+        expect(prediction?.validationBrier).toBe(1.2);
+    });
+
     it('filters invalid market quotes before feature generation', () => {
         setValidatedModels([validRegistryModel()]);
         const prediction = predictWithAI('R_100', 'rise-fall', [...quotes, Number.NaN, -1], 2);

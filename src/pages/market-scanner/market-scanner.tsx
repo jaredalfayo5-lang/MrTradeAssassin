@@ -9,6 +9,7 @@ import { ContractAvailability, DigitTick, isMarketDataFresh, MarketCandle, Trade
 import { appendSuperAITick, getHybridSignalDecision, getSuperAIMarketData, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
+import { publishAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 
 type ActiveSymbol = {
     // Current public API response fields.
@@ -510,6 +511,16 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
             setDiagnostics(current => ({ ...current, blocker: 'Deriv feed disconnected. Waiting for automatic reconnection.' }));
         }
     }, [connectionStatus, startScan, stopScan]);
+
+    useEffect(() => {
+        publishAlphaBotMarketSnapshot({
+            isScanning,
+            isStarting,
+            recommendations,
+            diagnostics,
+            updatedAt: Date.now(),
+        });
+    }, [isScanning, isStarting, recommendations, diagnostics]);
 
     useEffect(() => () => {
         session.current += 1;

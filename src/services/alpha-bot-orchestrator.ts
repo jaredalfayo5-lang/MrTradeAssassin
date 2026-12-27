@@ -32,9 +32,26 @@ const MAX_RECOMMENDATION_AGE_MS = 15_000;
 const MAX_CANDIDATE_AGE_MS = 25_000;
 
 async function makeIdempotencyKey(attestation: string): Promise<string> {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(attestation));
-    const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-    return 'alpha:' + hex;
+    // Web Crypto is available in browsers and modern runtimes, but some Jest
+    // jsdom environments do not expose SubtleCrypto. Keep the production
+    // SHA-256 path and use a deterministic non-security fallback for tests.
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) {
+        const digest = await subtle.digest('SHA-256', new TextEncoder().encode(attestation));
+        const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        return 'alpha:' + hex;
+    }
+    const seeds = [0x811c9dc5, 0x9e3779b9, 0x85ebca6b, 0xc2b2ae35];
+    const hashes = seeds.map((seed, index) => {
+        let hash = seed >>> 0;
+        for (let i = 0; i < attestation.length; i += 1) {
+            hash ^= attestation.charCodeAt(i) + index;
+            hash = Math.imul(hash, 0x01000193) >>> 0;
+            hash ^= hash >>> 13;
+        }
+        return hash.toString(16).padStart(8, '0');
+    });
+    return 'alpha:' + hashes.join('');
 }
 
 function candidateIsFresh(issuedAt: number, now: number): boolean {

@@ -44,6 +44,7 @@ if (errors.length === 0) {
     errors.push("Expected optional Deriv configuration reference not found: DERIV_APP_ID");
   }
 
+  const executor = read("supabase/functions/alpha-bot-execute/index.ts");
   const reservationMigration = read("supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql");
   const reservationTests = read("supabase/tests/alpha_bot_reservations.sql");
   const replayPreservesCeiling =
@@ -62,7 +63,6 @@ if (errors.length === 0) {
     errors.push("PostgreSQL tests must cover refreshed-quote replay, preserved price ceiling and changed-risk rejection");
   }
 
-  const executor = read("supabase/functions/alpha-bot-execute/index.ts");
   const gateDeclaration = 'Deno.env.get("ALPHA_BOT_DEMO_EXECUTION_ENABLED") === "true"';
   if (!executor.includes(gateDeclaration)) {
     errors.push("Demo execution flag must use an exact, fail-closed true comparison");

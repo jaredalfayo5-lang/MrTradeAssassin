@@ -269,7 +269,7 @@ Deno.serve(async (req: Request) => {
     return json({
       purchased: true, environment: "demo", contractId: String(contractId),
       buyPrice, payout: Number(buy.payout), currency,
-      status: "open", retryAllowed: false, executionAuthorized: false,
+      status: "open", retryAllowed: false, demoExecutionCompleted: true,
     }, 200, corsOrigin);
   } catch (error) {
     if (pendingMarked) {

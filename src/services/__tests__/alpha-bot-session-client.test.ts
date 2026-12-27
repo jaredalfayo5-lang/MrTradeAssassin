@@ -59,6 +59,8 @@ describe('Alpha Bot session client', () => {
                     stopped_at: null, heartbeat_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
                 },
                 outstandingTrades: [{ tradeId: 'trade-1', status: 'purchase_unknown' }, { tradeId: 'trade-2', status: 'open' }],
+                recentTrades: [{ id: 'trade-1', symbol: '1HZ10V', contract_type: 'rise-fall', status: 'open', stake: 2, payout: null, profit: null, currency: 'USD', created_at: '2026-12-27T08:00:00.000Z', settled_at: null }],
+                recentEvents: [{ id: 1, event_type: 'session_started', severity: 'info', details: { environment: 'demo' }, created_at: '2026-12-27T08:00:00.000Z' }],
             }),
         });
         const session = await getAlphaBotSessionStatus('deriv-demo-access-token-with-valid-length', 'VRTC123456');
@@ -66,6 +68,11 @@ describe('Alpha Bot session client', () => {
         expect(session?.outstandingTrades).toEqual([
             { tradeId: 'trade-1', status: 'purchase_unknown' },
             { tradeId: 'trade-2', status: 'open' },
+        ]);
+        expect(session?.recentTrades).toHaveLength(1);
+        expect(session?.recentTrades?.[0].symbol).toBe('1HZ10V');
+        expect(session?.recentEvents).toEqual([
+            { id: 1, event_type: 'session_started', severity: 'info', details: { environment: 'demo' }, created_at: '2026-12-27T08:00:00.000Z' },
         ]);
         const [, request] = (global.fetch as jest.Mock).mock.calls[0];
         expect(JSON.parse(request.body)).toEqual({ action: 'status', accountId: 'VRTC123456' });

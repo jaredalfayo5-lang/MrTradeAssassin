@@ -23,6 +23,9 @@ const READINESS: ReadinessItem[] = [
     { title: 'Idempotent execution and reconciliation', detail: 'Ambiguous purchase outcomes must be reconciled before any retry.', state: 'pending' },
 ];
 
+const formatMoney = (value: number, currency: string) =>
+    Number.isFinite(value) ? `${currency} ${value.toFixed(2)}` : 'Unavailable';
+
 type AlphaBotProps = { onOpenMarketScanner?: () => void };
 
 type RegistryState = 'checking' | 'ready' | 'empty' | 'unavailable';
@@ -217,8 +220,8 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         <p>Alpha Bot is being integrated in guarded stages. Market analysis and trade execution remain disabled until the validated intelligence, demo authorization and independent risk services are connected.</p>
                         <div className="alpha-bot__actions">
                             <button className="alpha-bot__run" type="button" disabled title="Unavailable until all server-side readiness checks pass"><span>▶</span> RUN</button>
-                            <button className="alpha-bot__stop" type="button" disabled title="No session is currently active"><span>■</span> STOP</button>
-                            <span className="alpha-bot__action-note">RUN unlocks only after all safety gates pass.</span>
+                            <button className="alpha-bot__stop" type="button" onClick={() => void handleStop()} disabled={stopBusy || !serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)} title="STOP blocks new purchases and waits for contract reconciliation"><span>■</span> {stopBusy ? 'STOPPING…' : 'STOP'}</button>
+                            <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : 'RUN remains locked until all server-side execution gates pass.')}</span>
                         </div>
                     </div>
                     <div className="alpha-bot__hero-orbit" aria-hidden="true">
@@ -232,10 +235,10 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 </section>
 
                 <section className="alpha-bot__metrics" aria-label="Trading statistics">
-                    <article className="alpha-bot__metric"><span>SESSION P/L</span><strong>—</strong><small>No verified session data</small></article>
-                    <article className="alpha-bot__metric"><span>WIN RATE</span><strong>—</strong><small>Awaiting validated settlements</small></article>
-                    <article className="alpha-bot__metric"><span>TRADES</span><strong>0</strong><small>No trades recorded in this session</small></article>
-                    <article className="alpha-bot__metric"><span>OPEN EXPOSURE</span><strong>—</strong><small>No verified account exposure data</small></article>
+                    <article className="alpha-bot__metric"><span>SESSION P/L</span><strong>{serverSession ? formatMoney(Number(serverSession.realized_pnl), serverSession.currency) : '—'}</strong><small>{serverSession ? 'Verified server-side session result' : serverStatus === 'verified' ? 'No active session' : 'Awaiting verified session data'}</small></article>
+                    <article className="alpha-bot__metric"><span>WIN RATE</span><strong>—</strong><small>Awaiting verified settlement history</small></article>
+                    <article className="alpha-bot__metric"><span>SESSION STATE</span><strong>{serverSession?.state?.toUpperCase() || '—'}</strong><small>{serverSession ? 'Server-confirmed demo session' : 'No active session'}</small></article>
+                    <article className="alpha-bot__metric"><span>OPEN EXPOSURE</span><strong>{serverSession ? formatMoney(Number(serverSession.open_exposure), serverSession.currency) : '—'}</strong><small>{serverSession ? 'Includes reserved and open stake' : 'No verified account exposure data'}</small></article>
                 </section>
 
                 <section className="alpha-bot__grid">

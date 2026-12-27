@@ -373,7 +373,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     <div className="alpha-bot__hero-copy">
                         <div className="alpha-bot__eyebrow"><span className="alpha-bot__pulse" /> SYSTEM CONTROL / DEMO ONLY</div>
                         <h2>Autonomous trading,<br /><span>under strict control.</span></h2>
-                        <p>Alpha Bot is being integrated in guarded stages. Market analysis and trade execution remain disabled until the validated intelligence, demo authorization and independent risk services are connected.</p>
+                        <p>Alpha Bot is being integrated in guarded stages. Read-only market and model evaluation can run inside a verified demo session; proposal approval and trade execution remain locked until every independent safety gate is validated.</p>
                         <div className="alpha-bot__actions">
                             <button className="alpha-bot__run" type="button" disabled title="Unavailable until all server-side readiness checks pass"><span>▶</span> RUN</button>
                             <button className="alpha-bot__stop" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Creates a server-verified demo session and persists risk limits; it does not enable trading"><span>＋</span> {startBusy ? 'INITIALIZING…' : 'INITIALIZE DEMO SESSION'}</button>

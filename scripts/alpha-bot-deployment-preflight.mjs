@@ -73,8 +73,12 @@ if (errors.length === 0) {
     errors.push("Session controller must continue reporting executionEnabled:false");
   }
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");
-  if (!/Unavailable until all server-side readiness checks pass/.test(ui)) {
-    errors.push("Alpha Bot UI readiness lock was not found; review before deployment");
+  const uiKeepsExecutionLocked =
+    /automated purchases stay blocked until approved models/.test(ui) &&
+    /execution remains subject to server-side approval gates/.test(ui) &&
+    /EXECUTION LOCKED/.test(ui);
+  if (!uiKeepsExecutionLocked) {
+    errors.push("Alpha Bot UI must expose demo-only operation while keeping automated purchases locked behind server-side model approval");
   }
 }
 

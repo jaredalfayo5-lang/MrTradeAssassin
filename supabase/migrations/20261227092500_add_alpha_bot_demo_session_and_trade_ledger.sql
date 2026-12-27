@@ -224,8 +224,19 @@ create or replace function public.alpha_bot_confirm_stop(
 ) returns boolean
 language plpgsql security definer set search_path = ''
 as $$
-declare v_open_count integer; v_updated integer;
+declare v_open_count integer; v_updated integer; v_session_id uuid;
 begin
+    -- Serialize stop confirmation against reservation creation and purchase
+    -- state changes by locking the session before inspecting its trade ledger.
+    select s.id into v_session_id
+      from public.alpha_bot_sessions s
+     where s.id = p_session_id and s.account_key = p_account_key
+       and s.state = 'stopping'
+     for update;
+    if not found then
+        return false;
+    end if;
+
     select count(*) into v_open_count
       from public.alpha_bot_trades t
      where t.session_id = p_session_id and t.account_key = p_account_key

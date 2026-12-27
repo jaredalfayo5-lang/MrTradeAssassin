@@ -46,40 +46,8 @@ import './main.scss';
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
 import TradeAssassinDigitIntelligence from '../trade-assassin-digit-intelligence';
-const AssassinSuperBots = lazy(() => import('../assassin-super-bots'));
-
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
-
-class AssassinSuperBotsErrorBoundary extends React.Component<
-    React.PropsWithChildren,
-    { hasError: boolean }
-> {
-    state = { hasError: false };
-
-    static getDerivedStateFromError() {
-        return { hasError: true };
-    }
-
-    componentDidCatch(error: Error, info: React.ErrorInfo) {
-        console.error('Assassin Super Bots module failed to render:', error, info.componentStack);
-    }
-
-    render() {
-        if (this.state.hasError) {
-            return (
-                <section role="alert" aria-live="assertive" style={{
-                    margin: '1.2rem', padding: '1.6rem', borderRadius: '1rem',
-                    border: '1px solid #8b3030', background: '#24151b', color: '#f7d7dc',
-                }}>
-                    <h2 style={{ marginTop: 0 }}>Assassin Super Bots could not load</h2>
-                    <p>The rest of MrTradeAssassin is still available. Return to Dashboard, then reopen Assassin Super Bots. If the problem repeats, report it to support.</p>
-                </section>
-            );
-        }
-        return this.props.children;
-    }
-}
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -112,7 +80,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'trade_assassin_digit_intelligence', 'assassin_super_bots'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'trade_assassin_digit_intelligence'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -633,7 +601,7 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-free-bots'
                             >
-                                <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} onOpenHybridBots={() => handleTabChange(hash.indexOf('assassin_super_bots'))} />
+                                <FreeBots onOpenBuilder={() => handleTabChange(BOT_BUILDER)} />
                             </div>
 
                             <div
@@ -658,22 +626,6 @@ const AppWrapper = observer(() => {
                                 id='id-trade-assassin-digit-intelligence'
                             >
                                 <TradeAssassinDigitIntelligence />
-                            </div>
-
-                            <div
-                                label={
-                                    <>
-                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
-                                        <Localize i18n_default_text='Assassin Super Bots' />
-                                    </>
-                                }
-                                id='id-assassin-super-bots'
-                            >
-                                <AssassinSuperBotsErrorBoundary key={active_tab}>
-                                    <Suspense fallback={<ChunkLoader message={localize('Loading Assassin Super Bots...')} />}>
-                                        <AssassinSuperBots />
-                                    </Suspense>
-                                </AssassinSuperBotsErrorBoundary>
                             </div>
 
                         </Tabs>

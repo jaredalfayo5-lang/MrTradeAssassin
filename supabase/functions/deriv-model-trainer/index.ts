@@ -3,7 +3,7 @@ import { compareSequentialBaselines } from "./baseline-comparison.ts";
 import { compareRiseFallBaselinesWithTies } from "./rise-fall-baseline.ts";
 import { buildOneTickSampleIndices } from "./sample-alignment.ts";
 import { evaluateWalkForwardGate } from "./validation-gate.ts";
-import { buildCompactV1Features } from "../../../src/lib/compact-v1-features.ts";
+import { buildCompactV1Features } from "./compact-v1-features.ts";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;

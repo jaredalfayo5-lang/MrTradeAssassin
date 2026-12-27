@@ -35,7 +35,7 @@ jobs:
       - name: Verify production build
         run: npm run build
       - name: Verify application types
-        run: npm run type-check
+        run: node scripts/check-project-types.mjs
       - name: Run complete Jest suite
         run: npm test -- --runInBand
       - name: Verify dependency audit

@@ -5,6 +5,7 @@ import {
     requestAlphaBotInference,
     reserveAlphaBotProposal,
     type AlphaBotContractFamily,
+    type AlphaBotExecutionResult,
 } from '@/services/alpha-bot-execution-client';
 import type { AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 
@@ -145,7 +146,7 @@ export async function processAlphaBotRecommendations(input: {
                 // Mark before invoking the purchase endpoint: even an ambiguous
                 // network result must never cause this browser to submit another buy.
                 completedCandidates.add(candidateKey);
-                let execution;
+                let execution: AlphaBotExecutionResult;
                 try {
                     execution = await executeAlphaBotDemoTrade({
                         accessToken: input.accessToken,

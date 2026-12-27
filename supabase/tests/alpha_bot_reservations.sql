@@ -158,9 +158,9 @@ $$;
 
 
 -- Guard the global lock order in the two transitions that previously locked
--- the child trade before the parent session. A consistent order is required
--- to serialize these transitions against STOP and purchase claims safely.
-do $$
+-- the child trade before the parent session. Ignore the preliminary, unlocked
+-- session-id lookup; assert the actual FOR UPDATE lock statements are ordered.
+do $$ 
 declare
     v_definition text;
     v_session_lock integer;
@@ -169,8 +169,8 @@ begin
     v_definition := pg_get_functiondef(
         'public.alpha_bot_record_purchase_outcome(text,uuid,text,text,numeric)'::regprocedure
     );
-    v_session_lock := strpos(v_definition, 'from public.alpha_bot_sessions');
-    v_trade_lock := strpos(v_definition, 'from public.alpha_bot_trades t');
+    v_session_lock := strpos(v_definition, 'perform 1 from public.alpha_bot_sessions');
+    v_trade_lock := strpos(v_definition, 'select * into v_trade');
     if v_session_lock = 0 or v_trade_lock = 0 or v_session_lock >= v_trade_lock
        or strpos(substr(v_definition, v_session_lock), 'for update') = 0
        or strpos(substr(v_definition, v_trade_lock), 'for update') = 0 then
@@ -180,8 +180,8 @@ begin
     v_definition := pg_get_functiondef(
         'public.alpha_bot_settle_trade(text,uuid,text,numeric,text)'::regprocedure
     );
-    v_session_lock := strpos(v_definition, 'from public.alpha_bot_sessions');
-    v_trade_lock := strpos(v_definition, 'from public.alpha_bot_trades t');
+    v_session_lock := strpos(v_definition, 'select * into v_session');
+    v_trade_lock := strpos(v_definition, 'select * into v_trade');
     if v_session_lock = 0 or v_trade_lock = 0 or v_session_lock >= v_trade_lock
        or strpos(substr(v_definition, v_session_lock), 'for update') = 0
        or strpos(substr(v_definition, v_trade_lock), 'for update') = 0 then

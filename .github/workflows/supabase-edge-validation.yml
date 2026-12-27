@@ -13,6 +13,8 @@ on:
       - 'supabase/config.toml'
       - 'src/lib/compact-v1-features.ts'
       - 'src/lib/compact-v1-features.test.ts'
+      - 'src/lib/model-calibration.ts'
+      - 'src/lib/model-calibration.test.ts'
       - 'src/services/validated-model-inference.ts'
       - '.github/workflows/supabase-edge-validation.yml'
   pull_request:
@@ -47,6 +49,8 @@ jobs:
         run: deno check --no-config src/lib/compact-v1-features.ts
       - name: Test canonical compact-v1 feature builder
         run: deno test --no-config src/lib/compact-v1-features.test.ts
+      - name: Type-check and test shared model calibration validation
+        run: deno check --no-config src/lib/model-calibration.ts && deno test --no-config src/lib/model-calibration.test.ts
       - name: Type-check model trainer
         run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
       - name: Type-check sequential model challenger baselines

@@ -172,7 +172,10 @@ Deno.serve(async(req:Request)=>{
   const accountId=typeof body.accountId==="string"?body.accountId.trim():"";
   const symbol=typeof body.symbol==="string"?body.symbol:"";
   const family=body.family as Family;
-  if(!accountId||accountId.length>64||!SYMBOLS.has(symbol)||!FAMILIES.has(family))return json({error:"invalid_inference_request"},400,corsOrigin);
+  const sessionId=typeof body.sessionId==="string"?body.sessionId:"";
+  if(!accountId||accountId.length>64||!SYMBOLS.has(symbol)||!FAMILIES.has(family)||
+     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId))
+    return json({error:"invalid_inference_request"},400,corsOrigin);
   try{
     const accountResponse=await fetch("https://api.derivws.com/trading/v1/options/accounts",{
       headers:{Authorization:"Bearer "+token,Accept:"application/json"},signal:AbortSignal.timeout(8000)});
@@ -184,7 +187,17 @@ Deno.serve(async(req:Request)=>{
     const keyMaterial=await crypto.subtle.importKey("raw",new TextEncoder().encode(SERVICE_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const digest=await crypto.subtle.sign("HMAC",keyMaterial,new TextEncoder().encode(accountId));
     const accountKey=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
-    const rateKey=accountKey+":"+symbol+":"+family,now=Date.now(),last=rateLimits.get(rateKey)??0;
+    const sessionParams=new URLSearchParams({select:"id,state,environment,heartbeat_at",id:`eq.${sessionId}`,account_key:`eq.${accountKey}`,limit:"1"});
+    const sessionResponse=await fetch(`${SUPABASE_URL}/rest/v1/alpha_bot_sessions?${sessionParams}`,{
+      headers:{apikey:SERVICE_KEY,Authorization:"Bearer "+SERVICE_KEY},signal:AbortSignal.timeout(7000)});
+    if(!sessionResponse.ok)return json({error:"session_verification_unavailable"},502,corsOrigin);
+    const sessions=await sessionResponse.json() as RecordValue[];
+    const session=sessions[0];
+    const heartbeat=Date.parse(String(session?.heartbeat_at??""));
+    if(!session||session.environment!=="demo"||session.state!=="running"||
+       !Number.isFinite(heartbeat)||Date.now()-heartbeat>60_000||heartbeat>Date.now()+5000)
+      return json({error:"active_demo_session_required"},409,corsOrigin);
+    const rateKey=accountKey+":"+sessionId+":"+symbol+":"+family,now=Date.now(),last=rateLimits.get(rateKey)??0;
     if(now-last<900)return json({error:"inference_rate_limited"},429,corsOrigin);
     if(rateLimits.size>3000)rateLimits.clear();rateLimits.set(rateKey,now);
     const [market,registry]=await Promise.all([getMarketTicks(symbol),loadValidatedModels()]);
@@ -195,8 +208,8 @@ Deno.serve(async(req:Request)=>{
     const prediction=infer(artifact,family,market.quotes,market.decimals);
     if(!prediction)return json({status:"hold",reason:"no_contract_specific_probability_threshold_met",executionAuthorized:false},200,corsOrigin);
     const issuedAt=Date.now();
-    const attestation=await signAttestation({v:1,accountKey,symbol,family,...prediction,issuedAt,marketEpoch:market.latestEpoch});
-    return json({status:"candidate",candidate:{symbol,family,...prediction,marketEpoch:market.latestEpoch,issuedAt,attestation},
+    const attestation=await signAttestation({v:1,accountKey,sessionId,symbol,family,...prediction,issuedAt,marketEpoch:market.latestEpoch});
+    return json({status:"candidate",candidate:{sessionId,symbol,family,...prediction,marketEpoch:market.latestEpoch,issuedAt,attestation},
       executionAuthorized:false,source:"server_validated_registry_and_deriv_ticks"},200,corsOrigin);
   }catch(error){
     const reason=error instanceof Error?error.message:"inference_failed";

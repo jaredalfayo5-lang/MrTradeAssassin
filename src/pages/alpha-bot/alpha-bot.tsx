@@ -48,6 +48,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
 
     useEffect(() => {
         let mounted = true;
+        let refreshing = false;
         const refreshSession = async () => {
             if (!isAuthorized) {
                 if (mounted) {
@@ -71,13 +72,15 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 }
                 return;
             }
+            if (refreshing) return;
+            refreshing = true;
             try {
                 let session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
                 // Rehydrate the durable ledger after reload/device reconnect. Process a
                 // bounded batch sequentially; the reconcile endpoint never submits buys.
                 if (session) {
                     const outstanding = await getAlphaBotOutstandingTrades(accessToken, activeLoginid);
-                    for (const trade of outstanding.slice(0, 5)) {
+                    for (const trade of outstanding.slice(0, 1)) {
                         if (!mounted) return;
                         try {
                             await reconcileAlphaBotDemoTrade({
@@ -110,6 +113,8 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 if (!mounted) return;
                 setServerStatus('unavailable');
                 setServerSession(null);
+            } finally {
+                refreshing = false;
             }
         };
         void refreshSession();

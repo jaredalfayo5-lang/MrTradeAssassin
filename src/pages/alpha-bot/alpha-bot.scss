@@ -106,6 +106,25 @@
     &__risk-fields label span { color: #6f8075; font-size: .78rem; }
     &__risk-errors { margin: 1rem 0 0; padding-left: 1.5rem; color: #ff858b; font-size: .9rem; line-height: 1.6; }
     &__risk-note { display: flex; gap: .7rem; margin-top: 1.3rem; padding: 1rem; border: 1px solid rgba(226,168,61,.15); border-radius: .7rem; background: rgba(226,168,61,.045); color: #d7b879; font-size: .9rem; line-height: 1.5; }
+    &__market-summary { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .6rem; margin-bottom: 1rem; }
+    &__market-summary > div { display: flex; flex-direction: column; gap: .45rem; padding: .85rem; border: 1px solid rgba(160,190,171,.12); border-radius: .7rem; background: rgba(3,8,5,.32); }
+    &__market-summary span { color: #84938a; font-size: .7rem; font-weight: 900; letter-spacing: .08em; }
+    &__market-summary strong { color: #e7f0e9; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+    &__market-summary strong.is-live { color: var(--ab-green); }
+    &__candidate-list { display: grid; gap: .7rem; }
+    &__candidate { padding: 1rem; border: 1px solid rgba(160,190,171,.13); border-radius: .8rem; background: rgba(3,8,5,.3); }
+    &__candidate > div:first-child { display: flex; justify-content: space-between; gap: .8rem; align-items: baseline; }
+    &__candidate > div:first-child strong { color: #e4eee7; font-size: 1rem; }
+    &__candidate > div:first-child small { color: #7f9085; font-size: .8rem; }
+    &__candidate-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-top: .7rem; }
+    &__candidate-meta b { color: #c7d6cc; font-size: .82rem; }
+    &__candidate-meta span { padding: .35rem .55rem; border-radius: 99px; font-size: .68rem; font-weight: 900; letter-spacing: .06em; }
+    &__candidate-meta .is-watch { color: #ffca73; background: rgba(226,168,61,.08); }
+    &__candidate-meta .is-qualified { color: var(--ab-green); background: rgba(57,255,117,.08); }
+    &__candidate-meta strong { margin-left: auto; color: var(--ab-green-soft); font-size: .9rem; font-variant-numeric: tabular-nums; }
+    &__candidate p { margin: .65rem 0 0; color: #84938a; font-size: .82rem; line-height: 1.5; }
+    &__market-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .8rem; margin-top: 1rem; }
+    &__market-actions > span { color: #7f9085; font-size: .78rem; }
     &__market-placeholder, &__empty-history { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 12rem; text-align: center; }
     &__scan-icon { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; margin-bottom: .8rem; border: 1px solid rgba(35,136,255,.28); border-radius: 1rem; color: var(--ab-blue); background: rgba(35,136,255,.07); font-size: 2rem; }
     &__market-placeholder strong, &__empty-history strong { color: #dbe8df; font-size: 1.1rem; }
@@ -151,6 +170,9 @@
         &__metric strong { font-size: 2rem; }
         &__panel { padding: 1.2rem; }
         &__risk-fields { grid-template-columns: 1fr; }
+        &__market-summary { grid-template-columns: repeat(2, minmax(0,1fr)); }
+        &__market-actions { align-items: stretch; }
+        &__market-open { justify-content: center; width: 100%; }
         &__readiness-item { grid-template-columns: 2rem minmax(0,1fr); }
         &__readiness-state { grid-column: 2; }
         &__footer { flex-direction: column; }

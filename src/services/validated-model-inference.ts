@@ -72,21 +72,8 @@ export function setValidatedModels(models: unknown[]): number {
     return VALIDATED_MODELS.size;
 }
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-const sigmoid = (value: number) => 1 / (1 + Math.exp(-clamp(value, -20, 20)));
-const softmax = (values: number[]) => {
-    const max = Math.max(...values);
-    const exps = values.map(value => Math.exp(clamp(value - max, -30, 0)));
-    const total = exps.reduce((sum, value) => sum + value, 0) || 1;
-    return exps.map(value => value / total);
-};
 function features(quotes: number[], index: number, decimals: number) {
     return buildCompactV1Features(quotes.slice(index - LOOKBACK, index + 1), decimals);
-}
-function predictSoftmax(weights: number[][], x: number[], temperature = 1) {
-    return softmax(weights.map(row => (row[0] + x.reduce((sum, value, i) => sum + value * row[i + 1], 0)) / temperature));
-}
-function predictBinary(weights: number[], x: number[], temperature = 1) {
-    return sigmoid((weights[0] + x.reduce((sum, value, i) => sum + value * weights[i + 1], 0)) / temperature);
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);

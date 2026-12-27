@@ -75,7 +75,7 @@ export async function processAlphaBotRecommendations(input: {
         for (const recommendation of recommendations) {
             const family = CONTRACT_FAMILY[recommendation.contractType];
             const key = session.id + ':' + recommendation.symbol + ':' + family;
-            if (seen.has(key) || completedCandidates.has(key)) continue;
+            if (seen.has(key)) continue;
             seen.add(key);
             const availableExposure = session.max_combined_exposure - session.open_exposure;
             const stake = Math.min(session.max_stake, availableExposure);
@@ -102,6 +102,8 @@ export async function processAlphaBotRecommendations(input: {
                     continue;
                 }
 
+                const candidateKey = key + ':' + candidate.marketEpoch + ':' + candidate.contractType;
+                if (completedCandidates.has(candidateKey)) continue;
                 const idempotencyKey = await makeIdempotencyKey(candidate.attestation);
                 const proposal = await reserveAlphaBotProposal({
                     accessToken: input.accessToken,
@@ -125,7 +127,7 @@ export async function processAlphaBotRecommendations(input: {
 
                 // Mark before invoking the purchase endpoint: even an ambiguous
                 // network result must never cause this browser to submit another buy.
-                completedCandidates.add(key);
+                completedCandidates.add(candidateKey);
                 const execution = await executeAlphaBotDemoTrade({
                     accessToken: input.accessToken,
                     accountId: input.accountId,

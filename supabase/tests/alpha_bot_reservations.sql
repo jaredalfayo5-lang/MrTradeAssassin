@@ -378,4 +378,124 @@ begin
 end;
 $idempotency$;
 
+
+
+-- Ambiguous purchase outcomes are reconciliation-only: they retain exposure,
+-- cannot be released or retried, and STOP cannot finish until settlement.
+do $ambiguous_reconciliation$
+declare
+    v_account_key text := repeat('7', 64);
+    v_session_id uuid;
+    v_trade_id uuid;
+    v_result jsonb;
+    v_replay jsonb;
+    v_exposure numeric;
+    v_state text;
+    v_status text;
+begin
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 20, 30, 10, 20, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-ambiguous-outcome-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-ambiguous-0001', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+    perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+
+    v_result := public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'purchase_unknown', null, null
+    );
+    if v_result->>'status' <> 'purchase_unknown'
+       or v_result->>'stake_reserved' <> 'true' then
+        raise exception 'Ambiguous purchase did not retain its reservation';
+    end if;
+
+    v_replay := public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'purchase_unknown', null, null
+    );
+    if v_replay->>'updated' <> 'false'
+       or v_replay->>'idempotent' <> 'true' then
+        raise exception 'Repeated ambiguous outcome was not idempotent';
+    end if;
+
+    begin
+        perform public.alpha_bot_record_purchase_outcome(
+            v_account_key, v_trade_id, 'rejected', null, null
+        );
+        raise exception 'Ambiguous purchase was incorrectly converted to rejected';
+    exception when others then
+        if sqlerrm not like '%already advanced to another state%' then raise; end if;
+    end;
+
+    begin
+        perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+        raise exception 'Ambiguous purchase was incorrectly eligible for another buy attempt';
+    exception when others then
+        if sqlerrm not like '%not eligible for purchase transition%' then
+            if sqlerrm not like '%already claimed%' then raise; end if;
+        end if;
+    end;
+
+    begin
+        perform public.alpha_bot_release_reservation(
+            v_account_key, v_trade_id, 'ambiguous_must_remain_reserved'
+        );
+        raise exception 'Ambiguous purchase was incorrectly released';
+    exception when others then
+        if sqlerrm not like '%Only a never-submitted reservation can be released%' then
+            raise;
+        end if;
+    end;
+
+    if not public.alpha_bot_request_stop(v_account_key, v_session_id, 'ci_ambiguous_test') then
+        raise exception 'STOP request failed during ambiguous purchase';
+    end if;
+    if public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
+        raise exception 'STOP confirmed before ambiguous purchase reconciliation';
+    end if;
+
+    select open_exposure, state into v_exposure, v_state
+      from public.alpha_bot_sessions where id = v_session_id;
+    if v_exposure <> 5 or v_state <> 'stopping' then
+        raise exception 'Ambiguous purchase did not preserve exposure during STOP';
+    end if;
+
+    -- A later authoritative reconciliation may identify the accepted contract.
+    v_result := public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'open', '900000777', 5
+    );
+    if v_result->>'status' <> 'open' then
+        raise exception 'Authoritative contract recovery did not open the trade';
+    end if;
+
+    perform public.alpha_bot_settle_trade(
+        v_account_key, v_trade_id, 'won', 2, '900000777'
+    );
+    v_replay := public.alpha_bot_settle_trade(
+        v_account_key, v_trade_id, 'won', 2, '900000777'
+    );
+    if v_replay->>'updated' <> 'false'
+       or v_replay->>'idempotent' <> 'true' then
+        raise exception 'Repeated contract settlement was not idempotent';
+    end if;
+
+    select open_exposure, state into v_exposure, v_state
+      from public.alpha_bot_sessions where id = v_session_id;
+    select status into v_status
+      from public.alpha_bot_trades where id = v_trade_id;
+    if v_exposure <> 0 or v_state <> 'stopping' or v_status <> 'won' then
+        raise exception 'Late settlement after STOP did not release exposure exactly once';
+    end if;
+    if not public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
+        raise exception 'STOP did not complete after ambiguous trade settlement';
+    end if;
+end;
+$ambiguous_reconciliation$;
+
 rollback;

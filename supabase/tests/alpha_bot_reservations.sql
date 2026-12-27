@@ -288,7 +288,7 @@ $$;
 -- An idempotency key is bound to the complete quote economics, not merely
 -- the symbol/stake. A replay may return the original reservation only when
 -- price, payout, expected value, expiry and model identity are unchanged.
-do $
+do $idempotency$
 declare
     v_account_key text := repeat('g', 64);
     v_session_id uuid;
@@ -376,6 +376,6 @@ begin
         end if;
     end;
 end;
-$$;
+$idempotency$;;
 
 rollback;

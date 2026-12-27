@@ -183,7 +183,7 @@ function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],fami
   }
   return {accuracy:correct/n,baselineAccuracy:baselineCorrect/n,brier:brier/n,baselineBrier:baseBrier/n,logLoss:loss/n,baselineLogLoss:baselineLoss/n,correct,n,prevalence:base};
 }
-function walkForward(samples:{x:number[],y:number,index:number}[],family:string,epochs:number[],quotes:number[],maximumGapSeconds:number){
+function walkForward(samples:{x:number[],y:number,index:number}[],family:string,epochs:number[],quotes:number[],maximumGapSeconds:number,baselineStartIndex:number){
   const multi=family==="matches-differs",folds:any[]=[];
   for(const cut of [0.55,0.65,0.75]){
     const end=Math.floor(samples.length*cut),testEnd=Math.min(samples.length,Math.floor(samples.length*(cut+0.1)));
@@ -201,7 +201,7 @@ function walkForward(samples:{x:number[],y:number,index:number}[],family:string,
     const baselineRates=baselineCounts.map(v=>v/train.length);
     const metrics=evaluate(normalizedTest,model,family,baselineRates,temperature);
     const challengerBaselines=family==="rise-fall"
-      ? compareRiseFallBaselinesWithTies(epochs,quotes,train[0].index,test.map(sample=>sample.index),maximumGapSeconds,200)
+      ? compareRiseFallBaselinesWithTies(epochs,quotes,baselineStartIndex,test.map(sample=>sample.index),maximumGapSeconds,200)
       : compareSequentialBaselines(train.map(sample=>sample.y),test.map(sample=>sample.y),multi?10:2,200);
     const strongestBaselineAccuracy=Math.max(metrics.baselineAccuracy,challengerBaselines.rollingFrequency.accuracy,challengerBaselines.markovTransition.accuracy);
     const strongestBaselineBrier=Math.min(metrics.baselineBrier,challengerBaselines.rollingFrequency.brier,challengerBaselines.markovTransition.brier);
@@ -248,7 +248,7 @@ Deno.serve(async(req:Request)=>{
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
         const samples=makeSamples(quotes,family,decimals,featureRows,sampleIndices);
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
-        const validation=walkForward(samples,family,epochs,quotes,alignment.maximumGapSeconds);
+        const validation=walkForward(samples,family,epochs,quotes,alignment.maximumGapSeconds,sampleIndices[0]);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
         const fitEnd=Math.floor(finalTrain.length*0.85);
         const fitSamples=finalTrain.slice(0,fitEnd),calibrationSamples=finalTrain.slice(fitEnd);

@@ -276,8 +276,10 @@ Deno.serve(async (req: Request) => {
     const buy = buyResponse.buy as JsonRecord | undefined;
     const contractId = buy?.contract_id;
     const buyPrice = Number(buy?.buy_price);
+    const buyPayout = Number(buy?.payout);
     if (!buy || (typeof contractId !== "string" && typeof contractId !== "number") ||
-        !Number.isFinite(buyPrice) || buyPrice <= 0 || buyPrice > askPrice) {
+        !Number.isFinite(buyPrice) || buyPrice <= 0 || buyPrice > askPrice ||
+        !Number.isFinite(buyPayout) || buyPayout <= buyPrice) {
       try { await recordUnknown(accountKey, tradeId); } catch { /* ledger remains pending for reconciliation */ }
       return json({ error: "purchase_response_unverifiable",
         retryAllowed: false, reconcileRequired: true }, 202, corsOrigin);
@@ -290,7 +292,7 @@ Deno.serve(async (req: Request) => {
     });
     return json({
       purchased: true, environment: "demo", contractId: String(contractId),
-      buyPrice, payout: Number(buy.payout), currency,
+      buyPrice, payout: buyPayout, currency,
       status: "open", retryAllowed: false, demoExecutionCompleted: true,
     }, 200, corsOrigin);
   } catch (error) {

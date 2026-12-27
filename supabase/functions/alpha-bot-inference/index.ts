@@ -71,7 +71,7 @@ function wsRequest(ws:WebSocket,request:RecordValue,reqId:number,expectedType:st
     ws.send(JSON.stringify({...request,req_id:reqId}));
   });
 }
-async function getMarketTicks(symbol:string):Promise<{quotes:number[];decimals:number;latestEpoch:number}> {
+async function getMarketTicks(symbol:string):Promise<{quotes:number[];decimals:number;pipSize:number;latestEpoch:number}> {
   const ws=new WebSocket(DERIV_WS);
   try {
     await new Promise<void>((resolve,reject)=>{
@@ -97,7 +97,7 @@ async function getMarketTicks(symbol:string):Promise<{quotes:number[];decimals:n
     const latestEpoch=times[times.length-1];
     const tickAgeSeconds=Date.now()/1000-latestEpoch;
     if(tickAgeSeconds < -3 || tickAgeSeconds > 30)throw new Error("market_tick_data_stale");
-    return {quotes:prices.slice(-MIN_TICKS),decimals,latestEpoch};
+    return {quotes:prices.slice(-MIN_TICKS),decimals,pipSize,latestEpoch};
   } finally { try{ws.close();}catch{/* noop */} }
 }
 async function loadValidatedModels():Promise<RecordValue[]> {
@@ -111,12 +111,15 @@ async function loadValidatedModels():Promise<RecordValue[]> {
   if(result&&typeof result==="object"&&Array.isArray((result as RecordValue).models))return (result as RecordValue).models as RecordValue[];
   throw new Error("invalid_model_registry_response");
 }
-function validateArtifact(model:RecordValue,family:Family):Artifact|null {
+function validateArtifact(model:RecordValue,family:Family,decimals:number,pipSize:number):Artifact|null {
   const parts=String(model.model_name??"").split(":");
   const artifact=model.artifact as Artifact|undefined, schema=model.feature_schema as RecordValue|undefined;
   const validation=model.validation_summary as RecordValue|undefined;
   if(parts.length!==2||parts[0]!==family||!parts[1]||!artifact||artifact.family!==family||
-    validation?.passed!==true||schema?.features!==FEATURE_COUNT||schema?.feature_version!=="compact-v1"||schema?.horizon!==HORIZON)return null;
+    validation?.passed!==true||schema?.features!==FEATURE_COUNT||schema?.feature_version!=="compact-v1"||
+    schema?.horizon!==HORIZON||schema?.decimals!==decimals||
+    !Number.isFinite(Number(schema?.pip_size))||Number(schema?.pip_size)<=0||
+    Math.abs(Number(schema?.pip_size)-pipSize)>Math.max(1e-12,pipSize*1e-8))return null;
   const accuracy=Number(validation.meanAccuracy),brier=Number(validation.meanBrier);
   const maxBrier=family==="matches-differs"?2:1;
   if(!Number.isFinite(accuracy)||accuracy<0||accuracy>1||!Number.isFinite(brier)||brier<0||brier>maxBrier)return null;
@@ -205,7 +208,7 @@ Deno.serve(async(req:Request)=>{
     const [market,registry]=await Promise.all([getMarketTicks(symbol),loadValidatedModels()]);
     const model=registry.find(item=>String(item.model_name??"").split(":")[1]===symbol&&String(item.model_name??"").split(":")[0]===family);
     if(!model)return json({error:"no_approved_model_for_market_contract"},409,corsOrigin);
-    const artifact=validateArtifact(model,family);
+    const artifact=validateArtifact(model,family,market.decimals,market.pipSize);
     if(!artifact)return json({error:"model_failed_runtime_validation"},409,corsOrigin);
     const prediction=infer(artifact,family,market.quotes,market.decimals);
     if(!prediction)return json({status:"hold",reason:"no_contract_specific_probability_threshold_met",executionAuthorized:false},200,corsOrigin);

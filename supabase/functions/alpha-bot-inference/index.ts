@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateContiguousTickWindow } from "./tick-window-validation.ts";
 import { isRuntimeFeatureSchemaCompatible } from "./artifact-compatibility.ts";
 import { buildCompactV1Features } from "../../../src/lib/compact-v1-features.ts";
+import { isValidCalibrationTemperature } from "../../../src/lib/model-calibration.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -106,6 +107,7 @@ function validateArtifact(model:RecordValue,family:Family,decimals:number,pipSiz
   const artifact=model.artifact as Artifact|undefined, schema=model.feature_schema as RecordValue|undefined;
   const validation=model.validation_summary as RecordValue|undefined;
   if(parts.length!==2||parts[0]!==family||!parts[1]||!artifact||artifact.family!==family||
+    !isValidCalibrationTemperature(artifact.temperature)||
     validation?.passed!==true||!isRuntimeFeatureSchemaCompatible(schema,decimals,pipSize))return null;
   const accuracy=Number(validation.meanAccuracy),brier=Number(validation.meanBrier);
   const maxBrier=family==="matches-differs"?2:1;

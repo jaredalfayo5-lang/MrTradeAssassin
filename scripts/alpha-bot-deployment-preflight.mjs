@@ -49,7 +49,7 @@ if (errors.length === 0) {
     errors.push("Demo execution flag must use an exact, fail-closed true comparison");
   }
   const gateGuard = executor.indexOf("if (!DEMO_EXECUTION_ENABLED)");
-  const otpRequest = executor.indexOf('"/otp"');
+  const otpRequest = executor.indexOf("/otp");
   const buySubmission = executor.indexOf("buy: proposalId");
   if (gateGuard < 0 || otpRequest < 0 || buySubmission < 0 ||
       gateGuard > otpRequest || gateGuard > buySubmission) {

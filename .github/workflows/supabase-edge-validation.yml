@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'fix/**'
+      - 'feature/**'
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'

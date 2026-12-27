@@ -11,6 +11,6 @@ function close(actual: number, expected: number, message: string) {
 
 registerTest("binary sequential baseline Brier scores use the same scale as trainer evaluation", () => {
   const result = compareSequentialBaselines([0, 0, 0], [1], 2, 3);
-  close(result.rollingFrequency.brier, 1.28, "rolling binary Brier score");
-  close(result.markovTransition.brier, 1.125, "Markov binary Brier score");
+  close(result.rollingFrequency.brier, 0.64, "rolling binary Brier score");
+  close(result.markovTransition.brier, 0.5625, "Markov binary Brier score");
 });

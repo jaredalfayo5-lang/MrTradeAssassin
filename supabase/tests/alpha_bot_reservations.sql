@@ -282,6 +282,6 @@ begin
         v_account_key, v_trade_id, 'rejected', null, null
     );
 end;
-$;
+$$;
 
 rollback;

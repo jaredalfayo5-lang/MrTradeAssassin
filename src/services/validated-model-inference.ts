@@ -21,27 +21,46 @@ const LOOKBACK = 20;
 const HORIZON = 1;
 const FEATURE_COUNT = 76;
 const STRIDE = 5;
-const MIN_SAMPLES = 400;
 // Minimum live quotes required by the exact feature and forward-label window.
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
 type RegistryModel = { model_name?: string; artifact?: ValidatedArtifact; feature_schema?: { features?: number; feature_version?: string; horizon?: number }; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };
+const MODEL_FAMILIES: AIBotId[] = ['rise-fall', 'over-under', 'even-odd', 'matches-differs'];
 const VALIDATED_MODELS = new Map<string, ValidatedArtifact>();
-export function setValidatedModels(models: any[]) {
+export function setValidatedModels(models: unknown[]): number {
     VALIDATED_MODELS.clear();
-    for (const model of Array.isArray(models) ? models as RegistryModel[] : []) {
+    const registryModels = Array.isArray(models) ? models as RegistryModel[] : [];
+    for (const model of registryModels) {
         const parts = String(model?.model_name || '').split(':');
-        const family = parts[0], symbol = parts[1];
-        const artifact = model?.artifact as ValidatedArtifact | undefined;
-        if (!symbol || !(['rise-fall', 'over-under', 'even-odd', 'matches-differs'] as AIBotId[]).includes(family as AIBotId) || !Array.isArray(artifact?.weights)) continue;
-        if (model?.validation_summary?.passed !== true) continue;
-        // Reject old or incompatible artifacts instead of applying mismatched weights.
-        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== "compact-v1" || model.feature_schema?.horizon !== HORIZON) continue;
-        const validWeights = family === "matches-differs"
-            ? (artifact.weights as number[][]).length === 10 && (artifact.weights as number[][]).every(row => row.length === FEATURE_COUNT + 1)
-            : (artifact.weights as number[]).length === FEATURE_COUNT + 1;
-        if (!validWeights || !artifact.normalization || artifact.normalization.mean.length !== FEATURE_COUNT || artifact.normalization.scale.length !== FEATURE_COUNT) continue;
-        VALIDATED_MODELS.set(symbol + ':' + family, { ...artifact, validation_summary: model.validation_summary, model_version: model.model_version });
+        const family = parts[0] as AIBotId;
+        const symbol = parts[1] || '';
+        const artifact = model?.artifact;
+        const validation = model?.validation_summary;
+        if (!symbol || !/^[A-Z0-9_]{2,20}$/.test(symbol) || !MODEL_FAMILIES.includes(family)) continue;
+        if (!artifact || artifact.family !== family || !Array.isArray(artifact.weights)) continue;
+        if (validation?.passed !== true) continue;
+        if (!Number.isFinite(validation.meanAccuracy) || Number(validation.meanAccuracy) < 0 || Number(validation.meanAccuracy) > 1) continue;
+        if (!Number.isFinite(validation.meanBrier) || Number(validation.meanBrier) < 0 || Number(validation.meanBrier) > 1) continue;
+        // Exact schema matching prevents a model trained with a different feature
+        // ordering or forecast horizon from silently producing live predictions.
+        if (model.feature_schema?.features !== FEATURE_COUNT || model.feature_schema?.feature_version !== 'compact-v1' || model.feature_schema?.horizon !== HORIZON) continue;
+        const validWeights = family === 'matches-differs'
+            ? (artifact.weights as number[][]).length === 10
+                && (artifact.weights as number[][]).every(row => Array.isArray(row) && row.length === FEATURE_COUNT + 1 && row.every(Number.isFinite))
+            : (artifact.weights as number[]).length === FEATURE_COUNT + 1
+                && (artifact.weights as number[]).every(Number.isFinite);
+        const normalization = artifact.normalization;
+        const validNormalization = Boolean(normalization)
+            && normalization!.mean.length === FEATURE_COUNT
+            && normalization!.scale.length === FEATURE_COUNT
+            && normalization!.mean.every(Number.isFinite)
+            && normalization!.scale.every(value => Number.isFinite(value) && value > 0);
+        if (!validWeights || !validNormalization) continue;
+        VALIDATED_MODELS.set(symbol + ':' + family, {
+            ...artifact,
+            validation_summary: validation,
+            model_version: model.model_version || artifact.model_version,
+        });
     }
     return VALIDATED_MODELS.size;
 }
@@ -85,8 +104,9 @@ function predictBinary(weights: number[], x: number[], temperature = 1) {
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
-    if (!artifact || quotes.length < LOOKBACK + HORIZON + 2) return null;
-    const rawFeatures = features(quotes, quotes.length - 1, decimals);
+    const cleanQuotes = Array.isArray(quotes) ? quotes.filter(value => Number.isFinite(value) && value > 0).slice(-5000) : [];
+    if (!artifact || cleanQuotes.length < LOOKBACK + HORIZON + 2) return null;
+    const rawFeatures = features(cleanQuotes, cleanQuotes.length - 1, decimals);
     const normalization = artifact.normalization!;
     if (rawFeatures.length !== FEATURE_COUNT) return null;
     const x = rawFeatures.map((value, index) => clamp((value - normalization.mean[index]) / Math.max(1e-6, normalization.scale[index]), -5, 5));

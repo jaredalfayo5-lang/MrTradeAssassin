@@ -498,4 +498,79 @@ begin
 end;
 $ambiguous_reconciliation$;
 
+
+-- Recovery from an ambiguous buy must reject incomplete or over-ceiling
+-- Deriv evidence without releasing exposure or changing the unknown state.
+do $recovery_validation$
+declare
+    v_account_key text := repeat('8', 64);
+    v_session_id uuid;
+    v_trade_id uuid;
+    v_result jsonb;
+    v_status text;
+    v_exposure numeric;
+begin
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 20, 30, 10, 20, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-recovery-validation-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-recovery-validation-0001', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+    perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+    perform public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'purchase_unknown', null, null
+    );
+
+    begin
+        perform public.alpha_bot_record_purchase_outcome(
+            v_account_key, v_trade_id, 'open', '900000888', 5.01
+        );
+        raise exception 'Ambiguous recovery accepted a buy price above the approved ceiling';
+    exception when others then
+        if sqlerrm not like '%valid buy price within the approved ceiling%' then
+            raise;
+        end if;
+    end;
+
+    begin
+        perform public.alpha_bot_record_purchase_outcome(
+            v_account_key, v_trade_id, 'open', null, 4.99
+        );
+        raise exception 'Ambiguous recovery accepted a missing Deriv contract ID';
+    exception when others then
+        if sqlerrm not like '%valid buy price within the approved ceiling%' then
+            raise;
+        end if;
+    end;
+
+    select status into v_status
+      from public.alpha_bot_trades where id = v_trade_id;
+    select open_exposure into v_exposure
+      from public.alpha_bot_sessions where id = v_session_id;
+    if v_status <> 'purchase_unknown' or v_exposure <> 5 then
+        raise exception 'Rejected recovery evidence changed the ambiguous trade or released exposure';
+    end if;
+
+    -- A concrete contract ID and a price within the original ceiling can
+    -- recover the same reservation exactly once.
+    v_result := public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'open', '900000888', 4.99
+    );
+    if v_result->>'status' <> 'open'
+       or v_result->>'recovered_from_ambiguous_purchase' <> 'true' then
+        raise exception 'Valid Deriv recovery evidence did not advance the trade';
+    end if;
+    perform public.alpha_bot_settle_trade(
+        v_account_key, v_trade_id, 'won', 1, '900000888'
+    );
+end;
+$recovery_validation$;
+
 rollback;

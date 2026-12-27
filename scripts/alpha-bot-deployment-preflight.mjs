@@ -73,9 +73,8 @@ if (errors.length === 0) {
     errors.push("PostgreSQL tests must cover refreshed-quote replay, preserved price ceiling and changed-risk rejection");
   }
 
-  const gateDeclaration = 'Deno.env.get("ALPHA_BOT_DEMO_EXECUTION_ENABLED") === "true"';
-  if (!executor.includes(gateDeclaration)) {
-    errors.push("Demo execution flag must use an exact, fail-closed true comparison");
+  if (!/const DEMO_EXECUTION_ENABLED = false;/.test(executor)) {
+    errors.push("Demo execution must remain hard-disabled until a separately reviewed release explicitly enables it");
   }
   const gateGuard = executor.indexOf("if (!DEMO_EXECUTION_ENABLED)");
   const otpRequest = executor.indexOf("/otp");

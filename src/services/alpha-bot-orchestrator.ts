@@ -157,7 +157,7 @@ export async function processAlphaBotRecommendations(input: {
                     // A transport error after the purchase request is sent is ambiguous:
                     // the Deriv side may have accepted it. Reconcile the durable trade
                     // reservation, and never retry the purchase from this client.
-                    await Promise.resolve(reconcileAlphaBotDemoTrade({
+                    await Promise.resolve().then(() => reconcileAlphaBotDemoTrade({
                         accessToken: input.accessToken,
                         accountId: input.accountId,
                         tradeId: reservation.trade_id,
@@ -172,7 +172,7 @@ export async function processAlphaBotRecommendations(input: {
                     continue;
                 }
                 if (execution.reconcileRequired) {
-                    await Promise.resolve(reconcileAlphaBotDemoTrade({
+                    await Promise.resolve().then(() => reconcileAlphaBotDemoTrade({
                         accessToken: input.accessToken,
                         accountId: input.accountId,
                         tradeId: reservation.trade_id,

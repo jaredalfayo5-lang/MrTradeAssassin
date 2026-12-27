@@ -20,7 +20,6 @@ export type AIPrediction = {
 const LOOKBACK = 20;
 const HORIZON = 1;
 const FEATURE_COUNT = 76;
-const STRIDE = 5;
 // Minimum live quotes required by the exact feature and forward-label window.
 export const MIN_LIVE_TICKS = LOOKBACK + HORIZON + 2;
 type ValidatedArtifact = { family: AIBotId; weights: number[] | number[][]; normalization?: { mean: number[]; scale: number[] }; temperature?: number; validation_summary?: { meanAccuracy?: number; meanBrier?: number; passed?: boolean }; model_version?: string };

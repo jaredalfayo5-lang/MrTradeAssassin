@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateContiguousTickWindow } from "./tick-window-validation.ts";
 import { isRuntimeFeatureSchemaCompatible } from "./artifact-compatibility.ts";
+import { buildCompactV1Features } from "../../../src/lib/compact-v1-features.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -34,19 +35,7 @@ function digit(quote:number,decimals:number) {
   return Number(value[value.length-1]);
 }
 function buildFeatures(quotes:number[],decimals:number) {
-  const window=quotes.slice(-(LOOKBACK+1));
-  if(window.length!==LOOKBACK+1) throw new Error("insufficient_tick_window");
-  const scale=Math.max(1e-12,window[window.length-1]);
-  const returns=window.slice(1).map((v,i)=>clamp((v-window[i])/scale*10000,-8,8));
-  const result=returns.slice(-12); while(result.length<12)result.unshift(0);
-  const recent=returns.slice(-10),mean=recent.reduce((a,b)=>a+b,0)/Math.max(1,recent.length);
-  const variance=recent.reduce((a,b)=>a+(b-mean)**2,0)/Math.max(1,recent.length);
-  const lagDigits=window.slice(-5).map(v=>digit(v,decimals)); while(lagDigits.length<5)lagDigits.unshift(0);
-  const oneHot=lagDigits.flatMap(d=>Array.from({length:10},(_,i)=>d===i?1:0));
-  const counts=Array(10).fill(0); for(const q of window)counts[digit(q,decimals)]++;
-  const frequencies=counts.map(n=>n/window.length);
-  const high=Math.max(...window),low=Math.min(...window),range=Math.max(1e-12,high-low);
-  return [...result,mean,Math.sqrt(variance),(window[window.length-1]-low)/range,...oneHot,...frequencies,(window[window.length-1]-window[0])/scale*1000];
+  return buildCompactV1Features(quotes.slice(-(LOOKBACK + 1)), decimals);
 }
 function b64url(bytes:Uint8Array) {
   let binary=""; for(const b of bytes)binary+=String.fromCharCode(b);

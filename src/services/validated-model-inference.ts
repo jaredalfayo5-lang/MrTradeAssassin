@@ -1,5 +1,6 @@
 import { buildCompactV1Features } from "../lib/compact-v1-features";
 import { isValidCalibrationTemperature } from "../lib/model-calibration";
+import { inferCompactV1Contract } from "../lib/compact-v1-inference";
 
 /**
  * Shared validated-model inference core for Alpha Bot and market intelligence.
@@ -106,29 +107,13 @@ export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], 
     let confidence = 0;
     let predictedClass = 0;
     let classProbabilities: number[] = [];
-    if (botId === 'matches-differs') {
-        const probabilities = predictSoftmax(artifact.weights as number[][], x, temperature);
-        const digit = probabilities.indexOf(Math.max(...probabilities));
-        predictedClass = digit;
-        classProbabilities = probabilities;
-        // The most likely digit's probability cannot be below 10% across ten classes.
-        // Therefore a <=5% threshold made DIGITDIFF mathematically unreachable.
-        // When no sufficiently strong exact-match edge exists, evaluate the complementary
-        // differs probability; the proposal payout gate still decides whether to buy.
-        if (probabilities[digit] >= 0.18) { type = 'DIGITMATCH'; barrier = String(digit); confidence = probabilities[digit]; }
-        else { type = 'DIGITDIFF'; barrier = String(digit); confidence = 1 - probabilities[digit]; }
-    } else {
-        const probability = predictBinary(artifact.weights as number[], x, temperature);
-        classProbabilities = [1 - probability, probability];
-        confidence = Math.max(probability, 1 - probability);
-        if (botId === 'rise-fall') {
-            if (probability >= 0.62) { type = 'CALL'; predictedClass = 1; } else if (probability <= 0.38) { type = 'PUT'; predictedClass = 0; }
-        } else if (botId === 'over-under') {
-            if (probability >= 0.60) { type = 'DIGITOVER'; barrier = '4'; predictedClass = 1; } else if (probability <= 0.40) { type = 'DIGITUNDER'; barrier = '5'; predictedClass = 0; }
-        } else {
-            if (probability >= 0.60) { type = 'DIGITEVEN'; predictedClass = 1; } else if (probability <= 0.40) { type = 'DIGITODD'; predictedClass = 0; }
-        }
-    }
+    const contract = inferCompactV1Contract(botId, artifact.weights, x, temperature);
+    if (!contract) return null;
+    type = contract.contractCode;
+    barrier = contract.barrier;
+    confidence = contract.probability;
+    predictedClass = contract.predictedClass;
+    classProbabilities = contract.probabilities;
     if (!type) return null;
     const score = Math.round(confidence * 100);
     return { type, barrier, score, validationAccuracy: accuracy, validationBrier: brier, modelVersion: artifact.model_version, predictedClass, probabilities: classProbabilities, detail: 'Validated registry model ' + (artifact.model_version || 'current') + ' · ' + symbol + ' · ' + botId + ' · walk-forward accuracy ' + (accuracy * 100).toFixed(1) + '% · Brier ' + brier.toFixed(4) + ' · model confidence ' + score + '%' };

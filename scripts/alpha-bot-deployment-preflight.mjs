@@ -13,6 +13,7 @@ const requiredFiles = [
   "supabase/functions/alpha-bot-proposal-check/index.ts",
   "supabase/functions/alpha-bot-reconcile/index.ts",
   "supabase/functions/alpha-bot-execute/index.ts",
+  "supabase/functions/deriv-model-trainer/index.ts",
   "src/pages/alpha-bot/alpha-bot.tsx",
 ];
 const errors = [];
@@ -91,6 +92,18 @@ if (errors.length === 0) {
   if (!/executionEnabled:\s*false/.test(session)) {
     errors.push("Session controller must continue reporting executionEnabled:false");
   }
+  const trainer = read("supabase/functions/deriv-model-trainer/index.ts");
+  if (!/const RUNTIME_FEATURE_SCHEMA_READY = false;/.test(trainer)) {
+    errors.push("Model trainer must keep registry activation disabled until the deployed runtime feature schema is independently verified");
+  }
+  if (!/buildOneTickSampleIndices\(epochs, LOOKBACK, HORIZON\)/.test(trainer) ||
+      !/contiguous_one_tick_targets_without_collection_gaps/.test(trainer)) {
+    errors.push("Model trainer must exclude training and target windows that cross collection outages");
+  }
+  if (!/walkforward-logistic-v15-contiguous-one-tick-tie-aware-rise-fall-baseline/.test(trainer)) {
+    errors.push("Model trainer must use the current contiguous one-tick validation candidate");
+  }
+
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");
   const uiKeepsExecutionLocked =
     /automated purchases stay blocked until approved models/.test(ui) &&

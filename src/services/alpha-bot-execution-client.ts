@@ -152,6 +152,54 @@ export async function reserveAlphaBotProposal(input: {
     }, 12000);
 }
 
+/**
+ * Fetches a live one-tick Deriv proposal and calculates payout/EV without
+ * creating an atomic reservation. This endpoint is preview-only.
+ */
+export async function previewAlphaBotProposal(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+    family: AlphaBotContractFamily;
+    direction: string;
+    barrier?: string | null;
+    stake: number;
+    currency: string;
+    attestation: string;
+}): Promise<AlphaBotProposalResult> {
+    if (!Number.isFinite(input.stake) || input.stake <= 0) {
+        throw new Error('invalid_stake');
+    }
+    const result = await post<AlphaBotProposalResult & {
+        executionAuthorized?: boolean;
+        stakeReserved?: boolean;
+    }>(ENDPOINTS.proposal, input.accessToken, {
+        action: 'preview',
+        accountId: input.accountId,
+        sessionId: input.sessionId,
+        symbol: input.symbol,
+        family: input.family,
+        direction: input.direction,
+        barrier: input.barrier ?? null,
+        stake: input.stake,
+        currency: input.currency,
+        modelAttestation: input.attestation,
+    }, 12000);
+    const quote = result.candidate;
+    if (!quote || quote.symbol !== input.symbol || quote.family !== input.family ||
+        quote.currency !== input.currency || quote.stake !== input.stake ||
+        !quote.proposalId || !Number.isFinite(quote.askPrice) || quote.askPrice <= 0 ||
+        !Number.isFinite(quote.payout) || quote.payout <= quote.askPrice ||
+        !Number.isFinite(quote.modelProbability) || quote.modelProbability <= 0 ||
+        quote.modelProbability >= 1 || !Number.isFinite(quote.breakEvenProbability) ||
+        !Number.isFinite(quote.expectedValue) || !Number.isFinite(quote.requiredProbability) ||
+        result.reservation !== null || result.stakeReserved === true || result.executionAuthorized === true) {
+        throw new Error('proposal_preview_response_invalid');
+    }
+    return result;
+}
+
 /** Sends exactly one purchase request for an already reserved proposal; this client never retries. */
 export async function executeAlphaBotDemoTrade(input: {
     accessToken: string;

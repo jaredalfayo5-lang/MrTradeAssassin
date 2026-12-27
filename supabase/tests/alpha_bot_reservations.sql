@@ -284,4 +284,85 @@ begin
 end;
 $$;
 
+
+-- An idempotency key is bound to the complete quote economics, not merely
+-- the symbol/stake. A replay may return the original reservation only when
+-- price, payout, expected value, expiry and model identity are unchanged.
+do $
+declare
+    v_account_key text := repeat('g', 64);
+    v_session_id uuid;
+    v_trade_id uuid;
+    v_replay_id uuid;
+    v_expiry timestamptz := now() + interval '2 minutes';
+    v_first jsonb;
+    v_replay jsonb;
+begin
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 10, 20, 2, 10, now()
+    ) returning id into v_session_id;
+
+    v_first := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.4,
+        'USD', v_expiry, 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_first->>'trade_id')::uuid;
+
+    v_replay := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.4,
+        'USD', v_expiry, 'test-model-v1', 0.8, null
+    );
+    v_replay_id := (v_replay->>'trade_id')::uuid;
+    if v_replay_id <> v_trade_id
+       or v_replay->>'created' <> 'false'
+       or v_replay->>'execution_authorized' <> 'false' then
+        raise exception 'Exact idempotent replay did not return the original non-authorized reservation';
+    end if;
+
+    begin
+        perform public.alpha_bot_reserve_purchase(
+            v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
+            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2.1, 3, 0.4,
+            'USD', v_expiry, 'test-model-v1', 0.8, null
+        );
+        raise exception 'Idempotency key accepted a changed buy price';
+    exception when others then
+        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
+            raise;
+        end if;
+    end;
+
+    begin
+        perform public.alpha_bot_reserve_purchase(
+            v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
+            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3.1, 0.4,
+            'USD', v_expiry, 'test-model-v1', 0.8, null
+        );
+        raise exception 'Idempotency key accepted a changed payout';
+    exception when others then
+        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
+            raise;
+        end if;
+    end;
+
+    begin
+        perform public.alpha_bot_reserve_purchase(
+            v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
+            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.5,
+            'USD', v_expiry, 'test-model-v1', 0.8, null
+        );
+        raise exception 'Idempotency key accepted a changed expected value';
+    exception when others then
+        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
+            raise;
+        end if;
+    end;
+end;
+$;
+
 rollback;

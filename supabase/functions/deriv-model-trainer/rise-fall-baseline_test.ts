@@ -49,6 +49,15 @@ registerTest("Rise/Fall test forecasts do not inspect outcomes after their targe
   close(first.rollingFrequency.logLoss, changedFuture.rollingFrequency.logLoss, "rolling forecast is independent of future ticks");
 });
 
+
+registerTest("Rise/Fall fold baselines exclude observations before the training partition", () => {
+  const epochs = [1, 2, 3, 4, 5, 6, 7];
+  const original = compareRiseFallBaselinesWithTies(epochs, [100, 101, 101, 100, 100, 101, 102], 2, [4], 3);
+  const changedPrefix = compareRiseFallBaselinesWithTies(epochs, [900, 800, 101, 100, 100, 101, 102], 2, [4], 3);
+  close(original.markovTransition.brier, changedPrefix.markovTransition.brier, "Markov history begins at the fold training boundary");
+  close(original.rollingFrequency.logLoss, changedPrefix.rollingFrequency.logLoss, "rolling history begins at the fold training boundary");
+});
+
 registerTest("Rise/Fall tie-aware baseline rejects tie targets and invalid chronology", () => {
   let rejectedTie = false, rejectedEpochs = false;
   try { compareRiseFallBaselinesWithTies([1, 2, 3], [100, 100, 101], 0, [0], 3); } catch { rejectedTie = true; }

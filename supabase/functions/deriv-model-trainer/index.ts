@@ -3,6 +3,7 @@ import { compareSequentialBaselines } from "./baseline-comparison.ts";
 import { compareRiseFallBaselinesWithTies } from "./rise-fall-baseline.ts";
 import { buildOneTickSampleIndices } from "./sample-alignment.ts";
 import { evaluateWalkForwardGate } from "./validation-gate.ts";
+import { buildCompactV1Features } from "../../../src/lib/compact-v1-features.ts";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -70,24 +71,7 @@ function decimalsFromPipSize(pipSize: number): number | null {
 }
 function digit(q: number, decimals: number) { const s = q.toFixed(decimals); return Number(s[s.length - 1]); }
 function feature(q: number[], i: number, decimals: number) {
-  const w = q.slice(i - LOOKBACK, i + 1);
-  const scale = Math.max(1e-12, Math.abs(w[w.length - 1]));
-  const r = w.slice(1).map((v,j) => Math.max(-8,Math.min(8,(v-w[j])/scale*10000)));
-  const last = r.slice(-12);
-  while (last.length < 12) last.unshift(0);
-  const recent = r.slice(-10);
-  const mean = recent.reduce((a,b)=>a+b,0)/Math.max(1,recent.length);
-  const variance = recent.reduce((a,b)=>a+(b-mean)*(b-mean),0)/Math.max(1,recent.length);
-  // Treat digits as categorical states, not ordinal numbers. Include the current
-  // digit in lag features and rolling empirical frequencies for all ten digits.
-  const lagDigits = w.slice(-5).map(v=>digit(v, decimals));
-  while(lagDigits.length<5) lagDigits.unshift(0);
-  const digitOneHot = lagDigits.flatMap(d=>Array.from({length:10},(_,k)=>d===k?1:0));
-  const digitCounts = Array(10).fill(0);
-  for (const value of w) digitCounts[digit(value, decimals)]++;
-  const digitFrequencies = digitCounts.map(n=>n/w.length);
-  const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
-  return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
+  return buildCompactV1Features(q.slice(i - LOOKBACK, i + 1), decimals);
 }
 function makeSamples(q: number[], family: string, decimals: number, featureRows: Map<number, number[]>, sampleIndices: number[]) {
   const out: {x:number[],y:number,index:number}[]=[];

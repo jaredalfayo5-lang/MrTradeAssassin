@@ -12,6 +12,33 @@ const validRegistryModel = (overrides: Record<string, unknown> = {}) => ({
         temperature: 1,
     },
     ...overrides,
+
+    it('rejects non-finite and out-of-range calibration temperatures before inference', () => {
+        for (const temperature of [Number.NaN, Number.POSITIVE_INFINITY, 0, 0.49, 3.01, '1', null]) {
+            setValidatedModels([validRegistryModel({
+                artifact: {
+                    family: 'rise-fall',
+                    weights: [1, ...Array(76).fill(0)],
+                    normalization: { mean: Array(76).fill(0), scale: Array(76).fill(1) },
+                    temperature,
+                },
+            })]);
+            expect(predictWithAI('R_100', 'rise-fall', quotes, 2)).toBeNull();
+        }
+    });
+
+    it('uses the neutral calibration default only when temperature is absent', () => {
+        const model = validRegistryModel({
+            artifact: {
+                family: 'rise-fall',
+                weights: [1, ...Array(76).fill(0)],
+                normalization: { mean: Array(76).fill(0), scale: Array(76).fill(1) },
+            },
+        });
+        setValidatedModels([model]);
+        expect(predictWithAI('R_100', 'rise-fall', quotes, 2)?.type).toBe('CALL');
+    });
+
 });
 
 const quotes = Array.from({ length: MIN_LIVE_TICKS + 5 }, (_, index) => 100 + index * 0.01);

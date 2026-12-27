@@ -55,6 +55,47 @@ describe('Alpha Bot execution client', () => {
         expect(global.fetch).not.toHaveBeenCalled();
     });
 
+    it('requires exact one-tick quote economics and an explicitly non-authorized atomic reservation', async () => {
+        const quoteExpiresAt = Date.now() + 60_000;
+        const response = {
+            candidate: {
+                symbol: 'R_10', family: 'rise-fall', contractType: 'CALL', direction: 'rise',
+                barrier: null, duration: 1, durationUnit: 't', currency: 'USD', stake: 1,
+                proposalId: 'proposal-12345', askPrice: 2, payout: 4,
+                breakEvenProbability: 0.5, modelProbability: 0.8, modelVersion: 'approved-v1',
+                expectedValue: 1.2, requiredProbability: 0.52, positiveExpectedValue: true,
+                quoteReceivedAt: new Date().toISOString(), quoteExpiresAt,
+            },
+            reservation: {
+                created: true, trade_id: sessionId, status: 'proposal_approved',
+                stake_reserved: true, execution_authorized: false,
+            },
+            stakeReserved: true, executionAuthorized: false,
+        };
+        (global.fetch as jest.Mock).mockResolvedValueOnce({
+            ok: true, json: async () => response,
+        });
+        const result = await reserveAlphaBotProposal({
+            accessToken, accountId, sessionId, symbol: 'R_10', family: 'rise-fall',
+            direction: 'rise', stake: 1, currency: 'USD', attestation: 'signed.payload',
+            idempotencyKey: 'alpha:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        });
+        expect(result.reservation?.execution_authorized).toBe(false);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+
+        (global.fetch as jest.Mock).mockResolvedValueOnce({
+            ok: true, json: async () => ({
+                ...response, executionAuthorized: true,
+            }),
+        });
+        await expect(reserveAlphaBotProposal({
+            accessToken, accountId, sessionId, symbol: 'R_10', family: 'rise-fall',
+            direction: 'rise', stake: 1, currency: 'USD', attestation: 'signed.payload',
+            idempotencyKey: 'alpha:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        })).rejects.toThrow('atomic_reservation_response_failed_independent_validation');
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
     it('sends demo-only purchase confirmation once and never retries', async () => {
         (global.fetch as jest.Mock).mockResolvedValueOnce({
             ok: true,

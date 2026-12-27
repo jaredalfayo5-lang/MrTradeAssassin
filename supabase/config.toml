@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.deriv-model-trainer]
 verify_jwt = false
+
+[functions.alpha-bot-session]
+verify_jwt = false

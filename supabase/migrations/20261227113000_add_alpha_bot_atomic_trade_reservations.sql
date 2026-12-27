@@ -66,6 +66,10 @@ begin
            or v_existing.contract_code <> p_contract_code
            or v_existing.proposal_id <> p_proposal_id
            or v_existing.stake <> p_stake
+           or v_existing.buy_price <> p_buy_price
+           or v_existing.payout <> p_payout
+           or v_existing.expected_value <> p_expected_value
+           or v_existing.proposal_expires_at is distinct from p_proposal_expires_at
            or v_existing.currency <> p_currency
            or (v_existing.metadata->>'model_probability')::numeric is distinct from p_model_probability
            or (v_existing.metadata->>'model_version') is distinct from p_model_version
@@ -75,7 +79,8 @@ begin
         return jsonb_build_object('created', false, 'trade_id', v_existing.id,
                                   'status', v_existing.status,
                                   'stake_reserved', v_existing.status in
-                                    ('proposal_approved', 'purchase_pending', 'purchase_unknown', 'open'));
+                                    ('proposal_approved', 'purchase_pending', 'purchase_unknown', 'open'),
+                                  'execution_authorized', false);
     end if;
 
     if v_session.environment <> 'demo' or v_session.state <> 'running'

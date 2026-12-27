@@ -83,7 +83,10 @@ async function verifyModelAttestation(
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVICE_KEY),
     { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   let valid = false;
-  try { valid = await crypto.subtle.verify("HMAC", key, decodeBase64Url(parts[1]), new TextEncoder().encode(parts[0])); }
+  try {
+    const signature = new Uint8Array(decodeBase64Url(parts[1])).buffer as ArrayBuffer;
+    valid = await crypto.subtle.verify("HMAC", key, signature, new TextEncoder().encode(parts[0]));
+  }
   catch { return null; }
   const issuedAt = Number(payload.issuedAt);
   const probability = Number(payload.probability);

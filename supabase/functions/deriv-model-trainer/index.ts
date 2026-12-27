@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { compareSequentialBaselines } from "./baseline-comparison.ts";
+import { buildOneTickSampleIndices } from "./sample-alignment.ts";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -7,7 +8,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 1;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v13-strongest-baseline-gate";
+const VERSION = "walkforward-logistic-v14-contiguous-one-tick";
 const TRAINING_TICK_LIMIT = 20000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
@@ -86,9 +87,9 @@ function feature(q: number[], i: number, decimals: number) {
   const hi=Math.max(...w),lo=Math.min(...w),range=Math.max(1e-12,hi-lo);
   return [...last,mean,Math.sqrt(variance),(w[w.length-1]-lo)/range,...digitOneHot,...digitFrequencies,(w[w.length-1]-w[0])/scale*1000];
 }
-function makeSamples(q: number[], family: string, decimals: number, featureRows: Map<number, number[]>) {
+function makeSamples(q: number[], family: string, decimals: number, featureRows: Map<number, number[]>, sampleIndices: number[]) {
   const out: {x:number[],y:number}[]=[];
-  for(let i=LOOKBACK;i+HORIZON<q.length-1;i+=2){
+  for(const i of sampleIndices){
     const d=digit(q[i+1], decimals);
     let y=0;
     if(family==="rise-fall") { if(q[i+HORIZON]===q[i]) continue; y=q[i+HORIZON]>q[i]?1:0; }
@@ -239,10 +240,11 @@ Deno.serve(async(req:Request)=>{
       if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
       // Extract each 76-value feature vector once per market and reuse it across
       // the four target families. This cuts repeated quote/digit processing by ~4x.
+      const sampleIndices = buildOneTickSampleIndices(quotes.length, LOOKBACK, HORIZON);
       const featureRows = new Map<number, number[]>();
-      for(let i=LOOKBACK;i+HORIZON<quotes.length-1;i+=2) featureRows.set(i,feature(quotes,i,decimals));
+      for(const i of sampleIndices) featureRows.set(i,feature(quotes,i,decimals));
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
-        const samples=makeSamples(quotes,family,decimals,featureRows);
+        const samples=makeSamples(quotes,family,decimals,featureRows,sampleIndices);
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
@@ -264,7 +266,7 @@ Deno.serve(async(req:Request)=>{
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
-          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",baseline_method:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets",baseline_method:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
         if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){

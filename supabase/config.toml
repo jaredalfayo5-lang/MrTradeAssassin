@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.alpha-bot-reconcile]
 verify_jwt = false
+
+[functions.alpha-bot-execute]
+verify_jwt = false

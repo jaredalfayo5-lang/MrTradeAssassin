@@ -40,3 +40,5 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-session/index.ts
       - name: Type-check Alpha Bot proposal risk gate
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-proposal-check/index.ts
+      - name: Type-check Alpha Bot server inference
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-inference/index.ts

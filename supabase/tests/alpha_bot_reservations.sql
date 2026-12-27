@@ -362,6 +362,19 @@ begin
             raise;
         end if;
     end;
+
+    begin
+        perform public.alpha_bot_reserve_purchase(
+            v_account_key, v_session_id, 'alpha-idempotency-full-quote-0001', 'R_10',
+            'rise-fall', 'CALL', 'proposal-idempotency-0001', 2, 2, 3, 0.4,
+            'USD', v_expiry + interval '1 second', 'test-model-v1', 0.8, null
+        );
+        raise exception 'Idempotency key accepted a changed proposal expiry';
+    exception when others then
+        if sqlerrm not like '%Idempotency key already used with different trade parameters%' then
+            raise;
+        end if;
+    end;
 end;
 $;
 

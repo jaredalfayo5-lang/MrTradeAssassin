@@ -208,8 +208,13 @@ Deno.serve(async(req:Request)=>{
     if(!prediction)return json({status:"hold",reason:"no_contract_specific_probability_threshold_met",executionAuthorized:false},200,corsOrigin);
     const issuedAt=Date.now();
     const attestation=await signAttestation({v:1,accountKey,sessionId,symbol,family,...prediction,issuedAt,marketEpoch:market.latestEpoch});
-    return json({status:"candidate",candidate:{sessionId,symbol,family,...prediction,marketEpoch:market.latestEpoch,issuedAt,attestation},
-      executionAuthorized:false,source:"server_validated_registry_and_deriv_ticks"},200,corsOrigin);
+    return json({status:"candidate",candidate:{
+      sessionId,symbol,family,...prediction,
+      // The browser contract is named contractType; the attestation retains
+      // contractCode because the proposal gate verifies that signed field.
+      contractType:prediction.contractCode,
+      marketEpoch:market.latestEpoch,issuedAt,attestation,
+    },executionAuthorized:false,source:"server_validated_registry_and_deriv_ticks"},200,corsOrigin);
   }catch(error){
     const reason=error instanceof Error?error.message:"inference_failed";
     return json({error:"inference_failed",reason},502,corsOrigin);

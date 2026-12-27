@@ -59,8 +59,10 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-proposal-check/index.ts
       - name: Type-check Alpha Bot server inference
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-inference/index.ts
-      - name: Test contiguous Alpha Bot inference tick windows
-        run: deno test supabase/functions/alpha-bot-inference/tick-window-validation_test.ts
+      - name: Type-check Alpha Bot inference compatibility validators
+        run: deno check supabase/functions/alpha-bot-inference/tick-window-validation.ts supabase/functions/alpha-bot-inference/artifact-compatibility.ts
+      - name: Test contiguous Alpha Bot inference tick windows and artifact compatibility
+        run: deno test supabase/functions/alpha-bot-inference/tick-window-validation_test.ts supabase/functions/alpha-bot-inference/artifact-compatibility_test.ts
       - name: Type-check Alpha Bot contract reconciliation
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-reconcile/index.ts
       - name: Type-check Alpha Bot demo executor

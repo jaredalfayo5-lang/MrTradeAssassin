@@ -165,6 +165,8 @@ export async function reserveAlphaBotProposal(input: {
     const expectedValue = quote
         ? quote.modelProbability * quote.payout - quote.askPrice
         : NaN;
+    const quoteReceivedAt = Date.parse(quote?.quoteReceivedAt ?? '');
+    const quoteAge = Date.now() - quoteReceivedAt;
     const reservation = result.reservation;
     if (!quote || quote.symbol !== input.symbol || quote.family !== input.family ||
         quote.contractType !== (input.family === 'rise-fall'
@@ -174,8 +176,9 @@ export async function reserveAlphaBotProposal(input: {
                 : input.family === 'even-odd'
                     ? (input.direction === 'even' ? 'DIGITEVEN' : 'DIGITODD')
                     : (input.direction === 'matches' ? 'DIGITMATCH' : 'DIGITDIFF')) ||
-        quote.direction !== input.direction || quote.stake !== input.stake ||
-        quote.currency !== input.currency || quote.duration !== 1 || quote.durationUnit !== 't' ||
+        quote.direction !== input.direction || quote.barrier !== (input.barrier ?? null) ||
+        quote.stake !== input.stake || quote.currency !== input.currency ||
+        quote.duration !== 1 || quote.durationUnit !== 't' ||
         !quote.proposalId || !Number.isFinite(quote.askPrice) || quote.askPrice <= 0 ||
         !Number.isFinite(quote.payout) || quote.payout <= quote.askPrice ||
         !Number.isFinite(quote.modelProbability) || quote.modelProbability <= 0 ||
@@ -184,7 +187,8 @@ export async function reserveAlphaBotProposal(input: {
         Math.abs(quote.expectedValue - expectedValue) > 1e-8 ||
         quote.requiredProbability < quote.breakEvenProbability + 0.02 - 1e-8 ||
         quote.modelProbability < quote.requiredProbability || quote.positiveExpectedValue !== true ||
-        expectedValue <= 0 || !Number.isFinite(expiry) || expiry <= Date.now() ||
+        expectedValue <= 0 || !Number.isFinite(quoteReceivedAt) || quoteAge < -5_000 ||
+        quoteAge > 10_000 || !Number.isFinite(expiry) || expiry <= Date.now() ||
         !reservation?.trade_id || reservation.status !== 'proposal_approved' ||
         reservation.stake_reserved !== true || reservation.execution_authorized !== false ||
         result.stakeReserved !== true || result.executionAuthorized !== false) {

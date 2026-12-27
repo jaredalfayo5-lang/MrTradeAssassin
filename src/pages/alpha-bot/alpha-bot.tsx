@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
-import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
+import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
@@ -40,6 +40,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
     const [stopBusy, setStopBusy] = useState(false);
+    const [startBusy, setStartBusy] = useState(false);
     const [stopNotice, setStopNotice] = useState('');
     const { authData, isAuthorized, activeLoginid } = useApiBase();
     const isDemoAccount = isAuthorized && isConfirmedDemoAccount(authData);
@@ -178,6 +179,46 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
         if (/^\d*(\.\d{0,2})?$/.test(value)) setRisk(current => ({ ...current, [key]: value }));
     };
 
+    const handleInitializeDemoSession = async () => {
+        if (startBusy || riskErrors.length > 0) return;
+        if (!isAuthorized || !isDemoAccount || serverStatus !== 'verified' || !activeLoginid) {
+            setStopNotice('DEMO SESSION NOT INITIALIZED: verified Deriv demo authorization is required.');
+            return;
+        }
+        const currency = String(authData?.currency || '').trim().toUpperCase();
+        const accessToken = OAuthTokenExchangeService.getAccessToken();
+        if (!accessToken || !/^[A-Z]{3,8}$/.test(currency)) {
+            setStopNotice('DEMO SESSION NOT INITIALIZED: a valid Deriv access token and verified account currency are required.');
+            return;
+        }
+        if (serverSession && ['running', 'paused', 'stopping'].includes(serverSession.state)) {
+            setStopNotice('An active server session already exists. Use STOP before initializing another session.');
+            return;
+        }
+        setStartBusy(true);
+        setStopNotice('');
+        try {
+            const riskPayload = {
+                stopLoss: Number(risk.stopLoss),
+                targetProfit: Number(risk.targetProfit),
+                maxStake: Number(risk.maxStake),
+                maxCombinedExposure: Number(risk.maxExposure),
+            };
+            const started = await startAlphaBotServerSession(accessToken, activeLoginid, riskPayload, currency);
+            const confirmedSession = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+            if (!confirmedSession || confirmedSession.id !== started.sessionId || confirmedSession.environment !== 'demo') {
+                throw new Error('The server accepted the request but the new demo session could not be independently confirmed. Execution remains locked.');
+            }
+            setServerSession(confirmedSession);
+            setServerStatus('verified');
+            setStopNotice('Demo session initialized and risk limits saved by the server. Trade execution remains disabled.');
+        } catch (error) {
+            setStopNotice(error instanceof Error ? error.message : 'Demo session initialization failed. No trade was submitted.');
+        } finally {
+            setStartBusy(false);
+        }
+    };
+
     const handleStop = async () => {
         if (!serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)) return;
         const accessToken = OAuthTokenExchangeService.getAccessToken();
@@ -253,6 +294,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         <p>Alpha Bot is being integrated in guarded stages. Market analysis and trade execution remain disabled until the validated intelligence, demo authorization and independent risk services are connected.</p>
                         <div className="alpha-bot__actions">
                             <button className="alpha-bot__run" type="button" disabled title="Unavailable until all server-side readiness checks pass"><span>▶</span> RUN</button>
+                            <button className="alpha-bot__stop" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || !!serverSession && ['running', 'paused', 'stopping'].includes(serverSession.state)} title="Creates a server-verified demo session and persists risk limits; it does not enable trading"><span>＋</span> {startBusy ? 'INITIALIZING…' : 'INITIALIZE DEMO SESSION'}</button>
                             <button className="alpha-bot__stop" type="button" onClick={() => void handleStop()} disabled={stopBusy || !serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)} title="STOP blocks new purchases and waits for contract reconciliation"><span>■</span> {stopBusy ? 'STOPPING…' : 'STOP'}</button>
                             <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : 'RUN remains locked until all server-side execution gates pass.')}</span>
                         </div>
@@ -304,7 +346,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             <label>Maximum combined exposure <div><input inputMode="decimal" value={risk.maxExposure} onChange={event => updateRisk('maxExposure', event.target.value)} /><span>account currency</span></div></label>
                         </div>
                         {riskErrors.length > 0 && <ul className="alpha-bot__risk-errors">{riskErrors.map(error => <li key={error}>{error}</li>)}</ul>}
-                        <div className="alpha-bot__risk-note"><span>◆</span> Settings are currently held in this page state only. Server-side persistence and enforcement are not yet connected.</div>
+                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are sent to the server when you initialize a verified demo session. They are enforced at session creation; trade execution remains locked.</div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--markets" id="alpha-bot-markets">

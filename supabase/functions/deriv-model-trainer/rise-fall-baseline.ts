@@ -5,7 +5,7 @@ function score(actual: number[], forecasts: number[][]): BaselineMetrics {
   for (let i = 0; i < actual.length; i++) {
     const p = forecasts[i], target = actual[i];
     if ((p[1] >= p[0] ? 1 : 0) === target) correct++;
-    brier += ((p[0] - (target === 0 ? 1 : 0)) ** 2 + (p[1] - (target === 1 ? 1 : 0)) ** 2) / 2;
+    brier += (p[0] - (target === 0 ? 1 : 0)) ** 2 + (p[1] - (target === 1 ? 1 : 0)) ** 2;
     logLoss -= Math.log(Math.max(1e-12, p[target]));
   }
   const count = Math.max(1, actual.length);

@@ -61,6 +61,20 @@ export async function getAlphaBotSessionStatus(
     return payload.session ?? null;
 }
 
+/** Refresh the server heartbeat only for an already-running session. */
+export async function heartbeatAlphaBotServerSession(
+    accessToken: string,
+    accountId: string,
+    sessionId: string
+): Promise<boolean> {
+    const payload = await requestSession(accessToken, {
+        action: 'heartbeat',
+        accountId,
+        sessionId,
+    });
+    return payload.state === 'running';
+}
+
 /** Request STOP, then confirm only when the server reports every tracked contract reconciled. */
 export async function stopAlphaBotServerSession(
     accessToken: string,

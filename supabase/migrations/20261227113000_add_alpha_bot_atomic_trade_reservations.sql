@@ -380,6 +380,37 @@ begin
         raise exception 'Alpha Bot trade reservation not found';
     end if;
 
+    -- An ambiguous submission may only advance to open when authenticated
+    -- reconciliation supplies a concrete Deriv contract ID and a buy price
+    -- within the original ceiling. It must never be converted to rejected
+    -- from a later empty/partial statement response.
+    if v_trade.status = 'purchase_unknown' and p_outcome = 'open' then
+        if p_deriv_contract_id is null or length(p_deriv_contract_id) < 1
+           or length(p_deriv_contract_id) > 128
+           or p_buy_price is null or p_buy_price <= 0
+           or p_buy_price > v_trade.buy_price then
+            raise exception 'Recovered Deriv contract requires a valid buy price within the approved ceiling';
+        end if;
+        update public.alpha_bot_trades
+           set status = 'open', deriv_contract_id = p_deriv_contract_id,
+               buy_price = p_buy_price, purchased_at = now(),
+               last_reconciled_at = now(), updated_at = now(),
+               metadata = metadata || jsonb_build_object(
+                   'recovered_from_ambiguous_purchase', true
+               )
+         where id = p_trade_id;
+        insert into public.alpha_bot_session_events(
+            session_id, account_key, event_type, severity, details
+        ) values (
+            v_trade.session_id, p_account_key, 'purchase_reconciled', 'warning',
+            jsonb_build_object('trade_id', p_trade_id,
+                               'deriv_contract_id', p_deriv_contract_id)
+        );
+        return jsonb_build_object('updated', true, 'status', 'open',
+                                  'trade_id', p_trade_id, 'stake_reserved', true,
+                                  'recovered_from_ambiguous_purchase', true);
+    end if;
+
     if v_trade.status in ('open', 'purchase_unknown', 'rejected') then
         if v_trade.status = p_outcome
            and (p_outcome <> 'open' or v_trade.deriv_contract_id = p_deriv_contract_id) then

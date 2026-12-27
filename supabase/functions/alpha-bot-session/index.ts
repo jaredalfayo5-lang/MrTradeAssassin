@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const action = String(body.action ?? "");
-  if (!["status", "start", "stop", "heartbeat"].includes(action)) {
+  if (!["status", "start", "stop", "confirm_stop", "heartbeat"].includes(action)) {
     return json({ error: "unsupported_action" }, 400, corsOrigin);
   }
 
@@ -197,6 +197,19 @@ Deno.serve(async (req: Request) => {
       const accepted = await response.json();
       return json({ stopRequested: accepted === true, state: accepted === true ? "stopping" : "not_active",
         note: "New purchases are blocked; open contracts must be reconciled before stop confirmation." }, 200, corsOrigin);
+    }
+
+    if (action === "confirm_stop") {
+      const response = await callRpc("alpha_bot_confirm_stop", {
+        p_account_key: accountKey,
+        p_session_id: sessionId,
+      });
+      if (!response.ok) return json({ error: "stop_confirmation_failed" }, 502, corsOrigin);
+      const confirmed = await response.json();
+      return json({ stopConfirmed: confirmed === true,
+        state: confirmed === true ? "stopped" : "waiting_for_contract_reconciliation",
+        note: confirmed === true ? "All tracked contracts are reconciled." :
+          "At least one purchase is pending, ambiguous or still open. The session remains in stopping state." }, 200, corsOrigin);
     }
 
     const response = await callRpc("alpha_bot_session_heartbeat", {

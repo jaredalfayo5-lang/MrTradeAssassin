@@ -376,6 +376,6 @@ begin
         end if;
     end;
 end;
-$;
+$$;
 
 rollback;

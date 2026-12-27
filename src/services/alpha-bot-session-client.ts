@@ -17,6 +17,8 @@ export type AlphaBotServerSession = {
     created_at: string;
     updated_at: string;
     outstandingTrades?: Array<{ tradeId: string; status: 'purchase_pending' | 'purchase_unknown' | 'open' }>;
+    recentTrades?: Array<{ id: string; symbol: string; contract_type: string; status: string; stake: number; payout: number | null; profit: number | null; currency: string; created_at: string; settled_at: string | null }>;
+    recentEvents?: Array<{ id: number; event_type: string; severity: 'info' | 'warning' | 'critical'; details: Record<string, unknown>; created_at: string }>;
 };
 
 type SessionResponse = {
@@ -26,6 +28,8 @@ type SessionResponse = {
     environment?: 'demo';
     executionEnabled?: boolean;
     outstandingTrades?: Array<{ tradeId: string; status: 'purchase_pending' | 'purchase_unknown' | 'open' }>;
+    recentTrades?: AlphaBotServerSession['recentTrades'];
+    recentEvents?: AlphaBotServerSession['recentEvents'];
     reconciliationRequired?: boolean;
     stopRequested?: boolean;
     stopConfirmed?: boolean;
@@ -104,6 +108,8 @@ export async function getAlphaBotSessionStatus(
     return {
         ...payload.session,
         outstandingTrades: Array.isArray(payload.outstandingTrades) ? payload.outstandingTrades : [],
+        recentTrades: Array.isArray(payload.recentTrades) ? payload.recentTrades : [],
+        recentEvents: Array.isArray(payload.recentEvents) ? payload.recentEvents : [],
     };
 }
 

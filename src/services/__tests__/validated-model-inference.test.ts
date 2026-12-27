@@ -81,9 +81,9 @@ describe('validated model inference service', () => {
         expect(prediction?.validationBrier).toBe(1.2);
     });
 
-    it('filters invalid market quotes before feature generation', () => {
+    it('rejects malformed market quotes instead of compressing the one-tick stream', () => {
         setValidatedModels([validRegistryModel()]);
-        const prediction = predictWithAI('R_100', 'rise-fall', [...quotes, Number.NaN, -1], 2);
-        expect(prediction?.type).toBe('CALL');
+        expect(predictWithAI('R_100', 'rise-fall', [...quotes, Number.NaN], 2)).toBeNull();
+        expect(predictWithAI('R_100', 'rise-fall', [...quotes, -1], 2)).toBeNull();
     });
 });

@@ -190,4 +190,98 @@ begin
 end;
 $$;
 
+
+-- The execution kill-switch release path must free an unsubmitted reservation
+-- exactly once, while refusing to release a purchase already claimed for submit.
+do $
+declare
+    v_account_key text := repeat('e', 64);
+    v_session_id uuid;
+    v_trade_id uuid;
+    v_result jsonb;
+    v_exposure numeric;
+    v_status text;
+begin
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 4, 20, 10, 30, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-test-release-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-test-release-0001', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+
+    v_result := public.alpha_bot_release_reservation(
+        v_account_key, v_trade_id, 'demo_execution_disabled'
+    );
+    if v_result->>'updated' <> 'true'
+       or v_result->>'status' <> 'cancelled'
+       or v_result->>'stake_released' <> 'true' then
+        raise exception 'Kill-switch release did not confirm cancellation and exposure release';
+    end if;
+
+    v_result := public.alpha_bot_release_reservation(
+        v_account_key, v_trade_id, 'duplicate_release_check'
+    );
+    if v_result->>'updated' <> 'false'
+       or v_result->>'status' <> 'cancelled'
+       or v_result->>'idempotent' <> 'true' then
+        raise exception 'Repeated reservation release was not safely idempotent';
+    end if;
+
+    select open_exposure into v_exposure
+      from public.alpha_bot_sessions where id = v_session_id;
+    select status into v_status
+      from public.alpha_bot_trades where id = v_trade_id;
+    if v_exposure <> 0 or v_status <> 'cancelled' then
+        raise exception 'Released reservation left exposure or an incorrect trade state';
+    end if;
+
+    -- A claimed purchase cannot be released by the kill-switch path: its
+    -- external outcome may be ambiguous and must remain reconciliation-only.
+    v_account_key := repeat('f', 64);
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 4, 20, 10, 30, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-test-release-0002', 'R_10',
+        'rise-fall', 'CALL', 'proposal-test-release-0002', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+    perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+
+    begin
+        perform public.alpha_bot_release_reservation(
+            v_account_key, v_trade_id, 'must_not_release_pending_purchase'
+        );
+        raise exception 'Release incorrectly accepted a purchase_pending trade';
+    exception
+        when others then
+            if sqlerrm not like '%Only a never-submitted reservation can be released%' then
+                raise;
+            end if;
+    end;
+
+    select status into v_status
+      from public.alpha_bot_trades where id = v_trade_id;
+    if v_status <> 'purchase_pending' then
+        raise exception 'Blocked release unexpectedly changed pending purchase state';
+    end if;
+
+    perform public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'rejected', null, null
+    );
+end;
+$;
+
 rollback;

@@ -36,3 +36,5 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/ai-market-intelligence/index.ts
       - name: Type-check rate-limit-safe tick collector
         run: deno check --node-modules-dir=auto supabase/functions/deriv-tick-collector/index.ts
+      - name: Type-check Alpha Bot session controller
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-session/index.ts

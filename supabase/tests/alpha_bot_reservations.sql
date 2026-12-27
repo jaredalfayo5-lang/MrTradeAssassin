@@ -193,7 +193,7 @@ $$;
 
 -- The execution kill-switch release path must free an unsubmitted reservation
 -- exactly once, while refusing to release a purchase already claimed for submit.
-do $
+do $$
 declare
     v_account_key text := repeat('e', 64);
     v_session_id uuid;

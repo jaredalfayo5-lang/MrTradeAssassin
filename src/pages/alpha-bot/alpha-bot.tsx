@@ -399,12 +399,11 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     <div className="alpha-bot__hero-copy">
                         <div className="alpha-bot__eyebrow"><span className="alpha-bot__pulse" /> SYSTEM CONTROL / DEMO ONLY</div>
                         <h2>Autonomous trading,<br /><span>under strict control.</span></h2>
-                        <p>Alpha Bot is being integrated in guarded stages. Read-only market and model evaluation can run inside a verified demo session; proposal approval and trade execution remain locked until every independent safety gate is validated.</p>
+                        <p>RUN starts a server-verified demo session. Market evaluation and automated purchases stay blocked until approved models and every independent safety gate are available.</p>
                         <div className="alpha-bot__actions">
-                            <button className="alpha-bot__run" type="button" disabled title="Unavailable until all server-side readiness checks pass"><span>▶</span> RUN</button>
-                            <button className="alpha-bot__stop" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Creates a server-verified demo session and persists risk limits; it does not enable trading"><span>＋</span> {startBusy ? 'INITIALIZING…' : 'INITIALIZE DEMO SESSION'}</button>
+                            <button className="alpha-bot__run" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Starts a verified demo session only; it cannot place trades while model approval is unavailable"><span>▶</span> {startBusy ? 'STARTING…' : hasActiveSession ? 'RUNNING' : 'RUN'}</button>
                             <button className="alpha-bot__stop" type="button" onClick={() => void handleStop()} disabled={stopBusy || !serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)} title="STOP blocks new purchases and waits for contract reconciliation"><span>■</span> {stopBusy ? 'STOPPING…' : 'STOP'}</button>
-                            <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : 'RUN remains locked until all server-side execution gates pass.')}</span>
+                            <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : registryState === 'empty' ? 'DEMO SESSION ONLY · 0 approved models · automated purchases locked.' : hasActiveSession ? 'DEMO SESSION ACTIVE · execution remains subject to server-side approval gates.' : 'RUN requires a verified Deriv demo account and valid risk limits.')}</span>
                         </div>
                     </div>
                     <div className="alpha-bot__hero-orbit" aria-hidden="true">

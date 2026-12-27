@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useApiBase } from '@/hooks/useApiBase';
+import { isConfirmedDemoAccount } from '@/utils/account-helpers';
+import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
+import { getAlphaBotSessionStatus, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -29,8 +33,58 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [registryState, setRegistryState] = useState<RegistryState>('checking');
     const [approvedModelCount, setApprovedModelCount] = useState(0);
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
+    const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
+    const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
+    const [stopBusy, setStopBusy] = useState(false);
+    const [stopNotice, setStopNotice] = useState('');
+    const { authData, isAuthorized, activeLoginid } = useApiBase();
+    const isDemoAccount = isAuthorized && isConfirmedDemoAccount(authData);
 
     useEffect(() => subscribeAlphaBotMarketSnapshot(setMarketSnapshot), []);
+
+    useEffect(() => {
+        let mounted = true;
+        const refreshSession = async () => {
+            if (!isAuthorized) {
+                if (mounted) {
+                    setServerStatus('not_connected');
+                    setServerSession(null);
+                }
+                return;
+            }
+            if (!isDemoAccount) {
+                if (mounted) {
+                    setServerStatus('blocked');
+                    setServerSession(null);
+                }
+                return;
+            }
+            const accessToken = OAuthTokenExchangeService.getAccessToken();
+            if (!accessToken || !activeLoginid) {
+                if (mounted) {
+                    setServerStatus('unavailable');
+                    setServerSession(null);
+                }
+                return;
+            }
+            try {
+                const session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                if (!mounted) return;
+                setServerSession(session);
+                setServerStatus('verified');
+            } catch {
+                if (!mounted) return;
+                setServerStatus('unavailable');
+                setServerSession(null);
+            }
+        };
+        void refreshSession();
+        const timer = window.setInterval(() => { void refreshSession(); }, 15000);
+        return () => {
+            mounted = false;
+            window.clearInterval(timer);
+        };
+    }, [isAuthorized, isDemoAccount, activeLoginid]);
 
     useEffect(() => {
         let mounted = true;
@@ -54,20 +108,62 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     });
 
     const riskErrors = validateAlphaRiskSettings(risk);
-    const readinessItems = READINESS.map((item, index) => index === 1 ? {
-        ...item,
-        state: registryState === 'ready' ? 'ready' as const : registryState === 'empty' || registryState === 'unavailable' ? 'blocked' as const : 'pending' as const,
-        detail: registryState === 'ready'
-            ? approvedModelCount + ' approved artifact(s) loaded. Market and contract eligibility is still checked separately.'
-            : registryState === 'empty'
-                ? 'The registry returned zero approved artifacts. The prediction engine must remain in HOLD.'
-                : registryState === 'unavailable'
-                    ? 'The validated model registry could not be reached. No local or unapproved fallback is permitted.'
-                    : 'Checking the shared validated-model registry.'
-    } : item);
+    const readinessItems = READINESS.map((item, index) => {
+        if (index === 0) {
+            const verified = serverStatus === 'verified' && isDemoAccount;
+            const blocked = serverStatus === 'blocked' || (isAuthorized && !isDemoAccount);
+            return {
+                ...item,
+                state: verified ? 'ready' as const : blocked || serverStatus === 'unavailable' ? 'blocked' as const : 'pending' as const,
+                detail: verified
+                    ? 'The session service verified ownership and active demo status for the selected Deriv account.'
+                    : blocked
+                        ? 'A real account, missing token or unavailable verification service blocks this gate.'
+                        : 'Waiting for authenticated Deriv demo-account verification.'
+            };
+        }
+        if (index === 1) {
+            return {
+                ...item,
+                state: registryState === 'ready' ? 'ready' as const : registryState === 'empty' || registryState === 'unavailable' ? 'blocked' as const : 'pending' as const,
+                detail: registryState === 'ready'
+                    ? approvedModelCount + ' approved artifact(s) loaded. Market and contract eligibility is still checked separately.'
+                    : registryState === 'empty'
+                        ? 'The registry returned zero approved artifacts. The prediction engine must remain in HOLD.'
+                        : registryState === 'unavailable'
+                            ? 'The validated model registry could not be reached. No local or unapproved fallback is permitted.'
+                            : 'Checking the shared validated-model registry.'
+            };
+        }
+        return item;
+    });
 
     const updateRisk = (key: keyof AlphaRiskSettings, value: string) => {
         if (/^\d*(\.\d{0,2})?$/.test(value)) setRisk(current => ({ ...current, [key]: value }));
+    };
+
+    const handleStop = async () => {
+        if (!serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)) return;
+        const accessToken = OAuthTokenExchangeService.getAccessToken();
+        if (!accessToken || !activeLoginid) {
+            setStopNotice('STOP unavailable: authenticated Deriv demo authorization is missing.');
+            return;
+        }
+        setStopBusy(true);
+        setStopNotice('');
+        try {
+            const result = await stopAlphaBotServerSession(accessToken, activeLoginid, serverSession);
+            setServerSession(current => current ? {
+                ...current,
+                state: result.stopConfirmed ? 'stopped' : 'stopping',
+                stopped_at: result.stopConfirmed ? new Date().toISOString() : current.stopped_at,
+            } : current);
+            setStopNotice(result.note);
+        } catch (error) {
+            setStopNotice(error instanceof Error ? error.message : 'STOP request could not be confirmed.');
+        } finally {
+            setStopBusy(false);
+        }
     };
 
     const sections = [
@@ -95,7 +191,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     </div>
                     <div className="alpha-bot__header-status">
                         <span className="alpha-bot__status-dot" />
-                        <span>DEMO-ONLY MODE</span>
+                        <span>{isDemoAccount && serverStatus === 'verified' ? 'DEMO ACCOUNT VERIFIED' : 'DEMO-ONLY MODE'}</span>
                         <span className="alpha-bot__status-divider" />
                         <span className="alpha-bot__lock">EXECUTION LOCKED</span>
                     </div>
@@ -157,7 +253,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                                 </div>
                             ))}
                         </div>
-                        <p className="alpha-bot__panel-footnote">These are integration gates, not simulated health checks. They will change only when the corresponding service reports verified status.</p>
+                        <p className="alpha-bot__panel-footnote">These are integration gates, not simulated health checks. The demo-account gate now uses the server-verified Deriv session service; all remaining gates must pass before RUN can be enabled.</p>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--risk" id="alpha-bot-risk">

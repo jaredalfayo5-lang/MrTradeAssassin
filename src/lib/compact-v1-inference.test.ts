@@ -5,7 +5,7 @@ const registerTest = (name: string, run: () => void) => {
   if (typeof denoTest === "function") denoTest(name, run);
   else (globalThis as any).it(name, run);
 };
-function assert(condition: boolean, message: string) {
+function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 const zeros = Array(76).fill(0);
@@ -23,7 +23,8 @@ registerTest("maps binary families consistently to their contract and complement
   ] as const;
   for (const [family, bias, direction, code, barrier, predictedClass] of cases) {
     const result = inferCompactV1Contract(family, binaryWeights(bias), zeros, 1);
-    assert(result?.direction === direction && result.contractCode === code, family + " mapping mismatch");
+    assert(result !== null, family + " did not produce a contract");
+    assert(result.direction === direction && result.contractCode === code, family + " mapping mismatch");
     assert(result.barrier === barrier, family + " barrier mismatch");
     assert(result.predictedClass === predictedClass, family + " class mismatch");
     assert(Math.abs(result.probability - (bias > 0 ? 1 / (1 + Math.exp(-1)) : 1 / (1 + Math.exp(-1)))) < 1e-12,
@@ -33,13 +34,15 @@ registerTest("maps binary families consistently to their contract and complement
 
 registerTest("maps ten-class match and differs probabilities with one canonical barrier", () => {
   const match = inferCompactV1Contract("matches-differs", multiclassWeights(7), zeros, 1);
-  assert(match?.contractCode === "DIGITMATCH" && match.direction === "matches" && match.barrier === "7",
+  assert(match !== null, "expected a match contract");
+  assert(match.contractCode === "DIGITMATCH" && match.direction === "matches" && match.barrier === "7",
     "match mapping mismatch");
   assert(match.predictedClass === 7 && Math.abs(match.probability - match.probabilities[7]) < 1e-12,
     "match probability mismatch");
   const differsWeights = Array.from({ length: 10 }, () => [0, ...Array(76).fill(0)]);
   const differs = inferCompactV1Contract("matches-differs", differsWeights, zeros, 1);
-  assert(differs?.contractCode === "DIGITDIFF" && differs.direction === "differs" && differs.barrier === "0",
+  assert(differs !== null, "expected a differs contract");
+  assert(differs.contractCode === "DIGITDIFF" && differs.direction === "differs" && differs.barrier === "0",
     "differs mapping mismatch");
   assert(Math.abs(differs.probability - (1 - differs.probabilities[0])) < 1e-12,
     "differs complementary probability mismatch");

@@ -43,7 +43,10 @@ export type AlphaBotProposalResult = {
         trade_id?: string;
         status?: string;
         stake_reserved?: boolean;
+        execution_authorized?: boolean;
     } | null;
+    stakeReserved?: boolean;
+    executionAuthorized?: boolean;
 };
 
 export type AlphaBotExecutionResult = {
@@ -137,7 +140,7 @@ export async function reserveAlphaBotProposal(input: {
     if (!/^[A-Za-z0-9:_-]{16,128}$/.test(input.idempotencyKey)) {
         throw new Error('invalid_idempotency_key');
     }
-    return post<AlphaBotProposalResult>(ENDPOINTS.proposal, input.accessToken, {
+    const result = await post<AlphaBotProposalResult>(ENDPOINTS.proposal, input.accessToken, {
         action: 'reserve',
         accountId: input.accountId,
         sessionId: input.sessionId,
@@ -150,6 +153,44 @@ export async function reserveAlphaBotProposal(input: {
         modelAttestation: input.attestation,
         idempotencyKey: input.idempotencyKey,
     }, 12000);
+    const quote = result.candidate;
+    const expiryRaw = quote?.quoteExpiresAt;
+    const expiry = typeof expiryRaw === 'number'
+        ? (expiryRaw < 10_000_000_000 ? expiryRaw * 1000 : expiryRaw)
+        : typeof expiryRaw === 'string'
+            ? (Number.isFinite(Number(expiryRaw))
+                ? (Number(expiryRaw) < 10_000_000_000 ? Number(expiryRaw) * 1000 : Number(expiryRaw))
+                : Date.parse(expiryRaw))
+            : NaN;
+    const expectedValue = quote
+        ? quote.modelProbability * quote.payout - quote.askPrice
+        : NaN;
+    const reservation = result.reservation;
+    if (!quote || quote.symbol !== input.symbol || quote.family !== input.family ||
+        quote.contractType !== (input.family === 'rise-fall'
+            ? (input.direction === 'rise' ? 'CALL' : 'PUT')
+            : input.family === 'over-under'
+                ? (input.direction === 'over' ? 'DIGITOVER' : 'DIGITUNDER')
+                : input.family === 'even-odd'
+                    ? (input.direction === 'even' ? 'DIGITEVEN' : 'DIGITODD')
+                    : (input.direction === 'matches' ? 'DIGITMATCH' : 'DIGITDIFF')) ||
+        quote.direction !== input.direction || quote.stake !== input.stake ||
+        quote.currency !== input.currency || quote.duration !== 1 || quote.durationUnit !== 't' ||
+        !quote.proposalId || !Number.isFinite(quote.askPrice) || quote.askPrice <= 0 ||
+        !Number.isFinite(quote.payout) || quote.payout <= quote.askPrice ||
+        !Number.isFinite(quote.modelProbability) || quote.modelProbability <= 0 ||
+        quote.modelProbability >= 1 ||
+        Math.abs(quote.breakEvenProbability - quote.askPrice / quote.payout) > 1e-8 ||
+        Math.abs(quote.expectedValue - expectedValue) > 1e-8 ||
+        quote.requiredProbability < quote.breakEvenProbability + 0.02 - 1e-8 ||
+        quote.modelProbability < quote.requiredProbability || quote.positiveExpectedValue !== true ||
+        expectedValue <= 0 || !Number.isFinite(expiry) || expiry <= Date.now() ||
+        !reservation?.trade_id || reservation.status !== 'proposal_approved' ||
+        reservation.stake_reserved !== true || reservation.execution_authorized !== false ||
+        result.stakeReserved !== true || result.executionAuthorized !== false) {
+        throw new Error('atomic_reservation_response_failed_independent_validation');
+    }
+    return result;
 }
 
 /**

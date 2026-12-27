@@ -92,6 +92,12 @@
     &__readiness-item strong { display: block; color: #dce8df; font-size: 1.05rem; }
     &__readiness-item small { display: block; margin-top: .3rem; color: var(--ab-muted); font-size: .9rem; line-height: 1.45; }
     &__readiness-state { color: #e4b45f; font-size: .75rem; font-weight: 900; letter-spacing: .08em; }
+    &__readiness-state--ready { color: var(--ab-green); }
+    &__readiness-state--blocked { color: #ff858b; }
+    &__market-open { display: inline-flex; align-items: center; gap: .8rem; margin-top: 1.2rem; padding: .9rem 1.2rem; border: 1px solid rgba(57,255,117,.35); border-radius: .7rem; background: rgba(57,255,117,.08); color: var(--ab-green); font: inherit; font-size: .9rem; font-weight: 900; letter-spacing: .08em; cursor: pointer; }
+    &__market-open:disabled { cursor: not-allowed; opacity: .45; }
+    &__registry-status { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; padding: .9rem 1rem; border: 1px solid rgba(35,136,255,.2); border-radius: .7rem; background: rgba(35,136,255,.05); color: #9caca2; font-size: .9rem; }
+    &__registry-status strong { color: var(--ab-green-soft); font-variant-numeric: tabular-nums; }
     &__panel-footnote { margin: 1.2rem 0 0; color: #7f9085; font-size: .9rem; line-height: 1.55; }
     &__risk-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1rem; }
     &__risk-fields label { color: #aebbb2; font-size: .95rem; font-weight: 700; }

@@ -1,3 +1,5 @@
+import { buildCompactV1Features } from "../lib/compact-v1-features";
+
 /**
  * Shared validated-model inference core for Alpha Bot and market intelligence.
  * This module returns a model candidate only; it never authorizes a trade.
@@ -74,29 +76,8 @@ const softmax = (values: number[]) => {
     const total = exps.reduce((sum, value) => sum + value, 0) || 1;
     return exps.map(value => value / total);
 };
-function getDigit(quote: number, decimals: number) {
-    const text = quote.toFixed(clamp(decimals, 0, 10));
-    return Number(text[text.length - 1]);
-}
 function features(quotes: number[], index: number, decimals: number) {
-    const window = quotes.slice(index - LOOKBACK, index + 1);
-    const scale = Math.max(1e-12, window[window.length - 1]);
-    const returns = window.slice(1).map((value, i) => clamp((value - window[i]) / scale * 10000, -8, 8));
-    const result = returns.slice(-12);
-    while (result.length < 12) result.unshift(0);
-    const recent = returns.slice(-10);
-    const mean = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length);
-    const variance = recent.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, recent.length);
-    // Keep inference feature ordering identical to the trained registry artifact.
-    const lagDigits = window.slice(-5).map(value => getDigit(value, decimals));
-    while (lagDigits.length < 5) lagDigits.unshift(0);
-    const digitOneHot = lagDigits.flatMap(digit => Array.from({ length: 10 }, (_, value) => digit === value ? 1 : 0));
-    const digitCounts = Array(10).fill(0);
-    for (const value of window) digitCounts[getDigit(value, decimals)]++;
-    const digitFrequencies = digitCounts.map(count => count / window.length);
-    const high = Math.max(...window), low = Math.min(...window);
-    const range = Math.max(1e-12, high - low);
-    return [...result, mean, Math.sqrt(variance), (window[window.length - 1] - low) / range, ...digitOneHot, ...digitFrequencies, (window[window.length - 1] - window[0]) / scale * 1000];
+    return buildCompactV1Features(quotes.slice(index - LOOKBACK, index + 1), decimals);
 }
 function predictSoftmax(weights: number[][], x: number[], temperature = 1) {
     return softmax(weights.map(row => (row[0] + x.reduce((sum, value, i) => sum + value * row[i + 1], 0)) / temperature));

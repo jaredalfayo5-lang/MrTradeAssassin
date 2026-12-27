@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
-import { getAlphaBotSessionStatus, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
+import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -72,6 +72,10 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             }
             try {
                 let session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                if (session?.state === 'running') {
+                    const heartbeatAccepted = await heartbeatAlphaBotServerSession(accessToken, activeLoginid, session.id);
+                    if (!heartbeatAccepted) session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                }
                 if (session?.state === 'stopping') {
                     const stopResult = await stopAlphaBotServerSession(accessToken, activeLoginid, session);
                     if (stopResult.stopConfirmed) {

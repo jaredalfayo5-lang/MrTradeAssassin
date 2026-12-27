@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { compareSequentialBaselines } from "./baseline-comparison.ts";
 import { compareRiseFallBaselinesWithTies } from "./rise-fall-baseline.ts";
 import { buildOneTickSampleIndices } from "./sample-alignment.ts";
+import { evaluateWalkForwardGate } from "./validation-gate.ts";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -208,13 +209,13 @@ function walkForward(samples:{x:number[],y:number,index:number}[],family:string,
     const strongestBaselineLogLoss=Math.min(metrics.baselineLogLoss,challengerBaselines.rollingFrequency.logLoss,challengerBaselines.markovTransition.logLoss);
     folds.push({...metrics,challengerBaselines,strongestBaselineAccuracy,strongestBaselineBrier,strongestBaselineLogLoss,trainCount:train.length,temperature});
   }
-  if(folds.length!==3)return {passed:false,folds,reason:"insufficient_walk_forward_folds"};
-  const avg=(k:string)=>folds.reduce((s,f)=>s+f[k],0)/folds.length;
-  const brierImproved=folds.filter(f=>f.brier<f.strongestBaselineBrier*0.98).length;
-  const logLossImproved=folds.filter(f=>f.logLoss<f.strongestBaselineLogLoss).length;
-  const accuracyImproved=avg("accuracy")>=avg("strongestBaselineAccuracy")+0.01;
-  const passed=brierImproved>=2 && logLossImproved>=2 && accuracyImproved;
-  return {passed,folds,meanAccuracy:avg("accuracy"),meanBaselineAccuracy:avg("baselineAccuracy"),meanStrongestBaselineAccuracy:avg("strongestBaselineAccuracy"),meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),meanBaselineLogLoss:avg("baselineLogLoss"),meanStrongestBaselineBrier:avg("strongestBaselineBrier"),meanStrongestBaselineLogLoss:avg("strongestBaselineLogLoss"),baseline_comparison:family==="rise-fall"?"constant_prevalence_vs_tie_aware_rolling_frequency_vs_three_state_markov_transition":"constant_prevalence_vs_rolling_frequency_vs_markov_transition",brierImprovedFolds:brierImproved,logLossImprovedFolds:logLossImproved,accuracyImproved,reason:passed?"passed":"did_not_beat_baseline_consistently"};
+  const avg=(k:string)=>folds.reduce((s,f)=>s+f[k],0)/Math.max(1,folds.length);
+  const gate=evaluateWalkForwardGate(folds.map(f=>({
+    brier:f.brier,strongestBaselineBrier:f.strongestBaselineBrier,
+    logLoss:f.logLoss,strongestBaselineLogLoss:f.strongestBaselineLogLoss,
+    accuracy:f.accuracy,strongestBaselineAccuracy:f.strongestBaselineAccuracy,
+  })),3);
+  return {passed:gate.passed,folds,meanAccuracy:gate.meanAccuracy,meanBaselineAccuracy:avg("baselineAccuracy"),meanStrongestBaselineAccuracy:gate.meanStrongestBaselineAccuracy,meanBrier:avg("brier"),meanBaselineBrier:avg("baselineBrier"),meanLogLoss:avg("logLoss"),meanBaselineLogLoss:avg("baselineLogLoss"),meanStrongestBaselineBrier:avg("strongestBaselineBrier"),meanStrongestBaselineLogLoss:avg("strongestBaselineLogLoss"),baseline_comparison:family==="rise-fall"?"constant_prevalence_vs_tie_aware_rolling_frequency_vs_three_state_markov_transition":"constant_prevalence_vs_rolling_frequency_vs_markov_transition",brierImprovedFolds:gate.brierImprovedFolds,logLossImprovedFolds:gate.logLossImprovedFolds,accuracyImproved:gate.accuracyImproved,reason:gate.reason};
 }
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return Response.json({error:"method_not_allowed"},{status:405});

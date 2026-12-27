@@ -1,4 +1,4 @@
-import { buildOneTickSampleIndices } from "./sample-alignment";
+import { buildOneTickSampleIndices } from "./sample-alignment.ts";
 
 const registerTest = (name: string, run: () => void) => {
   const denoTest = (globalThis as any).Deno?.test;

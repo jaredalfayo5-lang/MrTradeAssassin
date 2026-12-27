@@ -68,11 +68,14 @@ begin
            or v_existing.stake <> p_stake
            or v_existing.currency <> p_currency
            or (v_existing.metadata->>'model_probability')::numeric is distinct from p_model_probability
+           or (v_existing.metadata->>'model_version') is distinct from p_model_version
            or (v_existing.metadata->>'barrier') is distinct from p_barrier then
             raise exception 'Idempotency key already used with different trade parameters';
         end if;
         return jsonb_build_object('created', false, 'trade_id', v_existing.id,
-                                  'status', v_existing.status, 'stake_reserved', true);
+                                  'status', v_existing.status,
+                                  'stake_reserved', v_existing.status in
+                                    ('proposal_approved', 'purchase_pending', 'purchase_unknown', 'open'));
     end if;
 
     if v_session.environment <> 'demo' or v_session.state <> 'running'

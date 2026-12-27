@@ -16,6 +16,7 @@ registerTest("Rise/Fall Markov baseline retains unchanged ticks as a third state
   const result = compareRiseFallBaselinesWithTies(
     [1, 2, 3, 4, 5, 6],
     [100, 101, 101, 100, 100, 101],
+    0,
     [4],
     3,
   );
@@ -31,6 +32,7 @@ registerTest("Rise/Fall baseline resets its transition and rolling histories acr
   const result = compareRiseFallBaselinesWithTies(
     [1, 2, 3, 4, 5, 100, 101],
     [100, 101, 101, 100, 100, 101, 102],
+    0,
     [5],
     3,
   );
@@ -49,8 +51,8 @@ registerTest("Rise/Fall test forecasts do not inspect outcomes after their targe
 
 registerTest("Rise/Fall tie-aware baseline rejects tie targets and invalid chronology", () => {
   let rejectedTie = false, rejectedEpochs = false;
-  try { compareRiseFallBaselinesWithTies([1, 2, 3], [100, 100, 101], [0], 3); } catch { rejectedTie = true; }
-  try { compareRiseFallBaselinesWithTies([1, 3, 2], [100, 101, 102], [1], 3); } catch { rejectedEpochs = true; }
+  try { compareRiseFallBaselinesWithTies([1, 2, 3], [100, 100, 101], 0, [0], 3); } catch { rejectedTie = true; }
+  try { compareRiseFallBaselinesWithTies([1, 3, 2], [100, 101, 102], 0, [1], 3); } catch { rejectedEpochs = true; }
   assert(rejectedTie, "tie targets cannot enter binary Rise/Fall scoring");
   assert(rejectedEpochs, "non-monotonic epochs must be rejected");
 });

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
-import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
+import { getAlphaBotSessionStatus, getAlphaBotOutstandingTrades, heartbeatAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
+import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -72,6 +73,26 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             }
             try {
                 let session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                // Rehydrate the durable ledger after reload/device reconnect. Process a
+                // bounded batch sequentially; the reconcile endpoint never submits buys.
+                if (session) {
+                    const outstanding = await getAlphaBotOutstandingTrades(accessToken, activeLoginid);
+                    for (const trade of outstanding.slice(0, 5)) {
+                        if (!mounted) return;
+                        try {
+                            await reconcileAlphaBotDemoTrade({
+                                accessToken,
+                                accountId: activeLoginid,
+                                tradeId: trade.tradeId,
+                            });
+                        } catch {
+                            // Keep unresolved ledger rows visible to the next recovery pass.
+                        }
+                    }
+                    if (outstanding.length > 0) {
+                        session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                    }
+                }
                 if (session?.state === 'running') {
                     const heartbeatAccepted = await heartbeatAlphaBotServerSession(accessToken, activeLoginid, session.id);
                     if (!heartbeatAccepted) session = await getAlphaBotSessionStatus(accessToken, activeLoginid);

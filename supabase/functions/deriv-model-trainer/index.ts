@@ -14,7 +14,7 @@ const VERSION = "walkforward-logistic-v15-contiguous-one-tick-tie-aware-rise-fal
 const TRAINING_TICK_LIMIT = 20000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
-const RUNTIME_FEATURE_SCHEMA_READY = true;
+const RUNTIME_FEATURE_SCHEMA_READY = false;
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {

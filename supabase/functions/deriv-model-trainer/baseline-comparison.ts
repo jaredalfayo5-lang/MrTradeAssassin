@@ -12,7 +12,7 @@ function scoreForecasts(actual: number[], forecasts: number[][]): BaselineMetric
     if (probabilities.indexOf(Math.max(...probabilities)) === target) correct++;
     for (let c = 0; c < probabilities.length; c++) {
       const error = probabilities[c] - (target === c ? 1 : 0);
-      brier += error * error / probabilities.length;
+      brier += error * error / (probabilities.length === 2 ? 1 : probabilities.length);
     }
     logLoss -= Math.log(Math.max(1e-12, probabilities[target]));
   }

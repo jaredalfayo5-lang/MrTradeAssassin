@@ -1,10 +1,4 @@
-export type RuntimeFeatureSchema = {
-  features?: number;
-  feature_version?: string;
-  horizon?: number;
-  decimals?: number;
-  pip_size?: number;
-};
+export type RuntimeFeatureSchema = Record<string, unknown>;
 
 export function isRuntimeFeatureSchemaCompatible(
   schema: RuntimeFeatureSchema | null | undefined,

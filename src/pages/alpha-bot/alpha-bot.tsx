@@ -145,6 +145,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     });
 
     const riskErrors = validateAlphaRiskSettings(risk);
+    const hasActiveSession = !!serverSession && ['running', 'paused', 'stopping'].includes(serverSession.state);
     const readinessItems = READINESS.map((item, index) => {
         if (index === 0) {
             const verified = serverStatus === 'verified' && isDemoAccount;
@@ -294,7 +295,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         <p>Alpha Bot is being integrated in guarded stages. Market analysis and trade execution remain disabled until the validated intelligence, demo authorization and independent risk services are connected.</p>
                         <div className="alpha-bot__actions">
                             <button className="alpha-bot__run" type="button" disabled title="Unavailable until all server-side readiness checks pass"><span>▶</span> RUN</button>
-                            <button className="alpha-bot__stop" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || !!serverSession && ['running', 'paused', 'stopping'].includes(serverSession.state)} title="Creates a server-verified demo session and persists risk limits; it does not enable trading"><span>＋</span> {startBusy ? 'INITIALIZING…' : 'INITIALIZE DEMO SESSION'}</button>
+                            <button className="alpha-bot__stop" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Creates a server-verified demo session and persists risk limits; it does not enable trading"><span>＋</span> {startBusy ? 'INITIALIZING…' : 'INITIALIZE DEMO SESSION'}</button>
                             <button className="alpha-bot__stop" type="button" onClick={() => void handleStop()} disabled={stopBusy || !serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)} title="STOP blocks new purchases and waits for contract reconciliation"><span>■</span> {stopBusy ? 'STOPPING…' : 'STOP'}</button>
                             <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : 'RUN remains locked until all server-side execution gates pass.')}</span>
                         </div>
@@ -340,13 +341,13 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             <span className="alpha-bot__pill">USER CONTROLLED</span>
                         </div>
                         <div className="alpha-bot__risk-fields">
-                            <label>Session stop loss <div><input inputMode="decimal" value={risk.stopLoss} onChange={event => updateRisk('stopLoss', event.target.value)} /><span>account currency</span></div></label>
-                            <label>Target profit <div><input inputMode="decimal" value={risk.targetProfit} onChange={event => updateRisk('targetProfit', event.target.value)} /><span>account currency</span></div></label>
-                            <label>Maximum stake / trade <div><input inputMode="decimal" value={risk.maxStake} onChange={event => updateRisk('maxStake', event.target.value)} /><span>account currency</span></div></label>
-                            <label>Maximum combined exposure <div><input inputMode="decimal" value={risk.maxExposure} onChange={event => updateRisk('maxExposure', event.target.value)} /><span>account currency</span></div></label>
+                            <label>Session stop loss <div><input inputMode="decimal" value={risk.stopLoss} onChange={event => updateRisk('stopLoss', event.target.value)} disabled={hasActiveSession} /><span>account currency</span></div></label>
+                            <label>Target profit <div><input inputMode="decimal" value={risk.targetProfit} onChange={event => updateRisk('targetProfit', event.target.value)} disabled={hasActiveSession} /><span>account currency</span></div></label>
+                            <label>Maximum stake / trade <div><input inputMode="decimal" value={risk.maxStake} onChange={event => updateRisk('maxStake', event.target.value)} disabled={hasActiveSession} /><span>account currency</span></div></label>
+                            <label>Maximum combined exposure <div><input inputMode="decimal" value={risk.maxExposure} onChange={event => updateRisk('maxExposure', event.target.value)} disabled={hasActiveSession} /><span>account currency</span></div></label>
                         </div>
                         {riskErrors.length > 0 && <ul className="alpha-bot__risk-errors">{riskErrors.map(error => <li key={error}>{error}</li>)}</ul>}
-                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are sent to the server when you initialize a verified demo session. They are enforced at session creation; trade execution remains locked.</div>
+                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are sent to the server when you initialize a verified demo session. They are enforced at session creation; trade execution remains locked. Inputs are locked while a session is active—STOP and confirm reconciliation before changing limits.</div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--markets" id="alpha-bot-markets">

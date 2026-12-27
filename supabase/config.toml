@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.alpha-bot-inference]
 verify_jwt = false
+
+[functions.alpha-bot-reconcile]
+verify_jwt = false

@@ -32,6 +32,86 @@ const completedCandidates = new Set<string>();
 const MAX_RECOMMENDATION_AGE_MS = 15_000;
 const MAX_CANDIDATE_AGE_MS = 25_000;
 
+export type AlphaBotOpportunityEvaluation = {
+    symbol: string;
+    family: AlphaBotContractFamily;
+    contractType: string;
+    status: 'model_candidate' | 'held' | 'skipped';
+    probability?: number;
+    modelVersion?: string;
+    reason: string;
+};
+
+/**
+ * Read-only model evaluation. This path requests signed inference only:
+ * it never reserves a proposal, changes exposure, or submits a purchase.
+ */
+export async function evaluateAlphaBotOpportunities(input: {
+    accessToken: string;
+    accountId: string;
+    session: AlphaBotServerSession;
+    recommendations: TradeRecommendation[];
+    now?: number;
+}): Promise<AlphaBotOpportunityEvaluation[]> {
+    const now = input.now ?? Date.now();
+    const session = input.session;
+    if (session.environment !== 'demo' || session.state !== 'running') return [];
+    const heartbeat = Date.parse(String(session.heartbeat_at ?? ''));
+    if (!Number.isFinite(heartbeat) || now - heartbeat > 60_000 || heartbeat > now + 5_000) return [];
+    if (session.realized_pnl <= -session.stop_loss || session.realized_pnl >= session.target_profit) return [];
+
+    const seen = new Set<string>();
+    const recommendations = [...input.recommendations]
+        .filter(item => item.qualified === true &&
+            Number.isFinite(item.generatedAt) &&
+            item.generatedAt <= now + 5_000 &&
+            now - item.generatedAt <= MAX_RECOMMENDATION_AGE_MS &&
+            CONTRACT_FAMILY[item.contractType] !== undefined)
+        .sort((a, b) => b.score - a.score);
+    const results: AlphaBotOpportunityEvaluation[] = [];
+
+    for (const recommendation of recommendations) {
+        const family = CONTRACT_FAMILY[recommendation.contractType];
+        const key = recommendation.symbol + ':' + family;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (session.max_combined_exposure - session.open_exposure <= 0) {
+            results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
+                status: 'skipped', reason: 'Session exposure limit is fully used.' });
+            continue;
+        }
+        try {
+            const candidate = await requestAlphaBotInference({
+                accessToken: input.accessToken,
+                accountId: input.accountId,
+                sessionId: session.id,
+                symbol: recommendation.symbol,
+                family,
+            });
+            if (!candidate) {
+                results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
+                    status: 'held', reason: 'The validated model returned HOLD.' });
+                continue;
+            }
+            if (candidate.sessionId !== session.id || candidate.symbol !== recommendation.symbol ||
+                candidate.family !== family || candidate.contractType !== recommendation.contractType ||
+                !candidate.attestation || !candidateIsFresh(candidate.issuedAt, now) ||
+                !Number.isFinite(candidate.probability) || candidate.probability < 0 || candidate.probability > 1) {
+                results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
+                    status: 'held', reason: 'The signed model response failed contract, session, or freshness validation.' });
+                continue;
+            }
+            results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
+                status: 'model_candidate', probability: candidate.probability,
+                modelVersion: candidate.modelVersion, reason: 'Fresh signed model inference. Proposal, payout, expected value and risk checks have not run.' });
+        } catch (error) {
+            results.push({ symbol: recommendation.symbol, family, contractType: recommendation.contractType,
+                status: 'held', reason: error instanceof Error ? error.message : 'Model evaluation unavailable.' });
+        }
+    }
+    return results;
+}
+
 async function makeIdempotencyKey(attestation: string): Promise<string> {
     // Web Crypto is available in browsers and modern runtimes, but some Jest
     // jsdom environments do not expose SubtleCrypto. Keep the production

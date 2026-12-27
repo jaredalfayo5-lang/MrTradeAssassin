@@ -139,7 +139,7 @@ Deno.serve(async (req: Request) => {
             retryAllowed: false, executionAuthorized: false }, 202, corsOrigin);
         }
         const statementResponse = await wsRequest(ws, {
-          statement: 1, action_type: "buy", description: 1, limit: 100,
+          statement: 1, action_type: "buy", description: 1, limit: 999,
           date_from: Math.max(0, Math.floor(requestedAt / 1000) - 3),
         }, 44022, "statement");
         const statement = statementResponse.statement as JsonRecord | undefined;

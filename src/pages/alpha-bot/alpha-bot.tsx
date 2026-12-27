@@ -146,6 +146,10 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
 
     const riskErrors = validateAlphaRiskSettings(risk);
     const hasActiveSession = !!serverSession && ['running', 'paused', 'stopping'].includes(serverSession.state);
+    const settledTrades = (serverSession?.recentTrades ?? []).filter(trade => ['won', 'lost', 'sold'].includes(trade.status));
+    const winRate = settledTrades.length > 0
+        ? Math.round((settledTrades.filter(trade => trade.status === 'won').length / settledTrades.length) * 100)
+        : null;
     const readinessItems = READINESS.map((item, index) => {
         if (index === 0) {
             const verified = serverStatus === 'verified' && isDemoAccount;
@@ -312,7 +316,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
 
                 <section className="alpha-bot__metrics" aria-label="Trading statistics">
                     <article className="alpha-bot__metric"><span>SESSION P/L</span><strong>{serverSession ? formatMoney(Number(serverSession.realized_pnl), serverSession.currency) : '—'}</strong><small>{serverSession ? 'Verified server-side session result' : serverStatus === 'verified' ? 'No active session' : 'Awaiting verified session data'}</small></article>
-                    <article className="alpha-bot__metric"><span>WIN RATE</span><strong>—</strong><small>Awaiting verified settlement history</small></article>
+                    <article className="alpha-bot__metric"><span>WIN RATE</span><strong>{winRate === null ? '—' : winRate + '%'}</strong><small>{settledTrades.length > 0 ? settledTrades.length + ' settled ledger trades' : 'Awaiting verified settlements'}</small></article>
                     <article className="alpha-bot__metric"><span>SESSION STATE</span><strong>{serverSession?.state?.toUpperCase() || '—'}</strong><small>{serverSession ? 'Server-confirmed demo session' : 'No active session'}</small></article>
                     <article className="alpha-bot__metric"><span>OPEN EXPOSURE</span><strong>{serverSession ? formatMoney(Number(serverSession.open_exposure), serverSession.currency) : '—'}</strong><small>{serverSession ? 'Includes reserved and open stake' : 'No verified account exposure data'}</small></article>
                 </section>
@@ -412,8 +416,45 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--history" id="alpha-bot-history">
-                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">AUDIT LEDGER</span><h3>Recent activity</h3></div><span className="alpha-bot__pill">0 RECORDS</span></div>
-                        <div className="alpha-bot__empty-history"><span>⌗</span><strong>No activity recorded</strong><p>Predictions, rejections, executions and settlements will be recorded here after the event ledger is connected.</p></div>
+                        <div className="alpha-bot__panel-heading">
+                            <div><span className="alpha-bot__eyebrow">AUDIT LEDGER</span><h3>Recent activity</h3></div>
+                            <span className="alpha-bot__pill">{(serverSession?.recentTrades?.length ?? 0) + (serverSession?.recentEvents?.length ?? 0)} RECORDS</span>
+                        </div>
+                        {serverSession ? (
+                            <>
+                                {(serverSession.recentTrades?.length ?? 0) > 0 && (
+                                    <div className="alpha-bot__candidate-list">
+                                        <strong>Trade ledger</strong>
+                                        {serverSession.recentTrades?.map(trade => (
+                                            <article className="alpha-bot__candidate" key={trade.id}>
+                                                <div><strong>{trade.symbol} · {trade.contract_type}</strong><small>{new Date(trade.created_at).toLocaleString()}</small></div>
+                                                <div className="alpha-bot__candidate-meta">
+                                                    <b>{trade.status.toUpperCase()}</b>
+                                                    <span>{formatMoney(Number(trade.stake), trade.currency)} stake</span>
+                                                    <strong>{trade.profit === null ? '—' : formatMoney(Number(trade.profit), trade.currency)}</strong>
+                                                </div>
+                                            </article>
+                                        ))}
+                                    </div>
+                                )}
+                                {(serverSession.recentEvents?.length ?? 0) > 0 && (
+                                    <div className="alpha-bot__candidate-list">
+                                        <strong>Session events</strong>
+                                        {serverSession.recentEvents?.map(event => (
+                                            <article className="alpha-bot__candidate" key={event.id}>
+                                                <div><strong>{event.event_type.replace(/_/g, ' ').toUpperCase()}</strong><small>{new Date(event.created_at).toLocaleString()}</small></div>
+                                                <div className="alpha-bot__candidate-meta"><b>{event.severity.toUpperCase()}</b></div>
+                                            </article>
+                                        ))}
+                                    </div>
+                                )}
+                                {(serverSession.recentTrades?.length ?? 0) === 0 && (serverSession.recentEvents?.length ?? 0) === 0 && (
+                                    <div className="alpha-bot__empty-history"><span>⌗</span><strong>No activity recorded</strong><p>The verified server ledger has no trade or session events for this session yet.</p></div>
+                                )}
+                            </>
+                        ) : (
+                            <div className="alpha-bot__empty-history"><span>⌗</span><strong>Ledger unavailable</strong><p>Connect and verify a Deriv demo account to retrieve account-scoped session history.</p></div>
+                        )}
                     </article>
                 </section>
 

@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { validateContiguousTickWindow } from "./tick-window-validation.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -90,7 +91,9 @@ async function getMarketTicks(symbol:string):Promise<{quotes:number[];decimals:n
     const prices=Array.isArray(data?.prices)?data!.prices.map(Number):[];
     const times=Array.isArray(data?.times)?data!.times.map(Number):[];
     if(prices.length<MIN_TICKS||prices.length!==times.length||prices.some(v=>!Number.isFinite(v)||v<=0)||
-       times.some((v,i)=>!Number.isFinite(v)||(i>0&&v<times[i-1])))throw new Error("insufficient_or_invalid_tick_history");
+       times.some((v,i)=>!Number.isFinite(v)||(i>0&&v<=times[i-1])))throw new Error("insufficient_or_invalid_tick_history");
+    const tickWindow=validateContiguousTickWindow(times,MIN_TICKS);
+    if(!tickWindow.valid)throw new Error("non_contiguous_inference_tick_window:"+tickWindow.reason);
     const latestEpoch=times[times.length-1];
     const tickAgeSeconds=Date.now()/1000-latestEpoch;
     if(tickAgeSeconds < -3 || tickAgeSeconds > 30)throw new Error("market_tick_data_stale");

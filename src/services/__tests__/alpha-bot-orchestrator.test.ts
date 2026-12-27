@@ -73,6 +73,34 @@ describe('Alpha Bot read-only opportunity evaluation', () => {
         (requestAlphaBotInference as jest.Mock).mockResolvedValue({ ...candidate });
     });
 
+    it('does not evaluate unless the server session is active demo with a fresh heartbeat', async () => {
+        const result = await evaluateAlphaBotOpportunities({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session: { ...session, state: 'stopped' },
+            recommendations: [{ ...recommendation, qualified: true }],
+            now,
+        });
+        expect(result).toEqual([]);
+        expect(requestAlphaBotInference).not.toHaveBeenCalled();
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('does not request inference when the session has no exposure capacity', async () => {
+        const result = await evaluateAlphaBotOpportunities({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session: { ...session, open_exposure: 10 },
+            recommendations: [{ ...recommendation, qualified: true }],
+            now,
+        });
+        expect(result[0].status).toBe('skipped');
+        expect(requestAlphaBotInference).not.toHaveBeenCalled();
+        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
     it('evaluates fresh qualified opportunities without reserving or purchasing', async () => {
         const result = await evaluateAlphaBotOpportunities({
             accessToken: 'deriv-demo-token-valid-length-12345',

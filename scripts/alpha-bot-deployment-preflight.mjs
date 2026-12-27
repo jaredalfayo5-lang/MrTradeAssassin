@@ -16,6 +16,9 @@ const requiredFiles = [
   "supabase/functions/alpha-bot-reconcile/index.ts",
   "supabase/functions/alpha-bot-execute/index.ts",
   "supabase/functions/deriv-model-trainer/index.ts",
+  "supabase/functions/shared/compact-v1-features.ts",
+  "supabase/functions/shared/model-calibration.ts",
+  "supabase/functions/shared/compact-v1-inference.ts",
   "src/pages/alpha-bot/alpha-bot.tsx",
 ];
 const errors = [];

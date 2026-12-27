@@ -21,6 +21,10 @@ export type AlphaBotServerSession = {
 
 type SessionResponse = {
     session?: AlphaBotServerSession | null;
+    sessionId?: string;
+    currency?: string;
+    environment?: 'demo';
+    executionEnabled?: boolean;
     outstandingTrades?: Array<{ tradeId: string; status: 'purchase_pending' | 'purchase_unknown' | 'open' }>;
     reconciliationRequired?: boolean;
     stopRequested?: boolean;
@@ -55,6 +59,41 @@ async function requestSession(
     return payload;
 }
 
+/**
+ * Creates a server-authoritative demo session with the user's risk limits.
+ * The endpoint deliberately returns executionEnabled=false: session creation
+ * alone never authorizes a purchase.
+ */
+export async function startAlphaBotServerSession(
+    accessToken: string,
+    accountId: string,
+    risk: { stopLoss: number; targetProfit: number; maxStake: number; maxCombinedExposure: number },
+    currency: string
+): Promise<{ sessionId: string; currency: string; executionEnabled: false }> {
+    if (!accountId || accountId.length > 64) throw new Error('A verified Deriv demo account is required.');
+    if (![risk.stopLoss, risk.targetProfit, risk.maxStake, risk.maxCombinedExposure].every(value => Number.isFinite(value) && value > 0) ||
+        risk.maxStake > risk.maxCombinedExposure) {
+        throw new Error('Invalid Alpha Bot risk limits.');
+    }
+    if (!/^[A-Z]{3,8}$/.test(currency)) throw new Error('A verified account currency is required.');
+    const payload = await requestSession(accessToken, {
+        action: 'start',
+        accountId,
+        stopLoss: risk.stopLoss,
+        targetProfit: risk.targetProfit,
+        maxStake: risk.maxStake,
+        maxCombinedExposure: risk.maxCombinedExposure,
+        currency,
+    });
+    if (payload.environment !== 'demo' || payload.executionEnabled !== false ||
+        typeof payload.sessionId !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.sessionId) ||
+        payload.currency !== currency) {
+        throw new Error('The server did not confirm a safe demo-only session.');
+    }
+    return { sessionId: payload.sessionId, currency: payload.currency, executionEnabled: false };
+}
+
 /** Read-only server verification; a successful response confirms this token owns the selected active demo account. */
 export async function getAlphaBotSessionStatus(
     accessToken: string,
@@ -74,11 +113,7 @@ export async function heartbeatAlphaBotServerSession(
     accountId: string,
     sessionId: string
 ): Promise<boolean> {
-    const payload = await requestSession(accessToken, {
-        action: 'heartbeat',
-        accountId,
-        sessionId,
-    });
+    const payload = await requestSession(accessToken, { action: 'heartbeat', accountId, sessionId });
     return payload.state === 'running';
 }
 
@@ -90,10 +125,7 @@ export async function stopAlphaBotServerSession(
 ): Promise<{ state: string; stopConfirmed: boolean; note: string }> {
     if (session.state === 'running' || session.state === 'paused') {
         const stopped = await requestSession(accessToken, {
-            action: 'stop',
-            accountId,
-            sessionId: session.id,
-            reason: 'user_requested',
+            action: 'stop', accountId, sessionId: session.id, reason: 'user_requested',
         });
         if (stopped.stopRequested !== true) {
             throw new Error(stopped.note || 'The server did not confirm the STOP request.');
@@ -101,12 +133,7 @@ export async function stopAlphaBotServerSession(
     } else if (session.state !== 'stopping') {
         throw new Error('There is no active session to stop.');
     }
-
-    const confirmed = await requestSession(accessToken, {
-        action: 'confirm_stop',
-        accountId,
-        sessionId: session.id,
-    });
+    const confirmed = await requestSession(accessToken, { action: 'confirm_stop', accountId, sessionId: session.id });
     return {
         state: confirmed.state || (confirmed.stopConfirmed ? 'stopped' : 'stopping'),
         stopConfirmed: confirmed.stopConfirmed === true,

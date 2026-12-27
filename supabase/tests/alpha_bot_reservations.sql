@@ -570,6 +570,49 @@ begin
     perform public.alpha_bot_settle_trade(
         v_account_key, v_trade_id, 'won', 1, '900000888'
     );
+
+    -- A Deriv contract ID already attached to another ledger row must never
+    -- be attached to a second reservation, even during ambiguous recovery.
+    declare
+        v_other_account text := repeat('9', 64);
+        v_other_session uuid;
+        v_other_trade uuid;
+    begin
+        insert into public.alpha_bot_sessions(
+            account_key, environment, state, currency, stop_loss, target_profit,
+            max_stake, max_combined_exposure, heartbeat_at
+        ) values (
+            v_other_account, 'demo', 'running', 'USD', 20, 30, 10, 20, now()
+        ) returning id into v_other_session;
+
+        v_result := public.alpha_bot_reserve_purchase(
+            v_other_account, v_other_session, 'alpha-recovery-duplicate-contract-0001', 'R_10',
+            'rise-fall', 'CALL', 'proposal-recovery-duplicate-0001', 5, 5, 9, 2.2,
+            'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+        );
+        v_other_trade := (v_result->>'trade_id')::uuid;
+        perform public.alpha_bot_mark_purchase_pending(v_other_account, v_other_trade);
+        perform public.alpha_bot_record_purchase_outcome(
+            v_other_account, v_other_trade, 'purchase_unknown', null, null
+        );
+
+        begin
+            perform public.alpha_bot_record_purchase_outcome(
+                v_other_account, v_other_trade, 'open', '900000888', 4.99
+            );
+            raise exception 'Ambiguous recovery reused a Deriv contract ID already assigned to another trade';
+        exception when unique_violation then
+            null;
+        end;
+
+        select status into v_status
+          from public.alpha_bot_trades where id = v_other_trade;
+        select open_exposure into v_exposure
+          from public.alpha_bot_sessions where id = v_other_session;
+        if v_status <> 'purchase_unknown' or v_exposure <> 5 then
+            raise exception 'Duplicate contract ID collision changed trade state or released exposure';
+        end if;
+    end;
 end;
 $recovery_validation$;
 

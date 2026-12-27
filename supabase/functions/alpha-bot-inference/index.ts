@@ -27,11 +27,6 @@ const json = (body: unknown, status = 200, origin = "") => new Response(JSON.str
     "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" },
 });
 const clamp = (v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
-const sigmoid=(v:number)=>1/(1+Math.exp(-clamp(v,-20,20)));
-function softmax(values:number[]) {
-  const max=Math.max(...values), exps=values.map(v=>Math.exp(clamp(v-max,-30,0))), total=exps.reduce((a,b)=>a+b,0)||1;
-  return exps.map(v=>v/total);
-}
 function digit(quote:number,decimals:number) {
   const value=quote.toFixed(decimals);
   return Number(value[value.length-1]);

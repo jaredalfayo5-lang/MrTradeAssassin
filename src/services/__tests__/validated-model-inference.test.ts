@@ -3,7 +3,7 @@ import { MIN_LIVE_TICKS, predictWithAI, setValidatedModels } from '../validated-
 const validRegistryModel = (overrides: Record<string, unknown> = {}) => ({
     model_name: 'rise-fall:R_100',
     model_version: 'walk-forward-v1',
-    feature_schema: { features: 76, feature_version: 'compact-v1', horizon: 1 },
+    feature_schema: { features: 76, feature_version: 'compact-v1', horizon: 1, decimals: 2 },
     validation_summary: { passed: true, meanAccuracy: 0.61, meanBrier: 0.19 },
     artifact: {
         family: 'rise-fall',
@@ -30,6 +30,13 @@ describe('validated model inference service', () => {
 
     it('rejects incompatible feature schemas', () => {
         setValidatedModels([validRegistryModel({ feature_schema: { features: 75, feature_version: 'compact-v1', horizon: 1 } })]);
+        expect(predictWithAI('R_100', 'rise-fall', quotes, 2)).toBeNull();
+    });
+
+    it('rejects registry artifacts trained with a different quote precision', () => {
+        setValidatedModels([validRegistryModel({ feature_schema: { features: 76, feature_version: 'compact-v1', horizon: 1, decimals: 3 } })]);
+        expect(predictWithAI('R_100', 'rise-fall', quotes, 2)).toBeNull();
+        setValidatedModels([validRegistryModel({ feature_schema: { features: 76, feature_version: 'compact-v1', horizon: 1 } })]);
         expect(predictWithAI('R_100', 'rise-fall', quotes, 2)).toBeNull();
     });
 

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
 import './alpha-bot.scss';
 
@@ -17,9 +18,29 @@ const READINESS: ReadinessItem[] = [
     { title: 'Idempotent execution and reconciliation', detail: 'Ambiguous purchase outcomes must be reconciled before any retry.', state: 'pending' },
 ];
 
-const AlphaBot = () => {
+type AlphaBotProps = { onOpenMarketScanner?: () => void };
+
+type RegistryState = 'checking' | 'ready' | 'empty' | 'unavailable';
+
+const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [risk, setRisk] = useState<AlphaRiskSettings>(DEFAULT_ALPHA_RISK_SETTINGS);
     const [activeSection, setActiveSection] = useState('overview');
+    const [registryState, setRegistryState] = useState<RegistryState>('checking');
+    const [approvedModelCount, setApprovedModelCount] = useState(0);
+
+    useEffect(() => {
+        let mounted = true;
+        loadValidatedSuperAIModels()
+            .then(count => {
+                if (!mounted) return;
+                setApprovedModelCount(count);
+                setRegistryState(count > 0 ? 'ready' : 'empty');
+            })
+            .catch(() => {
+                if (mounted) setRegistryState('unavailable');
+            });
+        return () => { mounted = false; };
+    }, []);
     const [noticePreferences, setNoticePreferences] = useState({
         voice: true,
         tradeOpened: true,
@@ -29,6 +50,17 @@ const AlphaBot = () => {
     });
 
     const riskErrors = validateAlphaRiskSettings(risk);
+    const readinessItems = READINESS.map((item, index) => index === 1 ? {
+        ...item,
+        state: registryState === 'ready' ? 'ready' as const : registryState === 'empty' || registryState === 'unavailable' ? 'blocked' as const : 'pending' as const,
+        detail: registryState === 'ready'
+            ? approvedModelCount + ' approved artifact(s) loaded. Market and contract eligibility is still checked separately.'
+            : registryState === 'empty'
+                ? 'The registry returned zero approved artifacts. The prediction engine must remain in HOLD.'
+                : registryState === 'unavailable'
+                    ? 'The validated model registry could not be reached. No local or unapproved fallback is permitted.'
+                    : 'Checking the shared validated-model registry.'
+    } : item);
 
     const updateRisk = (key: keyof AlphaRiskSettings, value: string) => {
         if (/^\d*(\.\d{0,2})?$/.test(value)) setRisk(current => ({ ...current, [key]: value }));
@@ -36,6 +68,7 @@ const AlphaBot = () => {
 
     const sections = [
         { id: 'overview', label: 'Overview' },
+        { id: 'markets', label: 'Markets' },
         { id: 'intelligence', label: 'AI intelligence' },
         { id: 'risk', label: 'Risk controls' },
         { id: 'history', label: 'Trade history' },
@@ -112,11 +145,11 @@ const AlphaBot = () => {
                             <span className="alpha-bot__pill alpha-bot__pill--warning">NOT READY</span>
                         </div>
                         <div className="alpha-bot__readiness-list">
-                            {READINESS.map((item, index) => (
+                            {readinessItems.map((item, index) => (
                                 <div className="alpha-bot__readiness-item" key={item.title}>
                                     <span className="alpha-bot__readiness-index">{String(index + 1).padStart(2, '0')}</span>
                                     <div><strong>{item.title}</strong><small>{item.detail}</small></div>
-                                    <span className="alpha-bot__readiness-state">PENDING</span>
+                                    <span className={"alpha-bot__readiness-state alpha-bot__readiness-state--" + item.state}>{item.state.toUpperCase()}</span>
                                 </div>
                             ))}
                         </div>
@@ -139,17 +172,18 @@ const AlphaBot = () => {
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--markets" id="alpha-bot-markets">
-                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">LIVE DISCOVERY</span><h3>Market universe</h3></div><span className="alpha-bot__pill">AWAITING FEED</span></div>
-                        <div className="alpha-bot__market-placeholder"><div className="alpha-bot__scan-icon">⌁</div><strong>Market feed not connected</strong><p>Eligible Deriv markets and contract availability will appear here after live discovery is integrated.</p></div>
+                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">SHARED DERIV INTELLIGENCE</span><h3>Market universe</h3></div><span className="alpha-bot__pill">SCANNER INTEGRATED</span></div>
+                        <div className="alpha-bot__market-placeholder"><div className="alpha-bot__scan-icon">⌁</div><strong>Use the shared live market scanner</strong><p>Alpha Bot reuses MrTradeAssassin's existing Deriv WebSocket subscriptions and Hybrid Prediction Engine. The scanner checks live ticks, approved model decisions and contract availability without placing trades.</p><button type="button" className="alpha-bot__market-open" onClick={onOpenMarketScanner} disabled={!onOpenMarketScanner}>OPEN LIVE MARKET SCANNER <span>↗</span></button></div>
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--intelligence" id="alpha-bot-intelligence">
-                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">MODEL CONSENSUS</span><h3>Intelligence ensemble</h3></div><span className="alpha-bot__pill">NO SIGNAL</span></div>
+                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">MODEL CONSENSUS</span><h3>Intelligence ensemble</h3></div><span className="alpha-bot__pill">{registryState === 'ready' ? 'REGISTRY LOADED' : registryState === 'checking' ? 'CHECKING' : 'HOLD'}</span></div>
+                        <div className="alpha-bot__registry-status"><span>Validated registry</span><strong>{registryState === 'ready' ? approvedModelCount + ' approved artifacts' : registryState === 'empty' ? '0 approved artifacts' : registryState === 'unavailable' ? 'Unavailable' : 'Checking…'}</strong></div>
                         <div className="alpha-bot__ensemble">
-                            {['Statistical models', 'Machine learning', 'Technical strategies', 'Regime detection'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>OFFLINE</b></div>)}
+                            {['Statistical models', 'Machine learning', 'Technical strategies', 'Regime detection'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>{index === 1 ? registryState === 'ready' ? 'REGISTRY' : registryState.toUpperCase() : 'ADVISORY'}</b></div>)}
                         </div>
-                        <p className="alpha-bot__panel-footnote">No confidence score or trade recommendation is fabricated while the approved prediction provider is unavailable.</p>
+                        <p className="alpha-bot__panel-footnote">The shared Hybrid Prediction Engine supplies approved model candidates only after strict registry checks. Candidates remain subject to live technical, adaptive-regime, contract-availability and server-side risk gates; this page does not authorize purchases.</p>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--notifications" id="alpha-bot-settings">

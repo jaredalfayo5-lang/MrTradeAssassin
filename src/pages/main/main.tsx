@@ -638,7 +638,7 @@ const AppWrapper = observer(() => {
                                 }
                                 id='id-alpha-bot'
                             >
-                                <AlphaBot />
+                                <AlphaBot onOpenMarketScanner={() => handleTabChange(hash.indexOf('market_scanner'))} />
                             </div>
 
                         </Tabs>

@@ -104,8 +104,11 @@ function predictBinary(weights: number[], x: number[], temperature = 1) {
 }
 export function predictWithAI(symbol: string, botId: AIBotId, quotes: number[], decimals: number): AIPrediction | null {
     const artifact = VALIDATED_MODELS.get(symbol + ':' + botId);
-    const cleanQuotes = Array.isArray(quotes) ? quotes.filter(value => Number.isFinite(value) && value > 0).slice(-5000) : [];
-    if (!artifact || cleanQuotes.length < LOOKBACK + HORIZON + 2) return null;
+    const cleanQuotes = Array.isArray(quotes) ? quotes.slice(-5000) : [];
+    // Never compress the stream by silently dropping malformed ticks: that would
+    // make non-adjacent observations appear to be consecutive one-tick samples.
+    if (!artifact || cleanQuotes.length < LOOKBACK + HORIZON + 2 ||
+        cleanQuotes.some(value => !Number.isFinite(value) || value <= 0)) return null;
     const rawFeatures = features(cleanQuotes, cleanQuotes.length - 1, decimals);
     const normalization = artifact.normalization!;
     if (rawFeatures.length !== FEATURE_COUNT) return null;

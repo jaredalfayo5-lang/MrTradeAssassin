@@ -204,7 +204,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     </div>
                     <div className="alpha-bot__header-status">
                         <span className="alpha-bot__status-dot" />
-                        <span>{isDemoAccount && serverStatus === 'verified' ? 'DEMO ACCOUNT VERIFIED' : 'DEMO-ONLY MODE'}</span>
+                        <span>{isDemoAccount && serverStatus === 'verified' ? 'DEMO ACCOUNT VERIFIED' : isAuthorized && !isDemoAccount ? 'REAL ACCOUNT BLOCKED' : 'DEMO AUTHORIZATION REQUIRED'}</span>
                         <span className="alpha-bot__status-divider" />
                         <span className="alpha-bot__lock">EXECUTION LOCKED</span>
                     </div>

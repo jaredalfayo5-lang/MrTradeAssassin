@@ -91,7 +91,7 @@ begin
         expected_value, currency, proposal_expires_at, metadata
     ) values (
         p_session_id, p_account_key, p_idempotency_key, p_symbol, p_contract_type,
-        p_contract_code, p_proposal_id, 'purchase_pending', p_stake, p_buy_price, p_payout,
+        p_contract_code, p_proposal_id, 'proposal_approved', p_stake, p_buy_price, p_payout,
         p_expected_value, p_currency, p_proposal_expires_at,
         jsonb_build_object('model_version', p_model_version, 'reservation_only', true)
     ) returning id into v_trade_id;
@@ -103,7 +103,7 @@ begin
      where id = p_session_id and account_key = p_account_key;
 
     return jsonb_build_object('created', true, 'trade_id', v_trade_id,
-                              'status', 'purchase_pending', 'stake_reserved', true,
+                              'status', 'proposal_approved', 'stake_reserved', true,
                               'execution_authorized', false);
 end;
 $$;
@@ -112,6 +112,108 @@ revoke all on function public.alpha_bot_reserve_purchase(text,uuid,text,text,tex
 grant execute on function public.alpha_bot_reserve_purchase(text,uuid,text,text,text,text,text,numeric,numeric,numeric,numeric,text,timestamptz,text)
     to service_role;
 
+
+
+-- A reservation is not a purchase attempt. Only a separate, explicit transition
+-- can move it into purchase_pending immediately before a future Deriv buy call.
+create or replace function public.alpha_bot_mark_purchase_pending(
+    p_account_key text,
+    p_trade_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    v_trade public.alpha_bot_trades%rowtype;
+    v_session public.alpha_bot_sessions%rowtype;
+begin
+    select * into v_trade
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot reservation not found';
+    end if;
+    if v_trade.status = 'purchase_pending' then
+        return jsonb_build_object('updated', false, 'status', v_trade.status, 'idempotent', true);
+    end if;
+    if v_trade.status <> 'proposal_approved' then
+        raise exception 'Reservation is not eligible for purchase transition';
+    end if;
+    if v_trade.proposal_expires_at is null or v_trade.proposal_expires_at <= now() then
+        raise exception 'Proposal has expired';
+    end if;
+
+    select * into v_session
+      from public.alpha_bot_sessions s
+     where s.id = v_trade.session_id and s.account_key = p_account_key
+     for update;
+    if not found or v_session.state <> 'running'
+       or v_session.environment <> 'demo'
+       or v_session.heartbeat_at is null
+       or v_session.heartbeat_at < now() - interval '60 seconds' then
+        raise exception 'Alpha Bot session is not eligible for purchase';
+    end if;
+
+    update public.alpha_bot_trades
+       set status = 'purchase_pending', purchase_requested_at = now(), updated_at = now()
+     where id = p_trade_id;
+    return jsonb_build_object('updated', true, 'status', 'purchase_pending',
+                              'purchase_requested_at', now());
+end;
+$;
+revoke all on function public.alpha_bot_mark_purchase_pending(text,uuid)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_mark_purchase_pending(text,uuid)
+    to service_role;
+
+
+create or replace function public.alpha_bot_release_reservation(
+    p_account_key text,
+    p_trade_id uuid,
+    p_reason text default 'not_submitted'
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    v_trade public.alpha_bot_trades%rowtype;
+begin
+    select * into v_trade
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot reservation not found';
+    end if;
+    if v_trade.status = 'cancelled' then
+        return jsonb_build_object('updated', false, 'status', 'cancelled', 'idempotent', true);
+    end if;
+    if v_trade.status <> 'proposal_approved' then
+        raise exception 'Only a never-submitted reservation can be released';
+    end if;
+
+    update public.alpha_bot_trades
+       set status = 'cancelled', settled_at = now(), updated_at = now(),
+           metadata = metadata || jsonb_build_object(
+             'reservation_released', true,
+             'release_reason', left(coalesce(p_reason, 'not_submitted'), 120)
+           )
+     where id = p_trade_id;
+    update public.alpha_bot_sessions
+       set open_exposure = greatest(0, open_exposure - v_trade.stake),
+           revision = revision + 1, updated_at = now()
+     where id = v_trade.session_id and account_key = p_account_key;
+
+    return jsonb_build_object('updated', true, 'status', 'cancelled', 'stake_released', true);
+end;
+$;
+revoke all on function public.alpha_bot_release_reservation(text,uuid,text)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_release_reservation(text,uuid,text)
+    to service_role;
 
 create or replace function public.alpha_bot_record_purchase_outcome(
     p_account_key text,

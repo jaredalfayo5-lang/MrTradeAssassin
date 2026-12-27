@@ -13,6 +13,8 @@ on:
       - 'supabase/config.toml'
       - 'src/lib/compact-v1-features.ts'
       - 'src/lib/compact-v1-features.test.ts'
+      - 'src/lib/compact-v1-inference.ts'
+      - 'src/lib/compact-v1-inference.test.ts'
       - 'src/lib/model-calibration.ts'
       - 'src/lib/model-calibration.test.ts'
       - 'src/services/validated-model-inference.ts'
@@ -24,6 +26,8 @@ on:
       - 'supabase/tests/**'
       - 'src/lib/compact-v1-features.ts'
       - 'src/lib/compact-v1-features.test.ts'
+      - 'src/lib/compact-v1-inference.ts'
+      - 'src/lib/compact-v1-inference.test.ts'
       - 'src/services/validated-model-inference.ts'
       - '.github/workflows/supabase-edge-validation.yml'
   workflow_dispatch:
@@ -45,6 +49,8 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check and test canonical compact-v1 contract inference
+        run: deno check --no-config src/lib/compact-v1-inference.ts && deno test --no-config src/lib/compact-v1-inference.test.ts
       - name: Type-check canonical compact-v1 feature builder
         run: deno check --no-config src/lib/compact-v1-features.ts
       - name: Test canonical compact-v1 feature builder

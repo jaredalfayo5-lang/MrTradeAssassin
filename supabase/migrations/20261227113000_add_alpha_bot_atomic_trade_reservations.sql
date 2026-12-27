@@ -241,6 +241,22 @@ begin
     if v_trade.status <> 'proposal_approved' then
         raise exception 'Reservation is not eligible for purchase transition';
     end if;
+
+    -- Re-check the session-level loss/profit boundary at the final purchase
+    -- claim. Another open contract may have settled after this reservation
+    -- was approved, so the earlier proposal-time check is not sufficient.
+    if v_session.realized_pnl <= -v_session.stop_loss
+       or v_session.realized_pnl >= v_session.target_profit then
+        raise exception 'Alpha Bot session profit/loss boundary reached';
+    end if;
+
+    -- The reservation already contributes to open_exposure. Validate the
+    -- reserved stake and aggregate exposure without adding the stake twice.
+    if v_trade.stake > v_session.max_stake
+       or v_session.open_exposure > v_session.max_combined_exposure then
+        raise exception 'Alpha Bot reserved risk exceeds current session limits';
+    end if;
+
     if v_trade.proposal_expires_at is null or v_trade.proposal_expires_at <= now() then
         raise exception 'Proposal has expired';
     end if;

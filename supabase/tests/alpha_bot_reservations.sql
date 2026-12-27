@@ -44,6 +44,41 @@ begin
         raise exception 'STOP did not confirm after unsubmitted reservation release';
     end if;
 
+    -- A reservation must not bypass a session loss limit reached after
+    -- proposal approval but before the final purchase claim.
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 4, 20, 10, 30, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-test-risk-recheck-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-test-risk-recheck-0001', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+
+    update public.alpha_bot_sessions
+       set realized_pnl = -4
+     where id = v_session_id;
+
+    begin
+        perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+        raise exception 'Purchase claim bypassed the newly reached stop-loss';
+    exception
+        when others then
+            if sqlerrm not like '%profit/loss boundary reached%' then
+                raise;
+            end if;
+    end;
+
+    select status into v_status from public.alpha_bot_trades where id = v_trade_id;
+    if v_status <> 'proposal_approved' then
+        raise exception 'Blocked purchase claim unexpectedly changed reservation state';
+    end if;
+
     -- STOP must retain a purchase already claimed for submission until its
     -- outcome is reconciled; it must not cancel an in-flight purchase.
     insert into public.alpha_bot_sessions(

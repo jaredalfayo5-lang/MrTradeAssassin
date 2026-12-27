@@ -4,7 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
-import { evaluateAlphaBotOpportunities, type AlphaBotOpportunityEvaluation } from '@/services/alpha-bot-orchestrator';
+import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation } from '@/services/alpha-bot-orchestrator';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -40,6 +40,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
     const [marketClock, setMarketClock] = useState(Date.now());
     const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
+    const [proposalEvaluations, setProposalEvaluations] = useState<AlphaBotProposalEvaluation[]>([]);
     const [evaluationStatus, setEvaluationStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
@@ -142,6 +143,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             if (!isAuthorized || !isDemoAccount || !activeLoginid || registryState !== 'ready') {
                 if (mounted) {
                     setOpportunityEvaluations([]);
+                    setProposalEvaluations([]);
                     setEvaluationStatus('idle');
                 }
                 return;
@@ -149,7 +151,10 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             if (evaluating) return;
             const accessToken = OAuthTokenExchangeService.getAccessToken();
             if (!accessToken) {
-                if (mounted) setEvaluationStatus('unavailable');
+                if (mounted) {
+                    setProposalEvaluations([]);
+                    setEvaluationStatus('unavailable');
+                }
                 return;
             }
             evaluating = true;
@@ -176,6 +181,14 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 });
                 if (!mounted) return;
                 setOpportunityEvaluations(evaluations);
+                const proposals = await evaluateAlphaBotProposals({
+                    accessToken,
+                    accountId: activeLoginid,
+                    session,
+                    evaluations,
+                });
+                if (!mounted) return;
+                setProposalEvaluations(proposals);
                 setEvaluationStatus('ready');
             } catch {
                 if (mounted) setEvaluationStatus('unavailable');
@@ -479,7 +492,22 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                                     <p>{item.reason}</p>
                                 </div>
                             )) : <p className="alpha-bot__market-placeholder">{evaluationStatus === 'checking' ? 'Requesting fresh signed model evaluations…' : evaluationStatus === 'unavailable' ? 'Model evaluation is unavailable. No fallback or trade action is permitted.' : 'Initialize a verified demo session and wait for fresh qualified scanner setups.'}</p>}
-                            <small>Inference-only stage. No proposal, payout, EV reservation, stake reservation or purchase request is made here.</small>
+                            <div className="alpha-bot__proposal-review">
+                                <span className="alpha-bot__eyebrow">LIVE DERIV PROPOSAL REVIEW</span>
+                                {proposalEvaluations.length > 0 ? proposalEvaluations.slice(0, 4).map((item, index) => (
+                                    <div className="alpha-bot__candidate" key={item.symbol + ':proposal:' + index}>
+                                        <div><strong>{item.symbol} · {item.family}</strong><small>{item.contractType} · {item.status.replace('_', ' ').toUpperCase()}</small></div>
+                                        {typeof item.askPrice === 'number' && typeof item.payout === 'number' ? (
+                                            <div className="alpha-bot__candidate-meta">
+                                                <b>Ask {item.askPrice.toFixed(2)} · Payout {item.payout.toFixed(2)}</b>
+                                                <span className={item.status === 'positive_ev' ? 'is-qualified' : 'is-watch'}>EV {typeof item.expectedValue === 'number' ? (item.expectedValue >= 0 ? '+' : '') + item.expectedValue.toFixed(3) : '—'}</span>
+                                            </div>
+                                        ) : null}
+                                        <p>{item.reason}</p>
+                                    </div>
+                                )) : <p className="alpha-bot__market-placeholder">Waiting for a validated model candidate and a fresh Deriv proposal quote.</p>}
+                            </div>
+                            <small>Proposal preview only: live ask/payout and expected value are checked. No reservation, stake lock, or purchase authorization is created.</small>
                         </div>
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>

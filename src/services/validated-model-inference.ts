@@ -1,4 +1,5 @@
 import { buildCompactV1Features } from "../lib/compact-v1-features";
+import { isValidCalibrationTemperature } from "../lib/model-calibration";
 
 /**
  * Shared validated-model inference core for Alpha Bot and market intelligence.
@@ -38,7 +39,8 @@ export function setValidatedModels(models: unknown[]): number {
         const artifact = model?.artifact;
         const validation = model?.validation_summary;
         if (!symbol || !/^[A-Z0-9_]{2,20}$/.test(symbol) || !MODEL_FAMILIES.includes(family)) continue;
-        if (!artifact || artifact.family !== family || !Array.isArray(artifact.weights)) continue;
+        if (!artifact || artifact.family !== family || !Array.isArray(artifact.weights) ||
+            !isValidCalibrationTemperature(artifact.temperature)) continue;
         if (validation?.passed !== true) continue;
         if (!Number.isFinite(Number(validation.meanAccuracy)) || Number(validation.meanAccuracy) < 0 || Number(validation.meanAccuracy) > 1) continue;
         const maximumBrier = family === 'matches-differs' ? 2 : 1;

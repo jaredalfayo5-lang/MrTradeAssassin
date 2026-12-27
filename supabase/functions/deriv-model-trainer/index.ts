@@ -230,17 +230,21 @@ Deno.serve(async(req:Request)=>{
     for(const symbol of selected){
       const raw=await rpc("fetch_training_ticks",{p_symbol:symbol,p_limit:TRAINING_TICK_LIMIT});
       const rows=Array.isArray(raw)?raw:[];
-      // fetch_training_ticks aggregates its newest-first selection in ascending epoch order.
-      // Keep that chronological order; reversing it invalidates walk-forward validation.
-      const quotes=rows.map((r:any)=>Number(r.quote)).filter((v:number)=>Number.isFinite(v)&&v>0);
+      // fetch_training_ticks returns ascending epochs. Keep epoch/quote pairs
+      // together so invalid rows cannot silently shift one-tick target alignment.
+      const tickRows=rows.map((row:any)=>({epoch:Number(row.epoch),quote:Number(row.quote)}))
+        .filter((row:any)=>Number.isSafeInteger(row.epoch)&&row.epoch>0&&Number.isFinite(row.quote)&&row.quote>0);
+      const epochs=tickRows.map((row:any)=>row.epoch);
+      const quotes=tickRows.map((row:any)=>row.quote);
       const pipSize = pipSizes.get(symbol);
       const decimals = pipSize === undefined ? null : decimalsFromPipSize(pipSize);
       const symbolResult:any={symbol,ticks:quotes.length,pip_size:pipSize ?? null,decimals,models:[]};
       if(decimals === null){symbolResult.status="missing_or_unsupported_precision_metadata";results.push(symbolResult);continue;}
       if(quotes.length<1500){symbolResult.status="insufficient_history";results.push(symbolResult);continue;}
-      // Extract each 76-value feature vector once per market and reuse it across
-      // the four target families. This cuts repeated quote/digit processing by ~4x.
-      const sampleIndices = buildOneTickSampleIndices(quotes.length, LOOKBACK, HORIZON);
+      // Exclude any feature/target window crossing a collector outage. The
+      // helper infers each market's normal tick cadence from its epoch series.
+      const alignment = buildOneTickSampleIndices(epochs, LOOKBACK, HORIZON);
+      const sampleIndices = alignment.indices;
       const featureRows = new Map<number, number[]>();
       for(const i of sampleIndices) featureRows.set(i,feature(quotes,i,decimals));
       for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
@@ -266,7 +270,7 @@ Deno.serve(async(req:Request)=>{
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
-          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets",baseline_method:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets_without_collection_gaps",expected_tick_interval_seconds:alignment.expectedIntervalSeconds,maximum_contiguous_gap_seconds:alignment.maximumGapSeconds,skipped_gap_windows:alignment.skippedGapWindows,baseline_method:"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
         if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){

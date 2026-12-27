@@ -66,7 +66,9 @@ begin
            or v_existing.contract_code <> p_contract_code
            or v_existing.proposal_id <> p_proposal_id
            or v_existing.stake <> p_stake
-           or v_existing.currency <> p_currency then
+           or v_existing.currency <> p_currency
+           or (v_existing.metadata->>'model_probability')::numeric is distinct from p_model_probability
+           or (v_existing.metadata->>'barrier') is distinct from p_barrier then
             raise exception 'Idempotency key already used with different trade parameters';
         end if;
         return jsonb_build_object('created', false, 'trade_id', v_existing.id,

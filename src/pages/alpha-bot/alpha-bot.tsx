@@ -71,7 +71,13 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 return;
             }
             try {
-                const session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                let session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                if (session?.state === 'stopping') {
+                    const stopResult = await stopAlphaBotServerSession(accessToken, activeLoginid, session);
+                    if (stopResult.stopConfirmed) {
+                        session = { ...session, state: 'stopped', stopped_at: new Date().toISOString() };
+                    }
+                }
                 if (!mounted) return;
                 setServerSession(session);
                 setServerStatus('verified');

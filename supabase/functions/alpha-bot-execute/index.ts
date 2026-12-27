@@ -112,6 +112,13 @@ async function recordUnknown(accountKey: string, tradeId: string): Promise<void>
     p_account_key: accountKey, p_trade_id: tradeId, p_outcome: "purchase_unknown",
   });
 }
+async function releaseUnsubmitted(accountKey: string, tradeId: string, reason: string): Promise<void> {
+  try {
+    await rpc("alpha_bot_release_reservation", {
+      p_account_key: accountKey, p_trade_id: tradeId, p_reason: reason,
+    });
+  } catch { /* only proposal_approved reservations can be released; pending claims stay reconciliation-only */ }
+}
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") ?? "";
@@ -144,6 +151,7 @@ Deno.serve(async (req: Request) => {
 
   const accountKey = await deriveAccountKey(accountId);
   let pendingMarked = false;
+  let reservationLoaded = false;
   let ws: WebSocket | null = null;
   try {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
@@ -177,9 +185,14 @@ Deno.serve(async (req: Request) => {
       return json({ error: "reservation_not_executable", status: trade.status,
         instruction: "A purchase may only be submitted once. Reconcile pending or unknown outcomes; do not retry." }, 409, corsOrigin);
     }
-    if (trade.currency !== currency) return json({ error: "reservation_currency_mismatch" }, 409, corsOrigin);
+    if (trade.status === "proposal_approved") reservationLoaded = true;
+    if (trade.currency !== currency) {
+      await releaseUnsubmitted(accountKey, tradeId, "currency_mismatch");
+      return json({ error: "reservation_currency_mismatch" }, 409, corsOrigin);
+    }
     const parameters = proposalParameters(trade);
     if (!parameters || !Number.isFinite(Number(trade.buy_price)) || Number(trade.buy_price) <= 0) {
+      await releaseUnsubmitted(accountKey, tradeId, "invalid_reservation_parameters");
       return json({ error: "reservation_contract_parameters_invalid" }, 409, corsOrigin);
     }
 
@@ -194,6 +207,7 @@ Deno.serve(async (req: Request) => {
         Date.parse(expiry) <= Date.now() ||
         Date.parse(expiry) - Date.now() > 120_000 ||
         askPrice > Number(trade.buy_price)) {
+      await releaseUnsubmitted(accountKey, tradeId, "fresh_quote_rejected");
       return json({ error: "fresh_quote_outside_approved_price_ceiling" }, 409, corsOrigin);
     }
 
@@ -202,17 +216,24 @@ Deno.serve(async (req: Request) => {
       p_new_proposal_id: proposalId, p_new_buy_price: askPrice,
       p_new_payout: payout, p_new_expiry: expiry,
     }) as JsonRecord;
-    if (refreshed.updated !== true) return json({ error: "fresh_quote_reservation_update_failed" }, 409, corsOrigin);
+    if (refreshed.updated !== true) {
+      await releaseUnsubmitted(accountKey, tradeId, "fresh_quote_update_failed");
+      return json({ error: "fresh_quote_reservation_update_failed" }, 409, corsOrigin);
+    }
 
     // Obtain and open the demo-authenticated socket before claiming the one-time purchase transition.
     const otpResponse = await fetch(`${DERIV_ACCOUNTS_URL}/${encodeURIComponent(accountId)}/otp`, {
       method: "POST", headers, signal: AbortSignal.timeout(8000),
     });
-    if (!otpResponse.ok) return json({ error: "deriv_demo_otp_failed" }, 502, corsOrigin);
+    if (!otpResponse.ok) {
+      await releaseUnsubmitted(accountKey, tradeId, "demo_otp_failed_before_purchase");
+      return json({ error: "deriv_demo_otp_failed" }, 502, corsOrigin);
+    }
     const otpPayload = await otpResponse.json() as JsonRecord;
     const otpData = otpPayload.data as JsonRecord | undefined;
     const wsUrl = typeof otpData?.url === "string" ? otpData.url : "";
     if (!wsUrl.startsWith("wss://api.derivws.com/trading/v1/options/ws/demo?")) {
+      await releaseUnsubmitted(accountKey, tradeId, "invalid_demo_websocket_url");
       return json({ error: "deriv_demo_websocket_url_invalid" }, 502, corsOrigin);
     }
     ws = new WebSocket(wsUrl);
@@ -226,6 +247,7 @@ Deno.serve(async (req: Request) => {
       p_account_key: accountKey, p_trade_id: tradeId,
     }) as JsonRecord;
     if (claim.updated !== true || claim.status !== "purchase_pending") {
+      await releaseUnsubmitted(accountKey, tradeId, "purchase_transition_not_claimed");
       return json({ error: "purchase_transition_not_claimed" }, 409, corsOrigin);
     }
     pendingMarked = true;
@@ -272,6 +294,9 @@ Deno.serve(async (req: Request) => {
       status: "open", retryAllowed: false, demoExecutionCompleted: true,
     }, 200, corsOrigin);
   } catch (error) {
+    if (!pendingMarked && reservationLoaded) {
+      await releaseUnsubmitted(accountKey, tradeId, "execution_precheck_failed");
+    }
     if (pendingMarked) {
       try { await recordUnknown(accountKey, tradeId); } catch { /* pending remains reconciliation-required */ }
       return json({ error: "purchase_outcome_unknown",

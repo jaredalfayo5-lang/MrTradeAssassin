@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
-import { getAlphaBotSessionStatus, getAlphaBotOutstandingTrades, heartbeatAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
+import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
@@ -79,7 +79,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                 // Rehydrate the durable ledger after reload/device reconnect. Process a
                 // bounded batch sequentially; the reconcile endpoint never submits buys.
                 if (session) {
-                    const outstanding = await getAlphaBotOutstandingTrades(accessToken, activeLoginid);
+                    const outstanding = session.outstandingTrades ?? [];
                     for (const trade of outstanding.slice(0, 1)) {
                         if (!mounted) return;
                         try {

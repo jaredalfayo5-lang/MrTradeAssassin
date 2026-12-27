@@ -1,0 +1,114 @@
+-- Transactional behavior tests for Alpha Bot reservations and STOP handling.
+-- Run only against the disposable PostgreSQL CI database.
+begin;
+
+do $$
+declare
+    v_account_key text := repeat('a', 64);
+    v_session_id uuid;
+    v_trade_id uuid;
+    v_result jsonb;
+    v_state text;
+    v_status text;
+    v_exposure numeric;
+    v_confirmed boolean;
+begin
+    -- STOP must cancel and release a proposal that has never been submitted.
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 4, 20, 10, 30, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-test-stop-0001', 'R_10',
+        'rise-fall', 'CALL', 'proposal-test-stop-0001', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+
+    select open_exposure into v_exposure from public.alpha_bot_sessions where id = v_session_id;
+    if v_exposure <> 5 then raise exception 'Reservation did not increase exposure'; end if;
+
+    v_confirmed := public.alpha_bot_request_stop(v_account_key, v_session_id, 'ci_test');
+    if not v_confirmed then raise exception 'STOP request was not accepted'; end if;
+
+    select state, open_exposure into v_state, v_exposure
+      from public.alpha_bot_sessions where id = v_session_id;
+    select status into v_status from public.alpha_bot_trades where id = v_trade_id;
+    if v_state <> 'stopping' or v_status <> 'cancelled' or v_exposure <> 0 then
+        raise exception 'STOP did not cancel/release an unsubmitted reservation';
+    end if;
+    if not public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
+        raise exception 'STOP did not confirm after unsubmitted reservation release';
+    end if;
+
+    -- STOP must retain a purchase already claimed for submission until its
+    -- outcome is reconciled; it must not cancel an in-flight purchase.
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 4, 20, 10, 30, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-test-stop-0002', 'R_10',
+        'rise-fall', 'CALL', 'proposal-test-stop-0002', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+    perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+
+    v_confirmed := public.alpha_bot_request_stop(v_account_key, v_session_id, 'ci_test');
+    if not v_confirmed then raise exception 'STOP request failed for pending purchase'; end if;
+    if public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
+        raise exception 'STOP confirmed while purchase outcome was pending';
+    end if;
+
+    perform public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'rejected', null, null
+    );
+    if not public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
+        raise exception 'STOP did not confirm after definitive purchase rejection';
+    end if;
+
+    -- A settled loss crossing the user stop-loss must pause the session and
+    -- release exposure; an explicit STOP can then close the paused session.
+    insert into public.alpha_bot_sessions(
+        account_key, environment, state, currency, stop_loss, target_profit,
+        max_stake, max_combined_exposure, heartbeat_at
+    ) values (
+        v_account_key, 'demo', 'running', 'USD', 4, 20, 10, 30, now()
+    ) returning id into v_session_id;
+
+    v_result := public.alpha_bot_reserve_purchase(
+        v_account_key, v_session_id, 'alpha-test-stop-0003', 'R_10',
+        'rise-fall', 'CALL', 'proposal-test-stop-0003', 5, 5, 9, 2.2,
+        'USD', now() + interval '2 minutes', 'test-model-v1', 0.8, null
+    );
+    v_trade_id := (v_result->>'trade_id')::uuid;
+    perform public.alpha_bot_mark_purchase_pending(v_account_key, v_trade_id);
+    perform public.alpha_bot_record_purchase_outcome(
+        v_account_key, v_trade_id, 'open', '900000001', 5
+    );
+    perform public.alpha_bot_settle_trade(
+        v_account_key, v_trade_id, 'lost', -5, '900000001'
+    );
+
+    select state, open_exposure into v_state, v_exposure
+      from public.alpha_bot_sessions where id = v_session_id;
+    if v_state <> 'paused' or v_exposure <> 0 then
+        raise exception 'Loss settlement did not pause session and release exposure';
+    end if;
+    if not public.alpha_bot_request_stop(v_account_key, v_session_id, 'ci_test') then
+        raise exception 'STOP request failed for paused session';
+    end if;
+    if not public.alpha_bot_confirm_stop(v_account_key, v_session_id) then
+        raise exception 'STOP did not confirm after settled contract';
+    end if;
+end;
+$$;
+
+rollback;

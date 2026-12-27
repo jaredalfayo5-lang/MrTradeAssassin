@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate Alpha Bot deployment prerequisites
+        run: npm run alpha-bot:preflight
+
       - name: Build production bundle
         run: npm run build
 

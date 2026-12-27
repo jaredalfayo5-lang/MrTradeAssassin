@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.alpha-bot-proposal-check]
 verify_jwt = false
+
+[functions.alpha-bot-inference]
+verify_jwt = false

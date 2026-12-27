@@ -41,10 +41,10 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
       - name: Type-check sequential model challenger baselines
         run: deno check supabase/functions/deriv-model-trainer/baseline-comparison.ts
-      - name: Type-check tie-aware Rise/Fall baselines
-        run: deno check supabase/functions/deriv-model-trainer/rise-fall-baseline.ts
-      - name: Test model baseline scoring and tie-aware Rise/Fall validation
-        run: deno test supabase/functions/deriv-model-trainer/baseline-comparison_test.ts supabase/functions/deriv-model-trainer/rise-fall-baseline_test.ts
+      - name: Type-check tie-aware Rise/Fall baselines and approval gate
+        run: deno check supabase/functions/deriv-model-trainer/rise-fall-baseline.ts supabase/functions/deriv-model-trainer/validation-gate.ts
+      - name: Test model baselines and strict walk-forward approval gate
+        run: deno test supabase/functions/deriv-model-trainer/baseline-comparison_test.ts supabase/functions/deriv-model-trainer/rise-fall-baseline_test.ts supabase/functions/deriv-model-trainer/validation-gate_test.ts
       - name: Test one-tick training sample alignment
         run: deno test supabase/functions/deriv-model-trainer/sample-alignment.test.ts
       - name: Type-check live forecast recorder

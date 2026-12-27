@@ -181,8 +181,10 @@ create or replace function public.alpha_bot_request_stop(
 ) returns boolean
 language plpgsql security definer set search_path = ''
 as $$
-declare v_updated integer;
+declare v_updated integer; v_released numeric := 0;
 begin
+    -- Lock the session first. Reservation creation and purchase claims use the
+    -- same session-before-trade lock order, so STOP cannot race a new buy claim.
     update public.alpha_bot_sessions
        set state = 'stopping', stop_reason = left(coalesce(p_reason, 'user_requested'), 120),
            revision = revision + 1, updated_at = now()
@@ -190,14 +192,34 @@ begin
        and state in ('running', 'paused', 'stopping');
     get diagnostics v_updated = row_count;
     if v_updated > 0 then
+        with released as (
+            update public.alpha_bot_trades
+               set status = 'cancelled', settled_at = now(), updated_at = now(),
+                   metadata = metadata || jsonb_build_object(
+                     'reservation_released', true, 'release_reason', 'session_stop_before_purchase'
+                   )
+             where session_id = p_session_id and account_key = p_account_key
+               and status = 'proposal_approved'
+             returning stake
+        )
+        select coalesce(sum(stake), 0) into v_released from released;
+
+        if v_released > 0 then
+            update public.alpha_bot_sessions
+               set open_exposure = greatest(0, open_exposure - v_released),
+                   revision = revision + 1, updated_at = now()
+             where id = p_session_id and account_key = p_account_key;
+        end if;
+
         insert into public.alpha_bot_session_events(session_id, account_key, event_type, severity, details)
         values (p_session_id, p_account_key, 'stop_requested', 'warning',
-                jsonb_build_object('reason', left(coalesce(p_reason, 'user_requested'), 120)));
+                jsonb_build_object('reason', left(coalesce(p_reason, 'user_requested'), 120),
+                                   'unsubmitted_reservations_released', v_released));
         return true;
     end if;
     return false;
 end;
-$$;
+$;
 revoke all on function public.alpha_bot_request_stop(text,uuid,text) from public, anon, authenticated;
 grant execute on function public.alpha_bot_request_stop(text,uuid,text) to service_role;
 

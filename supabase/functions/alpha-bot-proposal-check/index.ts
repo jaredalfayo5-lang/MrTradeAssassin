@@ -298,6 +298,8 @@ Deno.serve(async (req: Request) => {
             p_currency: currency,
             p_proposal_expires_at: expiry,
             p_model_version: attestation.modelVersion,
+            p_model_probability: probability,
+            p_barrier: mapped.barrier ?? null,
           }),
           signal: AbortSignal.timeout(8000),
         },

@@ -97,7 +97,7 @@ export async function processAlphaBotRecommendations(input: {
                 }
                 if (candidate.sessionId !== session.id || candidate.symbol !== recommendation.symbol ||
                     candidate.family !== family || candidate.contractType !== recommendation.contractType ||
-                    !candidate.attestation || !candidateIsFresh(candidate.issuedAt, Date.now())) {
+                    !candidate.attestation || !candidateIsFresh(candidate.issuedAt, now)) {
                     results.push({ symbol: recommendation.symbol, family, status: 'held', reason: 'Server candidate did not match the fresh scanner contract.' });
                     continue;
                 }

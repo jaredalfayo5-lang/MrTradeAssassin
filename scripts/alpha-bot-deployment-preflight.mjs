@@ -39,16 +39,39 @@ if (errors.length === 0) {
   for (const secret of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) {
     if (!allEdgeSource.includes(`Deno.env.get("${secret}")`)) errors.push(`Expected Edge Function secret reference not found: ${secret}`);
   }
-  for (const secret of ["DERIV_APP_ID"]) {
-    if (!allEdgeSource.includes(`Deno.env.get("${secret}")`)) errors.push(`Expected optional Deriv configuration reference not found: ${secret}`);
+  if (!allEdgeSource.includes('Deno.env.get("DERIV_APP_ID")')) {
+    errors.push("Expected optional Deriv configuration reference not found: DERIV_APP_ID");
   }
 
   const executor = read("supabase/functions/alpha-bot-execute/index.ts");
-  if (!/Deno\.env\.get\("ALPHA_BOT_DEMO_EXECUTION_ENABLED"\)\s*===\s*"true"/.test(executor)) {
-    errors.push("Demo execution must remain fail-closed unless the explicit server-side flag is true");
+  const gateDeclaration = 'Deno.env.get("ALPHA_BOT_DEMO_EXECUTION_ENABLED") === "true"';
+  if (!executor.includes(gateDeclaration)) {
+    errors.push("Demo execution flag must use an exact, fail-closed true comparison");
   }
+  const gateGuard = executor.indexOf("if (!DEMO_EXECUTION_ENABLED)");
+  const otpRequest = executor.indexOf('"/otp"');
+  const buySubmission = executor.indexOf("buy: proposalId");
+  if (gateGuard < 0 || otpRequest < 0 || buySubmission < 0 ||
+      gateGuard > otpRequest || gateGuard > buySubmission) {
+    errors.push("Demo execution gate must block the path before OTP acquisition and the single buy submission");
+  }
+  if (!/body\.environment !== "demo"[\s\S]*?body\.confirmDemoExecution !== true/.test(executor)) {
+    errors.push("Executor must require explicit demo environment and user confirmation");
+  }
+  if (!/item\.account_type === "demo" && item\.status === "active"/.test(executor)) {
+    errors.push("Executor must independently verify an active Deriv demo account");
+  }
+  if (!/buy:\s*proposalId,\s*price:\s*askPrice/.test(executor)) {
+    errors.push("Executor must retain the single proposal-ID purchase with an explicit price ceiling");
+  }
+  if (!/retryAllowed:\s*false/.test(executor)) {
+    errors.push("Executor responses must not permit purchase retries");
+  }
+
   const session = read("supabase/functions/alpha-bot-session/index.ts");
-  if (!/executionEnabled:\s*false/.test(session)) errors.push("Session controller must continue reporting executionEnabled:false");
+  if (!/executionEnabled:\s*false/.test(session)) {
+    errors.push("Session controller must continue reporting executionEnabled:false");
+  }
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");
   if (!/Unavailable until all server-side readiness checks pass/.test(ui)) {
     errors.push("Alpha Bot UI readiness lock was not found; review before deployment");
@@ -61,7 +84,7 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.log("Alpha Bot deployment preflight: PASS");
-  console.log("Validated: required migrations, five Edge Functions, Supabase function config, server-side secret references, and fail-closed execution controls.");
+  console.log("Validated: required migrations, five Edge Functions, Supabase function config, server-side secret references, demo-account verification, explicit demo confirmation, and execution-gate ordering.");
   console.log("Required Supabase secrets (configure through Supabase secrets; never commit values): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.");
   console.log("Optional Deriv configuration: DERIV_APP_ID.");
   console.log("Optional execution gate: ALPHA_BOT_DEMO_EXECUTION_ENABLED. Keep unset/false; this preflight does not enable it.");

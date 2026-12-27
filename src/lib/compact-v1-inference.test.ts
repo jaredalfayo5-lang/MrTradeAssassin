@@ -54,4 +54,5 @@ registerTest("fails closed for invalid features, weights and temperatures", () =
   assert(inferCompactV1Contract("rise-fall", binaryWeights(1).slice(1), zeros, 1) === null, "short weights accepted");
   assert(inferCompactV1Contract("rise-fall", binaryWeights(1), zeros, NaN) === null, "NaN temperature accepted");
   assert(inferCompactV1Contract("rise-fall", binaryWeights(1), zeros, 0.49) === null, "out-of-range temperature accepted");
+  assert(inferCompactV1Contract("rise-fall", [0, ...Array(76).fill(Number.MAX_VALUE)], Array(76).fill(5), 1) === null, "overflowed logit accepted");
 });

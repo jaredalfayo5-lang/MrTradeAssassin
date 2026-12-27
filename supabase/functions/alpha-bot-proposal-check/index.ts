@@ -62,6 +62,42 @@ function contractCode(family: Family, direction: string, barrier: unknown): { co
   return null;
 }
 
+
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+async function verifyModelAttestation(
+  token: unknown, accountKey: string, symbol: string, family: Family,
+  direction: string, barrier: string | undefined, contract: string,
+): Promise<{ probability: number; modelVersion: string } | null> {
+  if (typeof token !== "string" || token.length > 4000) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  let payload: JsonRecord;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0]))) as JsonRecord;
+  } catch { return null; }
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVICE_KEY),
+    { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  let valid = false;
+  try { valid = await crypto.subtle.verify("HMAC", key, decodeBase64Url(parts[1]), new TextEncoder().encode(parts[0])); }
+  catch { return null; }
+  const issuedAt = Number(payload.issuedAt);
+  const probability = Number(payload.probability);
+  const age = Date.now() - issuedAt;
+  if (!valid || payload.v !== 1 || payload.accountKey !== accountKey ||
+      payload.symbol !== symbol || payload.family !== family ||
+      payload.direction !== direction || (payload.barrier ?? undefined) !== barrier ||
+      payload.contractCode !== contract || !Number.isFinite(probability) ||
+      probability <= 0 || probability >= 1 || !Number.isFinite(issuedAt) ||
+      age < -5000 || age > 25_000 ||
+      typeof payload.modelVersion !== "string" || !payload.modelVersion) return null;
+  return { probability, modelVersion: payload.modelVersion };
+}
+
 async function getProposal(request: JsonRecord): Promise<JsonRecord> {
   return await new Promise((resolve, reject) => {
     const ws = new WebSocket(DERIV_PUBLIC_WS);
@@ -144,13 +180,11 @@ Deno.serve(async (req: Request) => {
     const family = body.family as Family;
     const direction = typeof body.direction === "string" ? body.direction : "";
     const stake = body.stake;
-    const probability = body.modelProbability;
     if (!accountId || accountId.length > 64 ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId) ||
         !/^[A-Z0-9_]{2,30}$/.test(symbol) ||
         !["rise-fall", "over-under", "even-odd", "matches-differs"].includes(family) ||
-        !validMoney(stake) || typeof probability !== "number" || !Number.isFinite(probability) ||
-        probability <= 0 || probability >= 1) {
+        !validMoney(stake) || typeof body.modelAttestation !== "string") {
       return json({ error: "invalid_candidate" }, 400, corsOrigin);
     }
     const mapped = contractCode(family, direction, body.barrier);
@@ -171,6 +205,10 @@ Deno.serve(async (req: Request) => {
     if (!/^[A-Z]{3,8}$/.test(currency)) return json({ error: "demo_currency_unverified" }, 403, corsOrigin);
 
     const accountKey = await deriveAccountKey(accountId);
+    const attestation = await verifyModelAttestation(body.modelAttestation, accountKey, symbol, family,
+      direction, mapped.barrier, mapped.code);
+    if (!attestation) return json({ error: "model_attestation_invalid_or_expired" }, 409, corsOrigin);
+    const probability = attestation.probability;
     const session = await readSession(accountKey, sessionId);
     if (!session) return json({ error: "session_not_found" }, 404, corsOrigin);
     if (session.environment !== "demo" || session.state !== "running" || session.currency !== currency) {
@@ -227,7 +265,7 @@ Deno.serve(async (req: Request) => {
         barrier: mapped.barrier ?? null, duration: 1, durationUnit: "t",
         currency, stake, proposalId,
         askPrice, payout, breakEvenProbability,
-        modelProbability: probability, expectedValue,
+        modelProbability: probability, modelVersion: attestation.modelVersion, expectedValue,
         requiredProbability, positiveExpectedValue,
         quoteReceivedAt: new Date().toISOString(),
         quoteExpiresAt: proposal.date_expiry ?? null,
@@ -240,8 +278,8 @@ Deno.serve(async (req: Request) => {
       },
       eligibleForReview: positiveExpectedValue,
       executionAuthorized: false,
-      modelProbabilityTrusted: false,
-      reason: "The probability is supplied by the client and is not independently attested here. This endpoint validates the demo account, live proposal and session risk only. It cannot authorize or purchase a contract.",
+      modelProbabilityTrusted: true,
+      reason: "The probability is HMAC-attested by the server-side validated registry inference endpoint using Deriv tick history. This endpoint still does not authorize or purchase a contract.",
     }, 200, corsOrigin);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "unknown_error";

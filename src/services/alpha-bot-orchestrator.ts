@@ -151,11 +151,11 @@ export async function processAlphaBotRecommendations(input: {
                     tradeId: reservation.trade_id,
                 });
                 if (execution.reconcileRequired) {
-                    await reconcileAlphaBotDemoTrade({
+                    await Promise.resolve(reconcileAlphaBotDemoTrade({
                         accessToken: input.accessToken,
                         accountId: input.accountId,
                         tradeId: reservation.trade_id,
-                    }).catch(() => undefined);
+                    })).catch(() => undefined);
                     results.push({ symbol: recommendation.symbol, family, status: 'reconciliation_required',
                         reason: 'Purchase outcome is ambiguous; reconciliation was requested. No purchase retry is allowed.',
                         tradeId: reservation.trade_id });

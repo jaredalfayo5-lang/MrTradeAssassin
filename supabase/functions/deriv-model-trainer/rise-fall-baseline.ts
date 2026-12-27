@@ -58,14 +58,14 @@ export function compareRiseFallBaselinesWithTies(
     return [down / (down + up), up / (down + up)];
   };
 
-  for (let index = startIndex; index < quotes.length - 1; index++) {
+  const lastTestIndex = testIndices[testIndices.length - 1];
+  for (let index = startIndex; index <= lastTestIndex; index++) {
     if (epochs[index + 1] - epochs[index] > maximumGapSeconds) {
       transitions = Array.from({ length: 3 }, () => Array(3).fill(0));
       rollingCounts = [0, 0]; rollingQueue = []; previous = null;
     }
     if (testSet.has(index)) {
-      const target = quotes[index + 1] > quotes[index] ? 1 : quotes[index + 1] < quotes[index] ? 0 : 2;
-      if (target === 2) throw new Error("testIndices must identify non-tie Rise/Fall targets");
+      // Emit both forecasts using prior history before reading the target quote.
       const rolling = fallback();
       const row = previous === null ? null : transitions[previous];
       const markov = row && row.reduce((sum, value) => sum + value, 0) > 0
@@ -73,6 +73,8 @@ export function compareRiseFallBaselinesWithTies(
         : rolling;
       rollingForecasts.push(rolling);
       markovForecasts.push(markov);
+      const target = quotes[index + 1] > quotes[index] ? 1 : quotes[index + 1] < quotes[index] ? 0 : 2;
+      if (target === 2) throw new Error("testIndices must identify non-tie Rise/Fall targets");
       actual.push(target);
     }
 

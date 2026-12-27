@@ -11,8 +11,8 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 1;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v15-contiguous-one-tick-tie-aware-rise-fall-baseline";
-const TRAINING_TICK_LIMIT = 20000;
+const VERSION = "walkforward-logistic-v16-batched-family-contiguous-one-tick";
+const TRAINING_TICK_LIMIT = 3000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
 const RUNTIME_FEATURE_SCHEMA_READY = false;
@@ -208,6 +208,12 @@ Deno.serve(async(req:Request)=>{
   const results:any[]=[];
   const body=await req.json().catch(()=>({}));
   const selected=Array.isArray(body.symbols)?SYMBOLS.filter(s=>body.symbols.includes(s)):SYMBOLS;
+  const allowedFamilies=["rise-fall","over-under","even-odd","matches-differs"];
+  if (Array.isArray(body.families) && body.families.some((family:any)=>!allowedFamilies.includes(family))) {
+    return Response.json({error:"invalid_contract_family"},{status:400});
+  }
+  const selectedFamilies=Array.isArray(body.families)?allowedFamilies.filter(family=>body.families.includes(family)):allowedFamilies;
+  if (selectedFamilies.length===0) return Response.json({error:"no_valid_contract_families"},{status:400});
   try{
     const pipSizes = await fetchPipSizes();
     for(const symbol of selected){
@@ -230,7 +236,7 @@ Deno.serve(async(req:Request)=>{
       const sampleIndices = alignment.indices;
       const featureRows = new Map<number, number[]>();
       for(const i of sampleIndices) featureRows.set(i,feature(quotes,i,decimals));
-      for(const family of ["rise-fall","over-under","even-odd","matches-differs"]){
+      for(const family of selectedFamilies){
         const samples=makeSamples(quotes,family,decimals,featureRows,sampleIndices);
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family,epochs,quotes,alignment.maximumGapSeconds,sampleIndices[0]);
@@ -274,7 +280,7 @@ Deno.serve(async(req:Request)=>{
       }
       results.push(symbolResult);
     }
-    return Response.json({status:"completed",model_version:VERSION,symbols:results.length,validated_models:results.reduce((n,s)=>n+s.models.filter((m:any)=>m.status==="validated").length,0),results});
+    return Response.json({status:"completed",model_version:VERSION,symbols:results.length,families:selectedFamilies,validated_models:results.reduce((n,s)=>n+s.models.filter((m:any)=>m.status==="validated").length,0),results});
   }catch(error){
     return Response.json({error:"training_failed",message:String(error).slice(0,500),partial_results:results},{status:502});
   }

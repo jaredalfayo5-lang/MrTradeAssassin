@@ -346,10 +346,421 @@ set search_path = ''
 as $$
 declare
     v_trade public.alpha_bot_trades%rowtype;
+    v_session_id uuid;
 begin
-    if p_account_key !~ '^[a-f0-9]{64}$'
+    if p_account_key !~ '^[a-f0-9]{64}
+    if not found then
+        raise exception 'Alpha Bot trade reservation not found';
+    end if;
+
+    if v_trade.status in ('open', 'purchase_unknown', 'rejected') then
+        if v_trade.status = p_outcome
+           and (p_outcome <> 'open' or v_trade.deriv_contract_id = p_deriv_contract_id) then
+            return jsonb_build_object('updated', false, 'status', v_trade.status,
+                                      'trade_id', v_trade.id, 'idempotent', true);
+        end if;
+        raise exception 'Alpha Bot trade has already advanced to another state';
+    end if;
+    if v_trade.status <> 'purchase_pending' then
+        raise exception 'Alpha Bot trade is not awaiting purchase outcome';
+    end if;
+
+    if p_outcome = 'open' then
+        if p_deriv_contract_id is null or length(p_deriv_contract_id) < 1
+           or length(p_deriv_contract_id) > 128
+           or p_buy_price is null or p_buy_price <= 0
+           or p_buy_price > v_trade.buy_price then
+            raise exception 'Confirmed Deriv contract requires a valid buy price within the approved ceiling';
+        end if;
+        update public.alpha_bot_trades
+           set status = 'open', deriv_contract_id = p_deriv_contract_id,
+               buy_price = p_buy_price, purchased_at = now(), updated_at = now()
+         where id = p_trade_id;
+    elsif p_outcome = 'purchase_unknown' then
+        update public.alpha_bot_trades
+           set status = 'purchase_unknown', updated_at = now(),
+               metadata = metadata || jsonb_build_object('reconciliation_required', true)
+         where id = p_trade_id;
+        insert into public.alpha_bot_session_events(
+            session_id, account_key, event_type, severity, details
+        ) values (
+            v_trade.session_id, p_account_key, 'reconciliation_required', 'critical',
+            jsonb_build_object('trade_id', p_trade_id, 'reason', 'purchase_response_ambiguous')
+        );
+    else
+        update public.alpha_bot_trades
+           set status = 'rejected', settled_at = now(), updated_at = now(),
+               metadata = metadata || jsonb_build_object('purchase_rejected', true)
+         where id = p_trade_id;
+        update public.alpha_bot_sessions
+           set open_exposure = greatest(0, open_exposure - v_trade.stake),
+               revision = revision + 1, updated_at = now()
+         where id = v_trade.session_id and account_key = p_account_key;
+    end if;
+
+    return jsonb_build_object('updated', true, 'status', p_outcome, 'trade_id', p_trade_id,
+                              'stake_reserved', p_outcome <> 'rejected');
+end;
+$$;
+revoke all on function public.alpha_bot_record_purchase_outcome(text,uuid,text,text,numeric)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_record_purchase_outcome(text,uuid,text,text,numeric)
+    to service_role;
+
+
+create or replace function public.alpha_bot_settle_trade(
+    p_account_key text,
+    p_trade_id uuid,
+    p_final_status text,
+    p_profit numeric,
+    p_deriv_contract_id text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_trade public.alpha_bot_trades%rowtype;
+    v_session public.alpha_bot_sessions%rowtype;
+    v_session_id uuid;
+    v_new_pnl numeric;
+    v_new_state text;
+begin
+    if p_account_key !~ '^[a-f0-9]{64}
+    if not found then
+        raise exception 'Alpha Bot trade not found';
+    end if;
+    if v_trade.status in ('won', 'lost', 'sold') then
+        if v_trade.status = p_final_status and v_trade.profit = p_profit
+           and v_trade.deriv_contract_id = p_deriv_contract_id then
+            return jsonb_build_object('updated', false, 'status', v_trade.status,
+                                      'idempotent', true);
+        end if;
+        raise exception 'Conflicting duplicate settlement';
+    end if;
+    if v_trade.status <> 'open' or v_trade.deriv_contract_id <> p_deriv_contract_id then
+        raise exception 'Trade is not an open contract for this Deriv contract ID';
+    end if;
+
+    v_new_pnl := v_session.realized_pnl + p_profit;
+    v_new_state := v_session.state;
+    if v_session.state = 'running'
+       and (v_new_pnl <= -v_session.stop_loss or v_new_pnl >= v_session.target_profit) then
+        v_new_state := 'paused';
+    end if;
+
+    update public.alpha_bot_trades
+       set status = p_final_status, profit = p_profit, settled_at = now(),
+           last_reconciled_at = now(), updated_at = now()
+     where id = p_trade_id;
+
+    update public.alpha_bot_sessions
+       set realized_pnl = v_new_pnl,
+           open_exposure = greatest(0, open_exposure - v_trade.stake),
+           state = v_new_state,
+           stop_reason = case when v_new_state = 'paused' and v_session.state = 'running'
+                              then 'profit_or_loss_boundary_reached' else stop_reason end,
+           revision = revision + 1, updated_at = now()
+     where id = v_trade.session_id and account_key = p_account_key;
+
+    if v_new_state = 'paused' and v_session.state = 'running' then
+        insert into public.alpha_bot_session_events(
+            session_id, account_key, event_type, severity, details
+        ) values (
+            v_trade.session_id, p_account_key, 'risk_limit_reached', 'critical',
+            jsonb_build_object('realized_pnl', v_new_pnl, 'stop_loss', v_session.stop_loss,
+                               'target_profit', v_session.target_profit)
+        );
+    end if;
+
+    return jsonb_build_object('updated', true, 'status', p_final_status,
+                              'realized_pnl', v_new_pnl, 'session_state', v_new_state);
+end;
+$$;
+revoke all on function public.alpha_bot_settle_trade(text,uuid,text,numeric,text)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_settle_trade(text,uuid,text,numeric,text)
+    to service_role;
+
        or p_outcome not in ('open', 'purchase_unknown', 'rejected') then
         raise exception 'Invalid Alpha Bot purchase outcome';
+    end if;
+
+    -- All ledger transitions lock the parent session before the trade row.
+    -- This matches STOP, reservation, release, and purchase-claim lock order.
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot trade reservation not found';
+    end if;
+    perform 1 from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
+    end if;
+
+    select * into v_trade
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot trade reservation not found';
+    end if;
+
+    if v_trade.status in ('open', 'purchase_unknown', 'rejected') then
+        if v_trade.status = p_outcome
+           and (p_outcome <> 'open' or v_trade.deriv_contract_id = p_deriv_contract_id) then
+            return jsonb_build_object('updated', false, 'status', v_trade.status,
+                                      'trade_id', v_trade.id, 'idempotent', true);
+        end if;
+        raise exception 'Alpha Bot trade has already advanced to another state';
+    end if;
+    if v_trade.status <> 'purchase_pending' then
+        raise exception 'Alpha Bot trade is not awaiting purchase outcome';
+    end if;
+
+    if p_outcome = 'open' then
+        if p_deriv_contract_id is null or length(p_deriv_contract_id) < 1
+           or length(p_deriv_contract_id) > 128
+           or p_buy_price is null or p_buy_price <= 0
+           or p_buy_price > v_trade.buy_price then
+            raise exception 'Confirmed Deriv contract requires a valid buy price within the approved ceiling';
+        end if;
+        update public.alpha_bot_trades
+           set status = 'open', deriv_contract_id = p_deriv_contract_id,
+               buy_price = p_buy_price, purchased_at = now(), updated_at = now()
+         where id = p_trade_id;
+    elsif p_outcome = 'purchase_unknown' then
+        update public.alpha_bot_trades
+           set status = 'purchase_unknown', updated_at = now(),
+               metadata = metadata || jsonb_build_object('reconciliation_required', true)
+         where id = p_trade_id;
+        insert into public.alpha_bot_session_events(
+            session_id, account_key, event_type, severity, details
+        ) values (
+            v_trade.session_id, p_account_key, 'reconciliation_required', 'critical',
+            jsonb_build_object('trade_id', p_trade_id, 'reason', 'purchase_response_ambiguous')
+        );
+    else
+        update public.alpha_bot_trades
+           set status = 'rejected', settled_at = now(), updated_at = now(),
+               metadata = metadata || jsonb_build_object('purchase_rejected', true)
+         where id = p_trade_id;
+        update public.alpha_bot_sessions
+           set open_exposure = greatest(0, open_exposure - v_trade.stake),
+               revision = revision + 1, updated_at = now()
+         where id = v_trade.session_id and account_key = p_account_key;
+    end if;
+
+    return jsonb_build_object('updated', true, 'status', p_outcome, 'trade_id', p_trade_id,
+                              'stake_reserved', p_outcome <> 'rejected');
+end;
+$$;
+revoke all on function public.alpha_bot_record_purchase_outcome(text,uuid,text,text,numeric)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_record_purchase_outcome(text,uuid,text,text,numeric)
+    to service_role;
+
+
+create or replace function public.alpha_bot_settle_trade(
+    p_account_key text,
+    p_trade_id uuid,
+    p_final_status text,
+    p_profit numeric,
+    p_deriv_contract_id text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_trade public.alpha_bot_trades%rowtype;
+    v_session public.alpha_bot_sessions%rowtype;
+    v_new_pnl numeric;
+    v_new_state text;
+begin
+    if p_account_key !~ '^[a-f0-9]{64}$'
+       or p_final_status not in ('won', 'lost', 'sold')
+       or p_profit is null
+       or p_deriv_contract_id is null then
+        raise exception 'Invalid Alpha Bot settlement parameters';
+    end if;
+
+    select * into v_trade
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot trade not found';
+    end if;
+    if v_trade.status in ('won', 'lost', 'sold') then
+        if v_trade.status = p_final_status and v_trade.profit = p_profit
+           and v_trade.deriv_contract_id = p_deriv_contract_id then
+            return jsonb_build_object('updated', false, 'status', v_trade.status,
+                                      'idempotent', true);
+        end if;
+        raise exception 'Conflicting duplicate settlement';
+    end if;
+    if v_trade.status <> 'open' or v_trade.deriv_contract_id <> p_deriv_contract_id then
+        raise exception 'Trade is not an open contract for this Deriv contract ID';
+    end if;
+
+    select * into v_session
+      from public.alpha_bot_sessions s
+     where s.id = v_trade.session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
+    end if;
+
+    v_new_pnl := v_session.realized_pnl + p_profit;
+    v_new_state := v_session.state;
+    if v_session.state = 'running'
+       and (v_new_pnl <= -v_session.stop_loss or v_new_pnl >= v_session.target_profit) then
+        v_new_state := 'paused';
+    end if;
+
+    update public.alpha_bot_trades
+       set status = p_final_status, profit = p_profit, settled_at = now(),
+           last_reconciled_at = now(), updated_at = now()
+     where id = p_trade_id;
+
+    update public.alpha_bot_sessions
+       set realized_pnl = v_new_pnl,
+           open_exposure = greatest(0, open_exposure - v_trade.stake),
+           state = v_new_state,
+           stop_reason = case when v_new_state = 'paused' and v_session.state = 'running'
+                              then 'profit_or_loss_boundary_reached' else stop_reason end,
+           revision = revision + 1, updated_at = now()
+     where id = v_trade.session_id and account_key = p_account_key;
+
+    if v_new_state = 'paused' and v_session.state = 'running' then
+        insert into public.alpha_bot_session_events(
+            session_id, account_key, event_type, severity, details
+        ) values (
+            v_trade.session_id, p_account_key, 'risk_limit_reached', 'critical',
+            jsonb_build_object('realized_pnl', v_new_pnl, 'stop_loss', v_session.stop_loss,
+                               'target_profit', v_session.target_profit)
+        );
+    end if;
+
+    return jsonb_build_object('updated', true, 'status', p_final_status,
+                              'realized_pnl', v_new_pnl, 'session_state', v_new_state);
+end;
+$$;
+revoke all on function public.alpha_bot_settle_trade(text,uuid,text,numeric,text)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_settle_trade(text,uuid,text,numeric,text)
+    to service_role;
+
+       or p_final_status not in ('won', 'lost', 'sold')
+       or p_profit is null
+       or p_deriv_contract_id is null then
+        raise exception 'Invalid Alpha Bot settlement parameters';
+    end if;
+
+    -- Serialize settlement with STOP and purchase claims using one lock order:
+    -- parent session first, then its trade row.
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot trade not found';
+    end if;
+    select * into v_session
+      from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
+    end if;
+
+    select * into v_trade
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot trade not found';
+    end if;
+    if v_trade.status in ('won', 'lost', 'sold') then
+        if v_trade.status = p_final_status and v_trade.profit = p_profit
+           and v_trade.deriv_contract_id = p_deriv_contract_id then
+            return jsonb_build_object('updated', false, 'status', v_trade.status,
+                                      'idempotent', true);
+        end if;
+        raise exception 'Conflicting duplicate settlement';
+    end if;
+    if v_trade.status <> 'open' or v_trade.deriv_contract_id <> p_deriv_contract_id then
+        raise exception 'Trade is not an open contract for this Deriv contract ID';
+    end if;
+
+    select * into v_session
+      from public.alpha_bot_sessions s
+     where s.id = v_trade.session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
+    end if;
+
+    v_new_pnl := v_session.realized_pnl + p_profit;
+    v_new_state := v_session.state;
+    if v_session.state = 'running'
+       and (v_new_pnl <= -v_session.stop_loss or v_new_pnl >= v_session.target_profit) then
+        v_new_state := 'paused';
+    end if;
+
+    update public.alpha_bot_trades
+       set status = p_final_status, profit = p_profit, settled_at = now(),
+           last_reconciled_at = now(), updated_at = now()
+     where id = p_trade_id;
+
+    update public.alpha_bot_sessions
+       set realized_pnl = v_new_pnl,
+           open_exposure = greatest(0, open_exposure - v_trade.stake),
+           state = v_new_state,
+           stop_reason = case when v_new_state = 'paused' and v_session.state = 'running'
+                              then 'profit_or_loss_boundary_reached' else stop_reason end,
+           revision = revision + 1, updated_at = now()
+     where id = v_trade.session_id and account_key = p_account_key;
+
+    if v_new_state = 'paused' and v_session.state = 'running' then
+        insert into public.alpha_bot_session_events(
+            session_id, account_key, event_type, severity, details
+        ) values (
+            v_trade.session_id, p_account_key, 'risk_limit_reached', 'critical',
+            jsonb_build_object('realized_pnl', v_new_pnl, 'stop_loss', v_session.stop_loss,
+                               'target_profit', v_session.target_profit)
+        );
+    end if;
+
+    return jsonb_build_object('updated', true, 'status', p_final_status,
+                              'realized_pnl', v_new_pnl, 'session_state', v_new_state);
+end;
+$$;
+revoke all on function public.alpha_bot_settle_trade(text,uuid,text,numeric,text)
+    from public, anon, authenticated;
+grant execute on function public.alpha_bot_settle_trade(text,uuid,text,numeric,text)
+    to service_role;
+
+       or p_outcome not in ('open', 'purchase_unknown', 'rejected') then
+        raise exception 'Invalid Alpha Bot purchase outcome';
+    end if;
+
+    -- All ledger transitions lock the parent session before the trade row.
+    -- This matches STOP, reservation, release, and purchase-claim lock order.
+    select t.session_id into v_session_id
+      from public.alpha_bot_trades t
+     where t.id = p_trade_id and t.account_key = p_account_key;
+    if not found then
+        raise exception 'Alpha Bot trade reservation not found';
+    end if;
+    perform 1 from public.alpha_bot_sessions s
+     where s.id = v_session_id and s.account_key = p_account_key
+     for update;
+    if not found then
+        raise exception 'Alpha Bot session not found';
     end if;
 
     select * into v_trade

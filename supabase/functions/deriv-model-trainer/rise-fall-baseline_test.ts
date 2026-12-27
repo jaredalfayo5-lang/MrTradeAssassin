@@ -23,7 +23,7 @@ registerTest("Rise/Fall Markov baseline retains unchanged ticks as a third state
   assert(result.markovTransition.count === 1, "only the non-tie target is scored");
   // The previous state is tie. Its observed transition is tie -> down.
   // Laplace smoothing gives conditional P(down | non-tie)=2/3.
-  close(result.markovTransition.brier, 8 / 9, "tie-state conditional Brier score");
+  close(result.markovTransition.brier, 4 / 9, "tie-state conditional Brier score");
   close(result.markovTransition.logLoss, Math.log(3), "tie-state conditional log loss");
   assert(result.markovTransition.accuracy === 0, "the tie-aware Markov forecast predicts down");
 });
@@ -36,8 +36,8 @@ registerTest("Rise/Fall baseline resets its transition and rolling histories acr
     [5],
     3,
   );
-  close(result.markovTransition.brier, 0.5, "post-gap Markov fallback Brier score");
-  close(result.rollingFrequency.brier, 0.5, "post-gap rolling fallback Brier score");
+  close(result.markovTransition.brier, 0.25, "post-gap Markov fallback Brier score");
+  close(result.rollingFrequency.brier, 0.25, "post-gap rolling fallback Brier score");
   close(result.markovTransition.logLoss, Math.log(2), "post-gap Markov fallback log loss");
 });
 

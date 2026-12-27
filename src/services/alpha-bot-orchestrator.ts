@@ -125,6 +125,7 @@ export type AlphaBotProposalEvaluation = {
     status: 'positive_ev' | 'negative_ev' | 'held';
     askPrice?: number;
     payout?: number;
+    stake?: number;
     breakEvenProbability?: number;
     modelProbability?: number;
     expectedValue?: number;
@@ -210,7 +211,7 @@ export async function evaluateAlphaBotProposals(input: {
             results.push({
                 symbol: evaluation.symbol, family: evaluation.family, contractType: evaluation.contractType,
                 status: positive ? 'positive_ev' : 'negative_ev',
-                askPrice: quote.askPrice, payout: quote.payout,
+                askPrice: quote.askPrice, payout: quote.payout, stake: quote.stake,
                 breakEvenProbability: quote.breakEvenProbability,
                 modelProbability: quote.modelProbability, expectedValue: quote.expectedValue,
                 requiredProbability: quote.requiredProbability, quoteExpiresAt: quote.quoteExpiresAt,
@@ -225,6 +226,80 @@ export async function evaluateAlphaBotProposals(input: {
         }
     }
     return results;
+}
+
+export type AlphaBotRiskDecision = {
+    symbol: string;
+    family: AlphaBotContractFamily;
+    status: 'risk_eligible_for_review' | 'risk_blocked';
+    stake: number;
+    projectedExposure: number;
+    remainingExposure: number;
+    reason: string;
+};
+
+/**
+ * Conservative, read-only risk gate. It ranks positive-EV proposal previews,
+ * permits at most one candidate for subsequent server-side reservation review,
+ * and never reserves exposure or authorizes execution.
+ */
+export function evaluateAlphaBotRisk(input: {
+    session: AlphaBotServerSession;
+    proposals: AlphaBotProposalEvaluation[];
+    now?: number;
+}): AlphaBotRiskDecision[] {
+    const { session } = input;
+    const now = input.now ?? Date.now();
+    const heartbeat = Date.parse(String(session.heartbeat_at ?? ''));
+    const limits = [session.stop_loss, session.target_profit, session.max_stake,
+        session.max_combined_exposure, session.realized_pnl, session.open_exposure];
+    if (session.environment !== 'demo' || session.state !== 'running' ||
+        !Number.isFinite(heartbeat) || now - heartbeat > 60_000 || heartbeat > now + 5_000 ||
+        !limits.every(Number.isFinite) || session.stop_loss <= 0 || session.target_profit <= 0 ||
+        session.max_stake <= 0 || session.max_combined_exposure <= 0 ||
+        session.open_exposure < 0 || session.max_stake > session.max_combined_exposure) {
+        return input.proposals.filter(item => item.status === 'positive_ev').map(item => ({
+            symbol: item.symbol, family: item.family, status: 'risk_blocked',
+            stake: item.stake ?? 0, projectedExposure: session.open_exposure,
+            remainingExposure: 0, reason: 'Session state, heartbeat, or configured risk limits are invalid.',
+        }));
+    }
+    if (session.realized_pnl <= -session.stop_loss || session.realized_pnl >= session.target_profit) {
+        return input.proposals.filter(item => item.status === 'positive_ev').map(item => ({
+            symbol: item.symbol, family: item.family, status: 'risk_blocked',
+            stake: item.stake ?? 0, projectedExposure: session.open_exposure,
+            remainingExposure: Math.max(0, session.max_combined_exposure - session.open_exposure),
+            reason: 'Session stop-loss or target-profit boundary has been reached.',
+        }));
+    }
+
+    const remaining = session.max_combined_exposure - session.open_exposure;
+    const candidates = input.proposals
+        .filter(item => item.status === 'positive_ev')
+        .sort((a, b) => (b.expectedValue ?? -Infinity) - (a.expectedValue ?? -Infinity) ||
+            a.symbol.localeCompare(b.symbol));
+    const decisions: AlphaBotRiskDecision[] = [];
+    for (let index = 0; index < candidates.length; index += 1) {
+        const item = candidates[index];
+        const stake = item.stake ?? NaN;
+        const validStake = Number.isFinite(stake) && stake > 0 && stake <= session.max_stake &&
+            stake <= remaining && Number.isFinite(item.expectedValue) && (item.expectedValue ?? 0) > 0;
+        const firstEligible = index === 0 && validStake;
+        decisions.push({
+            symbol: item.symbol,
+            family: item.family,
+            status: firstEligible ? 'risk_eligible_for_review' : 'risk_blocked',
+            stake: Number.isFinite(stake) ? stake : 0,
+            projectedExposure: session.open_exposure + (firstEligible ? stake : 0),
+            remainingExposure: Math.max(0, remaining - (firstEligible ? stake : 0)),
+            reason: firstEligible
+                ? 'Passes configured session limits as the single highest-EV candidate. Server atomic reservation is still required; this is not trade authorization.'
+                : !validStake
+                    ? 'Stake, exposure capacity, or positive expected-value checks failed.'
+                    : 'Another higher-ranked candidate is already selected. Only one candidate may proceed to server reservation review at a time.',
+        });
+    }
+    return decisions;
 }
 
 async function makeIdempotencyKey(attestation: string): Promise<string> {

@@ -44,9 +44,9 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check canonical compact-v1 feature builder
-        run: deno check src/lib/compact-v1-features.ts
+        run: deno check --no-config src/lib/compact-v1-features.ts
       - name: Test canonical compact-v1 feature builder
-        run: deno test src/lib/compact-v1-features.test.ts
+        run: deno test --no-config src/lib/compact-v1-features.test.ts
       - name: Type-check model trainer
         run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
       - name: Type-check sequential model challenger baselines

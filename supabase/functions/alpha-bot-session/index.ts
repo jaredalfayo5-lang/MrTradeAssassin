@@ -131,10 +131,13 @@ Deno.serve(async (req: Request) => {
     if (!/^[A-Z]{3,8}$/.test(currency)) return json({ error: "demo_currency_unverified" }, 403, corsOrigin);
     const accountKey = await deriveAccountKey(requestedAccountId);
     const now = Date.now();
-    const last = rateLimits.get(accountKey) ?? 0;
+    // Throttle repeated calls to the same action, but allow legitimate
+    // state transitions such as STOP immediately followed by confirm_stop.
+    const rateLimitKey = accountKey + ":" + action;
+    const last = rateLimits.get(rateLimitKey) ?? 0;
     if (now - last < 500) return json({ error: "request_rate_limited" }, 429, corsOrigin);
     if (rateLimits.size > 2000) rateLimits.clear();
-    rateLimits.set(accountKey, now);
+    rateLimits.set(rateLimitKey, now);
 
     if (action === "start") {
       const stopLoss = body.stopLoss;

@@ -36,6 +36,28 @@ describe("sequential challenger baselines", () => {
         expect(result.rollingFrequency[1][1]).toBeCloseTo(0.5, 12);
     });
 
+    it("does not create Markov transitions across missing sample indices", () => {
+        const forecasts = forecastSequentialBaselines(
+            [0, 0, 1, 1],
+            [1, 0],
+            2,
+            4,
+            [0, 1, 5, 6],
+            [9, 10],
+        );
+        // The first test point follows a collection gap, so Markov falls back
+        // to rolling frequency rather than inventing a 1 -> 1 transition.
+        expect(forecasts.markovTransition[0]).toEqual(forecasts.rollingFrequency[0]);
+        // The next test point is contiguous and can use the prior test outcome.
+        expect(forecasts.markovTransition[1]).not.toEqual(forecasts.rollingFrequency[1]);
+    });
+
+    it("rejects mismatched or non-monotonic sample indices", () => {
+        expect(() => forecastSequentialBaselines([0, 1], [1], 2, 4, [1], [2])).toThrow();
+        expect(() => forecastSequentialBaselines([0, 1], [1], 2, 4, [2, 1], [3])).toThrow();
+        expect(() => forecastSequentialBaselines([0, 1], [1], 2, 4, [1, 2])).toThrow();
+    });
+
     it("rejects invalid labels, classes, and empty partitions", () => {
         expect(() => compareSequentialBaselines([], [0], 2)).toThrow();
         expect(() => compareSequentialBaselines([0], [], 2)).toThrow();

@@ -39,17 +39,18 @@ describe("sequential challenger baselines", () => {
     it("does not create Markov transitions across missing sample indices", () => {
         const forecasts = forecastSequentialBaselines(
             [0, 0, 1, 1],
-            [1, 0],
+            [1, 0, 1],
             2,
             4,
             [0, 1, 5, 6],
-            [9, 10],
+            [9, 10, 11],
         );
         // The first test point follows a collection gap, so Markov falls back
         // to rolling frequency rather than inventing a 1 -> 1 transition.
         expect(forecasts.markovTransition[0]).toEqual(forecasts.rollingFrequency[0]);
-        // The next test point is contiguous and can use the prior test outcome.
-        expect(forecasts.markovTransition[1]).not.toEqual(forecasts.rollingFrequency[1]);
+        // The first post-gap observation establishes a fresh state; after the
+        // next contiguous outcome, the following forecast can use that transition.
+        expect(forecasts.markovTransition[2]).not.toEqual(forecasts.rollingFrequency[2]);
     });
 
     it("rejects mismatched or non-monotonic sample indices", () => {

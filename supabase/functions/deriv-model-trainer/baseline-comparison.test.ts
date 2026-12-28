@@ -36,21 +36,33 @@ describe("sequential challenger baselines", () => {
         expect(result.rollingFrequency[1][1]).toBeCloseTo(0.5, 12);
     });
 
-    it("does not create Markov transitions across missing sample indices", () => {
-        const forecasts = forecastSequentialBaselines(
+    it("resets rolling and Markov history across gaps in training and test samples", () => {
+        const afterTrainingGap = forecastSequentialBaselines(
             [0, 0, 1, 1],
-            [1, 0, 1],
+            [0, 0],
+            2,
+            4,
+            [0, 1, 5, 6],
+            [7, 8],
+        );
+        // Only the contiguous final training segment [1, 1] remains.
+        expect(afterTrainingGap.rollingFrequency[0][0]).toBeCloseTo(0.25, 12);
+        expect(afterTrainingGap.rollingFrequency[0][1]).toBeCloseTo(0.75, 12);
+
+        const afterTestGap = forecastSequentialBaselines(
+            [0, 0, 1, 1],
+            [0, 0, 1],
             2,
             4,
             [0, 1, 5, 6],
             [9, 10, 11],
         );
-        // The first test point follows a collection gap, so Markov falls back
-        // to rolling frequency rather than inventing a 1 -> 1 transition.
-        expect(forecasts.markovTransition[0]).toEqual(forecasts.rollingFrequency[0]);
-        // The first post-gap observation establishes a fresh state; after the
-        // next contiguous outcome, the following forecast can use that transition.
-        expect(forecasts.markovTransition[2]).not.toEqual(forecasts.rollingFrequency[2]);
+        // The gap before the first test sample clears both old frequency
+        // counts and old transitions, producing an uninformative prior.
+        expect(afterTestGap.rollingFrequency[0]).toEqual([0.5, 0.5]);
+        expect(afterTestGap.markovTransition[0]).toEqual([0.5, 0.5]);
+        // A new transition can be learned only from post-gap observations.
+        expect(afterTestGap.markovTransition[2]).not.toEqual(afterTestGap.rollingFrequency[2]);
     });
 
     it("rejects mismatched or non-monotonic sample indices", () => {

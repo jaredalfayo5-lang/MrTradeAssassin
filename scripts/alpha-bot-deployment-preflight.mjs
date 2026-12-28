@@ -16,6 +16,8 @@ const requiredFiles = [
   "supabase/functions/alpha-bot-reconcile/index.ts",
   "supabase/functions/alpha-bot-execute/index.ts",
   "supabase/functions/deriv-model-trainer/index.ts",
+  "supabase/functions/deriv-model-trainer/baseline-comparison.ts",
+  "supabase/functions/deriv-model-trainer/baseline-comparison.test.ts",
   "supabase/functions/shared/compact-v1-features.ts",
   "supabase/functions/shared/model-calibration.ts",
   "supabase/functions/shared/compact-v1-inference.ts",
@@ -138,6 +140,14 @@ if (errors.length === 0) {
       !/selectedFamilies/.test(trainer) ||
       !/body\.families/.test(trainer)) {
     errors.push("Model trainer must bound per-call work and support explicit contract-family batching");
+  }
+  const baseline = read("supabase/functions/deriv-model-trainer/baseline-comparison.ts");
+  const baselineTests = read("supabase/functions/deriv-model-trainer/baseline-comparison.test.ts");
+  if (!/trainingIndices\[i\] === trainingIndices\[i - 1\] \+ 1/.test(baseline) ||
+      !/currentIndex !== previousIndex \+ 1/.test(baseline) ||
+      !/samples\.slice\(0,end\)\.map\(sample=>sample\.index\)/.test(trainer) ||
+      !/does not create Markov transitions across missing sample indices/.test(baselineTests)) {
+    errors.push("Walk-forward challenger baselines must preserve raw sample continuity and never invent Markov transitions across missing ticks");
   }
 
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");

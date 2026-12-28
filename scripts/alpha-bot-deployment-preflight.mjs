@@ -24,6 +24,9 @@ const requiredFiles = [
   "supabase/functions/alpha-bot-inference/shared/model-calibration.ts",
   "supabase/functions/alpha-bot-inference/shared/compact-v1-inference.ts",
   "src/pages/alpha-bot/alpha-bot.tsx",
+  "src/lib/compact-v1-features.ts",
+  "src/lib/model-calibration.ts",
+  "src/lib/compact-v1-inference.ts",
 ];
 const errors = [];
 for (const file of requiredFiles) {
@@ -101,8 +104,28 @@ if (errors.length === 0) {
     errors.push("Session controller must continue reporting executionEnabled:false");
   }
   const trainer = read("supabase/functions/deriv-model-trainer/index.ts");
-  if (!/const RUNTIME_FEATURE_SCHEMA_READY = false;/.test(trainer)) {
-    errors.push("Model trainer must keep registry activation disabled until the deployed runtime feature schema is independently verified");
+  if (!/const RUNTIME_FEATURE_SCHEMA_READY = true;/.test(trainer) ||
+      !/const RUNTIME_FEATURE_SCHEMA_VERIFIED_AGAINST = "357b55338cbe83f21b3e05f4bbcd9900879b4859";/.test(trainer) ||
+      !/const RUNTIME_FEATURE_SCHEMA_VERIFIED_FEATURE_BLOB = "0bac3d0ffd172bb3a349eae67ac91356e9797ba6";/.test(trainer)) {
+    errors.push("Model registry activation requires the exact production-verified feature schema fingerprint and deployment commit");
+  }
+  const browserFeatures = read("src/lib/compact-v1-features.ts");
+  const browserCalibration = read("src/lib/model-calibration.ts");
+  const browserInference = read("src/lib/compact-v1-inference.ts");
+  const inference = read("supabase/functions/alpha-bot-inference/index.ts");
+  const sharedFeatures = read("supabase/functions/shared/compact-v1-features.ts");
+  const sharedCalibration = read("supabase/functions/shared/model-calibration.ts");
+  const sharedInference = read("supabase/functions/shared/compact-v1-inference.ts");
+  if (!browserFeatures.includes("../../supabase/functions/shared/compact-v1-features.ts") ||
+      !browserCalibration.includes("../../supabase/functions/shared/model-calibration.ts") ||
+      !browserInference.includes("../../supabase/functions/shared/compact-v1-inference.ts") ||
+      !inference.includes("./shared/compact-v1-features.ts") ||
+      !inference.includes("./shared/model-calibration.ts") ||
+      !inference.includes("./shared/compact-v1-inference.ts") ||
+      !sharedFeatures.includes("COMPACT_V1_FEATURE_COUNT = 76") ||
+      !sharedCalibration.includes("isValidCalibrationTemperature") ||
+      !sharedInference.includes("inferCompactV1Contract")) {
+    errors.push("Browser and server inference must use the canonical shared compact-v1 feature, calibration and contract mapping implementations");
   }
   if (!/buildOneTickSampleIndices\(epochs, LOOKBACK, HORIZON\)/.test(trainer) ||
       !/contiguous_one_tick_targets_without_collection_gaps/.test(trainer)) {

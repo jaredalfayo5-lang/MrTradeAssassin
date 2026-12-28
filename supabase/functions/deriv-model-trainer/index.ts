@@ -244,7 +244,14 @@ function walkForward(samples:{x:number[],y:number,index:number}[],family:string,
     const metrics=evaluate(normalizedTest,model,family,baselineRates,temperature);
     const challengerBaselines=family==="rise-fall"
       ? compareRiseFallBaselinesWithTies(epochs,quotes,baselineStartIndex,test.map(sample=>sample.index),maximumGapSeconds,200)
-      : compareSequentialBaselines(train.map(sample=>sample.y),test.map(sample=>sample.y),multi?10:2,200);
+      : compareSequentialBaselines(
+          samples.slice(0,end).map(sample=>sample.y),
+          test.map(sample=>sample.y),
+          multi?10:2,
+          200,
+          samples.slice(0,end).map(sample=>sample.index),
+          test.map(sample=>sample.index),
+        );
     const strongestBaselineAccuracy=Math.max(metrics.baselineAccuracy,challengerBaselines.rollingFrequency.accuracy,challengerBaselines.markovTransition.accuracy);
     const strongestBaselineBrier=Math.min(metrics.baselineBrier,challengerBaselines.rollingFrequency.brier,challengerBaselines.markovTransition.brier);
     const strongestBaselineLogLoss=Math.min(metrics.baselineLogLoss,challengerBaselines.rollingFrequency.logLoss,challengerBaselines.markovTransition.logLoss);

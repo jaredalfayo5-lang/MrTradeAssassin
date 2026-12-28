@@ -143,11 +143,13 @@ if (errors.length === 0) {
   }
   const baseline = read("supabase/functions/deriv-model-trainer/baseline-comparison.ts");
   const baselineTests = read("supabase/functions/deriv-model-trainer/baseline-comparison.test.ts");
-  if (!/trainingIndices\[i\] === trainingIndices\[i - 1\] \+ 1/.test(baseline) ||
-      !/currentIndex !== previousIndex \+ 1/.test(baseline) ||
-      !/samples\.slice\(0,end\)\.map\(sample=>sample\.index\)/.test(trainer) ||
-      !/does not create Markov transitions across missing sample indices/.test(baselineTests)) {
-    errors.push("Walk-forward challenger baselines must preserve raw sample continuity and never invent Markov transitions across missing ticks");
+  if (!/sampleIndex !== previousIndex \\+ 1/.test(baseline) ||
+      !/currentIndex !== previousIndex \\+ 1/.test(baseline) ||
+      !/const resetHistory = \\(\\) =>/.test(baseline) ||
+      !/rollingQueue = \\[\\]/.test(baseline) ||
+      !/samples\\.slice\\(0,end\\)\\.map\\(sample=>sample\\.index\\)/.test(trainer) ||
+      !/resets rolling and Markov history across gaps in training and test samples/.test(baselineTests)) {
+    errors.push("Walk-forward challenger baselines must reset all frequency and transition history across missing market ticks");
   }
 
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");

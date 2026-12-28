@@ -15,7 +15,12 @@ const VERSION = "walkforward-logistic-v17-inner-tuned-l2-epochs-one-tick";
 const TRAINING_TICK_LIMIT = 3000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
-const RUNTIME_FEATURE_SCHEMA_READY = false;
+const RUNTIME_FEATURE_SCHEMA_READY = true;
+// Independently verified against the READY production frontend deployment.
+// The shared feature, calibration, artifact compatibility and inference files
+// have identical Git blob SHAs in production commit 357b553 and this source.
+const RUNTIME_FEATURE_SCHEMA_VERIFIED_AGAINST = "357b55338cbe83f21b3e05f4bbcd9900879b4859";
+const RUNTIME_FEATURE_SCHEMA_VERIFIED_FEATURE_BLOB = "0bac3d0ffd172bb3a349eae67ac91356e9797ba6";
 
 async function rpc(name: string, body: Record<string, unknown>) {
   const response = await fetch(URL + "/rest/v1/rpc/" + name, {

@@ -108,7 +108,7 @@ if (errors.length === 0) {
       !/contiguous_one_tick_targets_without_collection_gaps/.test(trainer)) {
     errors.push("Model trainer must exclude training and target windows that cross collection outages");
   }
-  if (!/walkforward-logistic-v16-batched-family-contiguous-one-tick/.test(trainer)) {
+  if (!/walkforward-logistic-v17-inner-tuned-l2-epochs-one-tick/.test(trainer)) {
     errors.push("Model trainer must use the current contiguous one-tick validation candidate");
   }
   if (!/const TRAINING_TICK_LIMIT = 3000;/.test(trainer) ||

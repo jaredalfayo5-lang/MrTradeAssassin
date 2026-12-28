@@ -17,7 +17,12 @@ registerTest("binary sequential baseline Brier scores use the same scale as trai
 
 
 registerTest("resets rolling and Markov history across gaps in training and test samples", () => {
-  const afterTrainingGap = compareSequentialBaselines(
+  const equal = (actual: unknown, expected: unknown, label: string) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
+    }
+  };
+  const afterTrainingGap = forecastSequentialBaselines(
     [0, 0, 1, 1],
     [0, 0],
     2,
@@ -26,7 +31,7 @@ registerTest("resets rolling and Markov history across gaps in training and test
     [7, 8],
   );
   // Only the contiguous final training segment [1, 1] remains.
-  close(afterTrainingGap.rollingFrequency.brier, 0.0625, "post-training-gap rolling Brier");
+  equal(afterTrainingGap.rollingFrequency[0], [0.25, 0.75], "rolling history after training gap");
 
   const afterTestGap = forecastSequentialBaselines(
     [0, 0, 1, 1],
@@ -36,11 +41,6 @@ registerTest("resets rolling and Markov history across gaps in training and test
     [0, 1, 5, 6],
     [9, 10, 11],
   );
-  const equal = (actual: unknown, expected: unknown, label: string) => {
-    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-      throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
-    }
-  };
   equal(afterTestGap.rollingFrequency[0], [0.5, 0.5], "rolling prior after test gap");
   equal(afterTestGap.markovTransition[0], [0.5, 0.5], "Markov prior after test gap");
   if (JSON.stringify(afterTestGap.markovTransition[2]) === JSON.stringify(afterTestGap.rollingFrequency[2])) {

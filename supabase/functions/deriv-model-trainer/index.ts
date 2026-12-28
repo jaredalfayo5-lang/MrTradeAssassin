@@ -11,7 +11,7 @@ const SYMBOLS = ["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V",
 const LOOKBACK = 20;
 const HORIZON = 1;
 // Version every retraining candidate separately. A rejected challenger must never overwrite or deactivate a validated champion.
-const VERSION = "walkforward-logistic-v16-batched-family-contiguous-one-tick";
+const VERSION = "walkforward-logistic-v17-inner-tuned-l2-epochs-one-tick";
 const TRAINING_TICK_LIMIT = 3000;
 const FEATURE_COUNT = 76;
 // Keep validated artifacts out of the live registry until the matching frontend inference build is READY in production.
@@ -99,25 +99,68 @@ function applyScaler(samples:{x:number[],y:number}[],scaler:Scaler){
   return samples.map(sample=>({y:sample.y,x:sample.x.map((v,j)=>Math.max(-5,Math.min(5,(v-scaler.mean[j])/scaler.scale[j])))}));
 }
 function softmax(a:number[]) { const m=Math.max(...a),e=a.map(v=>Math.exp(Math.max(-30,Math.min(0,v-m)))),s=e.reduce((x,y)=>x+y,0)||1;return e.map(v=>v/s); }
-function fitBinary(samples:{x:number[],y:number}[],epochs=8) {
+function fitBinary(samples:{x:number[],y:number}[],epochs=8,l2=0.002) {
   const w=Array(samples[0].x.length+1).fill(0),rate=0.035;
   for(let ep=0;ep<epochs;ep++){
     const g=Array(w.length).fill(0);
     for(const s of samples){const p=sigmoid(w[0]+s.x.reduce((a,v,i)=>a+v*w[i+1],0)),e=p-s.y;g[0]+=e;for(let j=0;j<s.x.length;j++)g[j+1]+=e*s.x[j];}
-    for(let j=0;j<w.length;j++)w[j]-=rate/samples.length*(g[j]+(j?0.002*w[j]*samples.length:0));
+    for(let j=0;j<w.length;j++)w[j]-=rate/samples.length*(g[j]+(j?l2*w[j]*samples.length:0));
   }
   return w;
 }
-function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=6) {
+function fitMulti(samples:{x:number[],y:number}[],classes=10,epochs=6,l2=0.002) {
   const dim=samples[0].x.length,w=Array.from({length:classes},()=>Array(dim+1).fill(0)),rate=0.025;
   for(let ep=0;ep<epochs;ep++){
     const g=w.map(row=>Array(row.length).fill(0));
     for(const s of samples){const p=softmax(w.map(row=>row[0]+s.x.reduce((a,v,i)=>a+v*row[i+1],0)));for(let c=0;c<classes;c++){const e=p[c]-(s.y===c?1:0);g[c][0]+=e;for(let j=0;j<dim;j++)g[c][j+1]+=e*s.x[j];}}
-    for(let c=0;c<classes;c++)for(let j=0;j<w[c].length;j++)w[c][j]-=rate/samples.length*(g[c][j]+(j?0.002*w[c][j]*samples.length:0));
+    for(let c=0;c<classes;c++)for(let j=0;j<w[c].length;j++)w[c][j]-=rate/samples.length*(g[c][j]+(j?l2*w[c][j]*samples.length:0));
   }
   return w;
 }
 function probBinary(w:number[],x:number[],temperature=1){return sigmoid((w[0]+x.reduce((a,v,i)=>a+v*w[i+1],0))/temperature);}
+type TrainingConfig = { epochs: number; l2: number };
+const TRAINING_CONFIGS: TrainingConfig[] = [
+  { epochs: 4, l2: 0.0005 },
+  { epochs: 8, l2: 0.002 },
+  { epochs: 12, l2: 0.01 },
+  { epochs: 16, l2: 0.05 },
+];
+function fitConfigured(samples:{x:number[],y:number}[],family:string,config:TrainingConfig) {
+  return family==="matches-differs"
+    ? fitMulti(samples,10,config.epochs,config.l2)
+    : fitBinary(samples,config.epochs,config.l2);
+}
+function meanNegativeLogLoss(samples:{x:number[],y:number}[],model:number[]|number[][],family:string) {
+  if(!samples.length) return Infinity;
+  let loss=0;
+  for(const sample of samples) {
+    if(family==="matches-differs") {
+      const probabilities=probMulti(model as number[][],sample.x);
+      loss-=Math.log(Math.max(1e-12,probabilities[sample.y]));
+    } else {
+      const probability=probBinary(model as number[],sample.x);
+      loss-=Math.log(Math.max(1e-12,sample.y?probability:1-probability));
+    }
+  }
+  return loss/samples.length;
+}
+function selectTrainingConfig(
+  fitSamples:{x:number[],y:number}[],
+  selectionSamples:{x:number[],y:number}[],
+  family:string,
+):TrainingConfig {
+  if(fitSamples.length<150||selectionSamples.length<80) throw new Error("insufficient_inner_training_partition");
+  const selectionScaler=fitScaler(fitSamples);
+  const normalizedFit=applyScaler(fitSamples,selectionScaler);
+  const normalizedSelection=applyScaler(selectionSamples,selectionScaler);
+  let best=TRAINING_CONFIGS[0],bestLoss=Infinity;
+  for(const config of TRAINING_CONFIGS) {
+    const candidate=fitConfigured(normalizedFit,family,config);
+    const loss=meanNegativeLogLoss(normalizedSelection,candidate,family);
+    if(Number.isFinite(loss)&&loss<bestLoss) { bestLoss=loss; best=config; }
+  }
+  return best;
+}
 function probMulti(w:number[][],x:number[],temperature=1){return softmax(w.map(row=>(row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0))/temperature));}
 function calibrationTemperature(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
   const candidates=[0.65,0.8,1,1.25,1.5,2,2.5];
@@ -175,12 +218,21 @@ function walkForward(samples:{x:number[],y:number,index:number}[],family:string,
     const train=samples.slice(0,Math.max(0,end-HORIZON));
     const test=samples.slice(end,testEnd);
     if(train.length<300||test.length<100)continue;
-    const fitEnd=Math.floor(train.length*0.85);
-    const fitSamples=train.slice(0,fitEnd),calibrationSamples=train.slice(fitEnd);
-    if(calibrationSamples.length<100)continue;
-    const scaler=fitScaler(fitSamples);
-    const normalizedTrain=applyScaler(fitSamples,scaler),normalizedCalibration=applyScaler(calibrationSamples,scaler),normalizedTest=applyScaler(test,scaler);
-    const model=multi?fitMulti(normalizedTrain):fitBinary(normalizedTrain);
+    const fitEnd=Math.floor(train.length*0.70);
+    const selectionEnd=Math.floor(train.length*0.85);
+    const fitSamples=train.slice(0,fitEnd);
+    const selectionSamples=train.slice(fitEnd,selectionEnd);
+    const calibrationSamples=train.slice(selectionEnd);
+    if(fitSamples.length<150||selectionSamples.length<80||calibrationSamples.length<80)continue;
+    const selectedConfig=selectTrainingConfig(fitSamples,selectionSamples,family);
+    // Refit on fit + selection only after hyperparameters are selected. The
+    // final calibration and walk-forward test partitions remain untouched.
+    const coreSamples=train.slice(0,selectionEnd);
+    const scaler=fitScaler(coreSamples);
+    const normalizedCore=applyScaler(coreSamples,scaler);
+    const normalizedCalibration=applyScaler(calibrationSamples,scaler);
+    const normalizedTest=applyScaler(test,scaler);
+    const model=fitConfigured(normalizedCore,family,selectedConfig);
     const temperature=calibrationTemperature(normalizedCalibration,model,family);
     const baselineCounts=Array(multi?10:2).fill(0);for(const sample of train)baselineCounts[sample.y]++;
     const baselineRates=baselineCounts.map(v=>v/train.length);
@@ -191,7 +243,7 @@ function walkForward(samples:{x:number[],y:number,index:number}[],family:string,
     const strongestBaselineAccuracy=Math.max(metrics.baselineAccuracy,challengerBaselines.rollingFrequency.accuracy,challengerBaselines.markovTransition.accuracy);
     const strongestBaselineBrier=Math.min(metrics.baselineBrier,challengerBaselines.rollingFrequency.brier,challengerBaselines.markovTransition.brier);
     const strongestBaselineLogLoss=Math.min(metrics.baselineLogLoss,challengerBaselines.rollingFrequency.logLoss,challengerBaselines.markovTransition.logLoss);
-    folds.push({...metrics,challengerBaselines,strongestBaselineAccuracy,strongestBaselineBrier,strongestBaselineLogLoss,trainCount:train.length,temperature});
+    folds.push({...metrics,challengerBaselines,strongestBaselineAccuracy,strongestBaselineBrier,strongestBaselineLogLoss,trainCount:train.length,temperature,selectedTrainingConfig:selectedConfig});
   }
   const avg=(k:string)=>folds.reduce((s,f)=>s+f[k],0)/Math.max(1,folds.length);
   const gate=evaluateWalkForwardGate(folds.map(f=>({
@@ -241,11 +293,17 @@ Deno.serve(async(req:Request)=>{
         if(samples.length<700){symbolResult.models.push({family,status:"insufficient_samples",samples:samples.length});continue;}
         const validation=walkForward(samples,family,epochs,quotes,alignment.maximumGapSeconds,sampleIndices[0]);
         const finalTrain=samples.slice(0,Math.max(1,samples.length-HORIZON));
-        const fitEnd=Math.floor(finalTrain.length*0.85);
-        const fitSamples=finalTrain.slice(0,fitEnd),calibrationSamples=finalTrain.slice(fitEnd);
-        const normalization=fitScaler(fitSamples);
-        const normalizedFinalTrain=applyScaler(fitSamples,normalization),normalizedCalibration=applyScaler(calibrationSamples,normalization);
-        const artifact=family==="matches-differs"?fitMulti(normalizedFinalTrain):fitBinary(normalizedFinalTrain);
+        const fitEnd=Math.floor(finalTrain.length*0.70);
+        const selectionEnd=Math.floor(finalTrain.length*0.85);
+        const fitSamples=finalTrain.slice(0,fitEnd);
+        const selectionSamples=finalTrain.slice(fitEnd,selectionEnd);
+        const calibrationSamples=finalTrain.slice(selectionEnd);
+        const selectedConfig=selectTrainingConfig(fitSamples,selectionSamples,family);
+        const artifactTrain=finalTrain.slice(0,selectionEnd);
+        const normalization=fitScaler(artifactTrain);
+        const normalizedArtifactTrain=applyScaler(artifactTrain,normalization);
+        const normalizedCalibration=applyScaler(calibrationSamples,normalization);
+        const artifact=fitConfigured(normalizedArtifactTrain,family,selectedConfig);
         const temperature=calibrationTemperature(normalizedCalibration,artifact,family);
         const metrics=validation.folds.length?{
           accuracy:validation.meanAccuracy,baselineAccuracy:validation.meanBaselineAccuracy,
@@ -259,7 +317,7 @@ Deno.serve(async(req:Request)=>{
           p_sample_count:samples.length,p_correct_count:Math.round((validation.meanAccuracy||0)*(validation.folds.reduce((n:number,f:any)=>n+f.n,0))),
           p_accuracy:validation.meanAccuracy||0,p_baseline_accuracy:validation.meanBaselineAccuracy||0,
           p_brier_score:validation.meanBrier||1,p_log_loss:validation.meanLogLoss||20,
-          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets_without_collection_gaps",expected_tick_interval_seconds:alignment.expectedIntervalSeconds,maximum_contiguous_gap_seconds:alignment.maximumGapSeconds,skipped_gap_windows:alignment.skippedGapWindows,baseline_method:family==="rise-fall"?"constant_prevalence_vs_tie_aware_rolling_frequency_vs_three_state_markov_transition":"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rise_fall_tie_handling:family==="rise-fall"?"ties_update_markov_state_but_are_excluded_from_binary_scoring":"not_applicable",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
+          p_metadata:{passed:validation.passed,reason:validation.reason,folds:validation.folds,validation_method:"purged_chronological_walk_forward_with_online_baselines",sample_alignment:"contiguous_one_tick_targets_without_collection_gaps",expected_tick_interval_seconds:alignment.expectedIntervalSeconds,maximum_contiguous_gap_seconds:alignment.maximumGapSeconds,skipped_gap_windows:alignment.skippedGapWindows,baseline_method:family==="rise-fall"?"constant_prevalence_vs_tie_aware_rolling_frequency_vs_three_state_markov_transition":"constant_prevalence_vs_rolling_frequency_vs_markov_transition",rise_fall_tie_handling:family==="rise-fall"?"ties_update_markov_state_but_are_excluded_from_binary_scoring":"not_applicable",rolling_frequency_window:200,feature_count:FEATURE_COUNT,feature_version:"compact-v1",training_config_selection:"inner_chronological_holdout",training_config_candidates:TRAINING_CONFIGS,selected_final_training_config:selectedConfig,training_tick_count:quotes.length,validation_start_epoch:rows.length?Number(rows[0].epoch):null,validation_end_epoch:rows.length?Number(rows[rows.length-1].epoch):null,validation_end:new Date().toISOString(),sample_count:samples.length}
         });
         let registered=false;
         if(validation.passed && RUNTIME_FEATURE_SCHEMA_READY){

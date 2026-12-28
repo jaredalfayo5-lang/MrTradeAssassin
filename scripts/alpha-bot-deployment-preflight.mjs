@@ -18,6 +18,7 @@ const requiredFiles = [
   "supabase/functions/deriv-model-trainer/index.ts",
   "supabase/functions/deriv-model-trainer/baseline-comparison.ts",
   "supabase/functions/deriv-model-trainer/baseline-comparison.test.ts",
+  "supabase/functions/deriv-model-trainer/baseline-comparison_test.ts",
   "supabase/functions/shared/compact-v1-features.ts",
   "supabase/functions/shared/model-calibration.ts",
   "supabase/functions/shared/compact-v1-inference.ts",
@@ -142,7 +143,7 @@ if (errors.length === 0) {
     errors.push("Model trainer must bound per-call work and support explicit contract-family batching");
   }
   const baseline = read("supabase/functions/deriv-model-trainer/baseline-comparison.ts");
-  const baselineTests = read("supabase/functions/deriv-model-trainer/baseline-comparison.test.ts");
+  const baselineTests = read("supabase/functions/deriv-model-trainer/baseline-comparison_test.ts");
   if (!baseline.includes("sampleIndex !== previousIndex + 1") ||
       !baseline.includes("currentIndex !== previousIndex + 1") ||
       !baseline.includes("const resetHistory = () =>") ||

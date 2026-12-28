@@ -1,4 +1,4 @@
-import { compareSequentialBaselines } from "./baseline-comparison.ts";
+import { compareSequentialBaselines, forecastSequentialBaselines } from "./baseline-comparison.ts";
 
 const registerTest = (name: string, run: () => void) => {
   const denoTest = (globalThis as any).Deno?.test;
@@ -13,4 +13,37 @@ registerTest("binary sequential baseline Brier scores use the same scale as trai
   const result = compareSequentialBaselines([0, 0, 0], [1], 2, 3);
   close(result.rollingFrequency.brier, 0.64, "rolling binary Brier score");
   close(result.markovTransition.brier, 0.5625, "Markov binary Brier score");
+});
+
+
+registerTest("resets rolling and Markov history across gaps in training and test samples", () => {
+  const afterTrainingGap = compareSequentialBaselines(
+    [0, 0, 1, 1],
+    [0, 0],
+    2,
+    4,
+    [0, 1, 5, 6],
+    [7, 8],
+  );
+  // Only the contiguous final training segment [1, 1] remains.
+  close(afterTrainingGap.rollingFrequency.brier, 0.0625, "post-training-gap rolling Brier");
+
+  const afterTestGap = forecastSequentialBaselines(
+    [0, 0, 1, 1],
+    [0, 0, 1],
+    2,
+    4,
+    [0, 1, 5, 6],
+    [9, 10, 11],
+  );
+  const equal = (actual: unknown, expected: unknown, label: string) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(label + ": expected " + JSON.stringify(expected) + ", got " + JSON.stringify(actual));
+    }
+  };
+  equal(afterTestGap.rollingFrequency[0], [0.5, 0.5], "rolling prior after test gap");
+  equal(afterTestGap.markovTransition[0], [0.5, 0.5], "Markov prior after test gap");
+  if (JSON.stringify(afterTestGap.markovTransition[2]) === JSON.stringify(afterTestGap.rollingFrequency[2])) {
+    throw new Error("Markov must learn only from contiguous post-gap observations.");
+  }
 });

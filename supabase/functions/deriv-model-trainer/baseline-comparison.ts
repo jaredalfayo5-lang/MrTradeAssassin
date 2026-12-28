@@ -60,42 +60,54 @@ export function forecastSequentialBaselines(
     throw new Error("trainingIndices and testIndices must be provided together");
   }
 
-  const history = [...trainingLabels];
   const rollingForecasts: number[][] = [];
   const markovForecasts: number[][] = [];
-  const transitions = Array.from({ length: classes }, () => Array(classes).fill(0));
-  for (let i = 1; i < history.length; i++) {
-    const contiguous = trainingIndices === undefined || trainingIndices[i] === trainingIndices[i - 1] + 1;
-    if (contiguous) transitions[history[i - 1]][history[i]]++;
+  let transitions = Array.from({ length: classes }, () => Array(classes).fill(0));
+  let rollingCounts = Array(classes).fill(0);
+  let rollingQueue: number[] = [];
+  let previous: number | null = null;
+  let previousIndex: number | undefined;
+
+  const resetHistory = () => {
+    transitions = Array.from({ length: classes }, () => Array(classes).fill(0));
+    rollingCounts = Array(classes).fill(0);
+    rollingQueue = [];
+    previous = null;
+  };
+  const addObservedLabel = (label: number) => {
+    if (previous !== null) transitions[previous][label]++;
+    rollingQueue.push(label);
+    rollingCounts[label]++;
+    if (rollingQueue.length > windowSize) rollingCounts[rollingQueue.shift()!]--;
+    previous = label;
+  };
+
+  // Replay training outcomes chronologically. Any omitted sample index marks
+  // a real discontinuity, so neither frequency nor transition history may
+  // carry across it.
+  for (let index = 0; index < trainingLabels.length; index++) {
+    const sampleIndex = trainingIndices?.[index];
+    if (sampleIndex !== undefined && previousIndex !== undefined &&
+        sampleIndex !== previousIndex + 1) resetHistory();
+    addObservedLabel(trainingLabels[index]);
+    if (sampleIndex !== undefined) previousIndex = sampleIndex;
   }
 
-  const rollingCounts = Array(classes).fill(0);
-  for (const label of history.slice(-windowSize)) rollingCounts[label]++;
-  let rollingStart = Math.max(0, history.length - windowSize);
-
-  let previous: number | null = history[history.length - 1];
-  let previousIndex = trainingIndices?.[trainingIndices.length - 1];
   for (let index = 0; index < testLabels.length; index++) {
     const actual = testLabels[index];
     const currentIndex = testIndices?.[index];
-    // Do not invent a Markov transition across omitted samples or collection gaps.
+    // A collection gap invalidates all history, not just the last Markov state.
     if (currentIndex !== undefined && previousIndex !== undefined &&
-        currentIndex !== previousIndex + 1) previous = null;
+        currentIndex !== previousIndex + 1) resetHistory();
 
-    // Both forecasts use history strictly prior to this test outcome.
-    rollingForecasts.push(smoothedProbabilities(rollingCounts));
+    // Emit forecasts strictly before observing this test outcome.
+    const rolling = smoothedProbabilities(rollingCounts);
     const row = previous === null ? [] : transitions[previous];
     const observed = row.reduce((sum: number, value: number) => sum + value, 0);
-    markovForecasts.push(observed ? smoothedProbabilities(row) : smoothedProbabilities(rollingCounts));
+    rollingForecasts.push(rolling);
+    markovForecasts.push(observed ? smoothedProbabilities(row) : rolling);
 
-    if (previous !== null) transitions[previous][actual]++;
-    history.push(actual);
-    rollingCounts[actual]++;
-    if (history.length - rollingStart > windowSize) {
-      const expired = history[rollingStart++];
-      rollingCounts[expired]--;
-    }
-    previous = actual;
+    addObservedLabel(actual);
     if (currentIndex !== undefined) previousIndex = currentIndex;
   }
   return { rollingFrequency: rollingForecasts, markovTransition: markovForecasts };

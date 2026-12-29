@@ -8,6 +8,7 @@ import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, evaluateAlpha
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
+import AlphaBotIndicatorPanel from './alpha-bot-indicator-panel';
 import './alpha-bot.scss';
 
 type ReadinessItem = {
@@ -542,6 +543,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             </div>
                             <small>Risk evaluation is read-only and selects at most one highest-EV candidate. The server must still perform an atomic risk reservation. No purchase is authorized.</small>
                         </div>
+                        <AlphaBotIndicatorPanel symbols={freshMarketRecommendations.map(item => item.symbol)} />
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 

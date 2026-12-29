@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
@@ -9,6 +9,7 @@ import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
 import AlphaBotIndicatorPanel from './alpha-bot-indicator-panel';
+import type { TechnicalIndicatorSignal } from '@/services/technical-indicator-signal-provider';
 import './alpha-bot.scss';
 
 type ReadinessItem = {
@@ -40,6 +41,10 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [approvedModelCount, setApprovedModelCount] = useState(0);
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
     const [marketClock, setMarketClock] = useState(Date.now());
+    const [indicatorSignals, setIndicatorSignals] = useState<TechnicalIndicatorSignal[]>([]);
+    const handleIndicatorSignalsChange = useCallback((signals: TechnicalIndicatorSignal[]) => {
+        setIndicatorSignals(signals);
+    }, []);
     const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
     const [proposalEvaluations, setProposalEvaluations] = useState<AlphaBotProposalEvaluation[]>([]);
     const [riskDecisions, setRiskDecisions] = useState<AlphaBotRiskDecision[]>([]);
@@ -464,6 +469,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             <div><span>MARKETS</span><strong>{marketSnapshot.diagnostics.subscribedMarkets}/{marketSnapshot.diagnostics.discoveredMarkets}</strong></div>
                             <div><span>LIVE TICKS</span><strong>{marketSnapshot.diagnostics.liveTicks.toLocaleString()}</strong></div>
                             <div><span>FRESH SCANNER SETUPS</span><strong>{freshMarketRecommendations.length}</strong></div>
+                            <div><span>INDICATOR SIGNALS</span><strong>{indicatorSignals.length} · ADVISORY</strong></div>
                         </div>
                         {freshMarketRecommendations.length > 0 ? (
                             <div className="alpha-bot__candidate-list">
@@ -543,7 +549,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             </div>
                             <small>Risk evaluation is read-only and selects at most one highest-EV candidate. The server must still perform an atomic risk reservation. No purchase is authorized.</small>
                         </div>
-                        <AlphaBotIndicatorPanel symbols={freshMarketRecommendations.map(item => item.symbol)} />
+                        <AlphaBotIndicatorPanel symbols={freshMarketRecommendations.map(item => item.symbol)} onSignalsChange={handleIndicatorSignalsChange} />
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 

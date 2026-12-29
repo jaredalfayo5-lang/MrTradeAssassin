@@ -4,25 +4,42 @@ import { getSuperAIMarketData } from '@/services/super-ai-engine';
 
 type Props = { symbols: string[] };
 
+const REQUIRED_VOLATILITY_MARKETS = [
+    '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V',
+    'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
+];
+
 const AlphaBotIndicatorPanel = ({ symbols }: Props) => {
     const [signals, setSignals] = useState<TechnicalIndicatorSignal[]>([]);
+    const [liveMarketCount, setLiveMarketCount] = useState(0);
     const [lastCheckedAt, setLastCheckedAt] = useState(0);
-    const uniqueSymbols = useMemo(() => [...new Set([...symbols, '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V', 'R_10', 'R_25', 'R_50', 'R_75', 'R_100'])].slice(0, 20), [symbols]);
+    const uniqueSymbols = useMemo(
+        () => [...new Set([...symbols, ...REQUIRED_VOLATILITY_MARKETS])].slice(0, 20),
+        [symbols],
+    );
 
     useEffect(() => {
         let mounted = true;
         const refresh = () => {
             const now = Date.now();
             const next: TechnicalIndicatorSignal[] = [];
+            let freshMarkets = 0;
             for (const symbol of uniqueSymbols) {
                 const market = getSuperAIMarketData(symbol);
                 if (!market) continue;
+                const hasFreshHistory = market.quotes.length >= 60
+                    && Number.isFinite(market.lastTickAt)
+                    && market.lastTickAt > 0
+                    && now - market.lastTickAt <= 15_000
+                    && market.lastTickAt <= now + 2_000;
+                if (hasFreshHistory) freshMarkets++;
                 const signal = analyzeTechnicalIndicators(symbol, market.quotes, now, market.lastTickAt);
                 if (signal) next.push({ ...signal, qualified: false });
             }
             next.sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
             if (mounted) {
                 setSignals(next);
+                setLiveMarketCount(freshMarkets);
                 setLastCheckedAt(now);
             }
         };
@@ -57,11 +74,13 @@ const AlphaBotIndicatorPanel = ({ symbols }: Props) => {
                 </div>
             ) : (
                 <div className="alpha-bot__market-placeholder">
-                    <strong>{uniqueSymbols.length ? 'No aligned fresh Rise/Fall setup' : 'Waiting for shared live market symbols'}</strong>
-                    <p>At least 60 valid observations and a fresh market tick are required. No signal is forced when indicator conditions disagree.</p>
+                    <strong>{liveMarketCount === 0 ? 'Waiting for fresh shared market data' : 'No aligned fresh Rise/Fall setup'}</strong>
+                    <p>{liveMarketCount === 0
+                        ? 'The watchlist is configured, but no monitored market currently has at least 60 observations and a tick within the last 15 seconds.'
+                        : 'No setup currently meets the indicator alignment rules. At least 60 valid observations and a fresh market tick are required; no signal is forced.'}</p>
                 </div>
             )}
-            <small className="alpha-bot__panel-footnote">Last checked: {lastCheckedAt ? new Date(lastCheckedAt).toLocaleTimeString() : 'Waiting'} · {uniqueSymbols.length} shared markets monitored.</small>
+            <small className="alpha-bot__panel-footnote">Last checked: {lastCheckedAt ? new Date(lastCheckedAt).toLocaleTimeString() : 'Waiting'} · Fresh data: {liveMarketCount}/{uniqueSymbols.length} markets · Watchlist: {uniqueSymbols.length}.</small>
         </section>
     );
 };

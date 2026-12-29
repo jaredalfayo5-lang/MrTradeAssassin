@@ -1,4 +1,4 @@
-import { evaluateWalkForwardGate } from "./validation-gate.ts";
+import { evaluateWalkForwardGate, fitBrierTemperature } from "./validation-gate.ts";
 
 const registerTest = (name: string, run: () => void) => {
   const denoTest = (globalThis as any).Deno?.test;
@@ -54,4 +54,40 @@ registerTest("walk-forward gate rejects invalid metrics", () => {
   let rejected = false;
   try { evaluateWalkForwardGate(folds); } catch { rejected = true; }
   assert(rejected, "NaN metrics must never enter approval");
+});
+
+
+registerTest("Brier calibration sharpens consistently correct binary probabilities", () => {
+  const temperature = fitBrierTemperature([
+    { logits: [0, 2], y: 1 },
+    { logits: [0, 1.5], y: 1 },
+    { logits: [0, 3], y: 1 },
+  ]);
+  assert(temperature === 0.5, "correct confident predictions should choose the lowest tested temperature");
+});
+
+registerTest("Brier calibration softens consistently incorrect binary probabilities", () => {
+  const temperature = fitBrierTemperature([
+    { logits: [0, 2], y: 0 },
+    { logits: [0, 1.5], y: 0 },
+    { logits: [0, 3], y: 0 },
+  ]);
+  assert(temperature === 3, "incorrect confident predictions should choose the highest tested temperature");
+});
+
+registerTest("Brier calibration supports ten-class probability vectors", () => {
+  const temperature = fitBrierTemperature([
+    { logits: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0], y: 0 },
+    { logits: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3], y: 9 },
+  ]);
+  assert(temperature === 0.5, "multiclass correct predictions should be sharpened");
+});
+
+registerTest("Brier calibration rejects empty or malformed partitions", () => {
+  let emptyRejected = false;
+  try { fitBrierTemperature([]); } catch { emptyRejected = true; }
+  assert(emptyRejected, "empty calibration partitions must fail closed");
+  let malformedRejected = false;
+  try { fitBrierTemperature([{ logits: [0, Number.NaN], y: 1 }]); } catch { malformedRejected = true; }
+  assert(malformedRejected, "non-finite logits must fail closed");
 });

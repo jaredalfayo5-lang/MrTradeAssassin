@@ -44,7 +44,8 @@ export function buildDigitTransitionV1Features(window: number[], decimals: numbe
 
   const features = [...base, ...transitionProbabilities];
   if (features.length !== DIGIT_TRANSITION_V1_FEATURE_COUNT ||
-      features.some(value => !Number.isFinite(value) || value < 0 || value > 1)) {
+      features.some(value => !Number.isFinite(value)) ||
+      transitionProbabilities.some(value => value < 0 || value > 1)) {
     throw new Error("digit_transition_v1_schema_mismatch");
   }
   return features;

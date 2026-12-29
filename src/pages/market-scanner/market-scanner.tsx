@@ -389,9 +389,7 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                                 if (botId === 'rise-fall') {
                                     const indicatorSignal = analyzeTechnicalIndicators(
                                         symbol, quotes, Date.now(),
-                                        tickWindows.current.get(symbol)?.slice(-1)[0]?.epoch
-                                            ? tickWindows.current.get(symbol)!.slice(-1)[0].epoch * 1000
-                                            : 0,
+                                        getSuperAIMarketData(symbol)?.lastTickAt ?? 0,
                                     );
                                     if (indicatorSignal && contractData.some(contract => contract.contract_type === indicatorSignal.contractType)) {
                                         nextRecommendations.push({

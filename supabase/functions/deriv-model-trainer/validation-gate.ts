@@ -73,3 +73,50 @@ export function evaluateWalkForwardGate(
     reason: passed ? "passed" : "did_not_beat_baseline_consistently",
   };
 }
+
+
+/**
+ * Select a probability temperature on a dedicated calibration partition by
+ * multiclass-capable Brier score. Binary logits are represented as [0, z].
+ * The caller must keep the chronological evaluation fold untouched.
+ */
+export function fitBrierTemperature(
+  samples: { logits: number[]; y: number }[],
+): number {
+  if (!Array.isArray(samples) || samples.length === 0) {
+    throw new Error("calibration_partition_empty");
+  }
+  const classCount = samples[0]?.logits?.length ?? 0;
+  if (classCount < 2) throw new Error("calibration_logits_invalid");
+  for (const sample of samples) {
+    if (!Array.isArray(sample.logits) || sample.logits.length !== classCount ||
+        !Number.isInteger(sample.y) || sample.y < 0 || sample.y >= classCount ||
+        sample.logits.some(value => !Number.isFinite(value))) {
+      throw new Error("calibration_sample_invalid");
+    }
+  }
+  const candidates = Array.from({ length: 51 }, (_, index) => 0.5 + index * 0.05);
+  let bestTemperature = 1;
+  let bestBrier = Infinity;
+  for (const temperature of candidates) {
+    let totalBrier = 0;
+    for (const sample of samples) {
+      const scaled = sample.logits.map(value => value / temperature);
+      const maximum = Math.max(...scaled);
+      const exponentials = scaled.map(value => Math.exp(Math.max(-30, value - maximum)));
+      const total = exponentials.reduce((sum, value) => sum + value, 0);
+      for (let category = 0; category < classCount; category++) {
+        const probability = exponentials[category] / total;
+        const target = sample.y === category ? 1 : 0;
+        totalBrier += (probability - target) ** 2 / classCount;
+      }
+    }
+    const meanBrier = totalBrier / samples.length;
+    if (Number.isFinite(meanBrier) && meanBrier < bestBrier) {
+      bestBrier = meanBrier;
+      bestTemperature = temperature;
+    }
+  }
+  if (!Number.isFinite(bestBrier)) throw new Error("calibration_score_invalid");
+  return bestTemperature;
+}

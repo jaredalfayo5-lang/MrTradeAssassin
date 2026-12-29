@@ -9,6 +9,7 @@ import { ContractAvailability, DigitTick, isMarketDataFresh, MarketCandle, Trade
 import { appendSuperAITick, getHybridSignalDecision, getSuperAIMarketData, loadValidatedSuperAIModels, MIN_LIVE_TICKS, updateSuperAIMarketData, type AIBotId } from '@/services/super-ai-engine';
 import './market-scanner.scss';
 import { derivPipSizeToDecimals } from '@/utils/deriv-price-precision';
+import { analyzeTechnicalIndicators } from '@/services/technical-indicator-signal-provider';
 import { publishAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 
 type ActiveSymbol = {
@@ -382,33 +383,39 @@ const MarketScanner = ({ isPageActive = false, onOpenScanner, onCloseScanner }: 
                             const decision = getHybridSignalDecision(symbol, botId);
                             if (decision.status !== 'SIGNAL' || !decision.prediction) {
                                 hybridBlockers.push(decision.reason);
-                                // Technical WATCH candidates make live analysis visible while no
-                                // supervised artifact is approved. They cannot authorize bot trades.
-                                if (botId === 'rise-fall' && decision.advisory) {
-                                    const advisory = decision.advisory;
-                                    if (!contractData.some(contract => contract.contract_type === advisory.type)) continue;
-                                    nextRecommendations.push({
-                                        symbol,
-                                        displayName: item.display_name || symbol,
-                                        direction: advisory.type === 'CALL' ? 'RISE' : 'FALL',
-                                        strategy: 'TREND',
-                                        qualified: false,
-                                        contractType: advisory.type,
-                                        duration: 1,
-                                        durationUnit: 't',
-                                        score: advisory.score,
-                                        quality: 'MODERATE',
-                                        entryPrice: quotes[quotes.length - 1],
-                                        generatedAt: Date.now(),
-                                        confirmations: [
-                                            'Hybrid Engine technical consensus only — WATCH, not an approved model signal',
-                                            'Adaptive regime: ' + (decision.analysis?.adaptive.regime || 'UNKNOWN'),
-                                            'Technical direction: ' + (decision.analysis?.direction || 'NEUTRAL'),
-                                            advisory.detail,
-                                        ],
-                                        invalidation: decision.reason + ' A validated model must pass before this becomes an entry signal.',
-                                        entryExplanation: advisory.detail + ' This candidate is advisory-only and cannot authorize automated execution.',
-                                    });
+                                // Independent deterministic indicator provider. Its heuristic
+                                // score is advisory only; it is not a calibrated win probability
+                                // and cannot authorize purchases or bypass server model gates.
+                                if (botId === 'rise-fall') {
+                                    const indicatorSignal = analyzeTechnicalIndicators(
+                                        symbol, quotes, Date.now(),
+                                        tickWindows.current.get(symbol)?.slice(-1)[0]?.epoch
+                                            ? tickWindows.current.get(symbol)!.slice(-1)[0].epoch * 1000
+                                            : 0,
+                                    );
+                                    if (indicatorSignal && contractData.some(contract => contract.contract_type === indicatorSignal.contractType)) {
+                                        nextRecommendations.push({
+                                            symbol,
+                                            displayName: item.display_name || symbol,
+                                            direction: indicatorSignal.direction,
+                                            strategy: 'TREND',
+                                            qualified: false,
+                                            contractType: indicatorSignal.contractType,
+                                            duration: 1,
+                                            durationUnit: 't',
+                                            score: indicatorSignal.score,
+                                            quality: 'MODERATE',
+                                            entryPrice: indicatorSignal.entryPrice,
+                                            generatedAt: indicatorSignal.generatedAt,
+                                            confirmations: [
+                                                'Independent Technical Indicator Mode — advisory candidate only',
+                                                ...indicatorSignal.confirmations,
+                                                'Heuristic score is not a calibrated probability; automated execution remains gated.',
+                                            ],
+                                            invalidation: indicatorSignal.invalidation,
+                                            entryExplanation: 'Technical indicator confluence from EMA, RSI, MACD and Bollinger midline. This is not an approved model signal.',
+                                        });
+                                    }
                                 }
                                 continue;
                             }

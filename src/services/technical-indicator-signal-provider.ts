@@ -76,7 +76,7 @@ export function analyzeTechnicalIndicators(
   const score = Math.min(100, 55 + confirmations.length * 7 + (trendEfficiency14 >= 60 ? 5 : 0));
   return {
     symbol, contractType: bullish ? 'CALL' : 'PUT', direction: bullish ? 'RISE' : 'FALL',
-    score, qualified: score >= 80, generatedAt: now, entryPrice: last,
+    score, qualified: false, generatedAt: now, entryPrice: last,
     indicators: { ema9, ema21, ema50, rsi14, macdHistogram, bollingerMiddle, meanAbsoluteChange14, trendEfficiency14 },
     confirmations, invalidation: 'Invalidate on EMA 9/21 crossover, opposing MACD histogram, or stale market data.',
     provider: 'technical-indicators', providerVersion: '1.0.0',

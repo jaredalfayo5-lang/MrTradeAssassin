@@ -58,7 +58,7 @@ const AlphaBotIndicatorPanel = ({ symbols, onSignalsChange }: Props) => {
                 <div><span className="alpha-bot__eyebrow">INDEPENDENT TECHNICAL ANALYSIS</span><h3>Indicator signal feed</h3></div>
                 <span className="alpha-bot__pill">5-SECOND REFRESH</span>
             </div>
-            <p className="alpha-bot__panel-footnote">EMA 9/21/50, RSI 14, MACD, Bollinger midline and momentum alignment. Rise/Fall only. Signals are advisory; scores are not calibrated probabilities and cannot authorize purchases.</p>
+            <p className="alpha-bot__panel-footnote">EMA 9/21/50, RSI 14, MACD, Bollinger midline, close-to-close volatility and directional efficiency. Rise/Fall only. Signals are advisory; scores are not calibrated probabilities and cannot authorize purchases.</p>
             {signals.length > 0 ? (
                 <div className="alpha-bot__candidate-list">
                     {signals.slice(0, 8).map(signal => (
@@ -69,7 +69,7 @@ const AlphaBotIndicatorPanel = ({ symbols, onSignalsChange }: Props) => {
                                 <span className="is-watch">ADVISORY · NO PURCHASE</span>
                             </div>
                             <p>{signal.confirmations.join(' · ')}</p>
-                            <small>RSI {signal.indicators.rsi14.toFixed(1)} · ADX proxy {signal.indicators.adx14.toFixed(1)} · ATR {signal.indicators.atr14.toPrecision(5)}</small>
+                            <small>RSI {signal.indicators.rsi14.toFixed(1)} · Trend efficiency {signal.indicators.trendEfficiency14.toFixed(1)}% · Mean absolute tick change {signal.indicators.meanAbsoluteChange14.toPrecision(5)}</small>
                         </article>
                     ))}
                 </div>

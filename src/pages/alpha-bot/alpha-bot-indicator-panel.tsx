@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { analyzeTechnicalIndicators, type TechnicalIndicatorSignal } from '@/services/technical-indicator-signal-provider';
 import { getSuperAIMarketData } from '@/services/super-ai-engine';
 
-type Props = { symbols: string[] };
+type Props = { symbols: string[]; onSignalsChange?: (signals: TechnicalIndicatorSignal[]) => void };
 
 const REQUIRED_VOLATILITY_MARKETS = [
     '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V',
     'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
 ];
 
-const AlphaBotIndicatorPanel = ({ symbols }: Props) => {
+const AlphaBotIndicatorPanel = ({ symbols, onSignalsChange }: Props) => {
     const [signals, setSignals] = useState<TechnicalIndicatorSignal[]>([]);
     const [liveMarketCount, setLiveMarketCount] = useState(0);
     const [lastCheckedAt, setLastCheckedAt] = useState(0);
@@ -39,6 +39,7 @@ const AlphaBotIndicatorPanel = ({ symbols }: Props) => {
             next.sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
             if (mounted) {
                 setSignals(next);
+                onSignalsChange?.(next);
                 setLiveMarketCount(freshMarkets);
                 setLastCheckedAt(now);
             }
@@ -49,7 +50,7 @@ const AlphaBotIndicatorPanel = ({ symbols }: Props) => {
             mounted = false;
             window.clearInterval(timer);
         };
-    }, [uniqueSymbols]);
+    }, [uniqueSymbols, onSignalsChange]);
 
     return (
         <section className="alpha-bot__indicator-review" aria-live="polite">

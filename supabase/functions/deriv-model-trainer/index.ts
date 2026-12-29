@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { compareSequentialBaselines } from "./baseline-comparison.ts";
 import { compareRiseFallBaselinesWithTies } from "./rise-fall-baseline.ts";
 import { buildOneTickSampleIndices } from "./sample-alignment.ts";
-import { evaluateWalkForwardGate } from "./validation-gate.ts";
+import { evaluateWalkForwardGate, fitBrierTemperature } from "./validation-gate.ts";
 import { buildCompactV1Features } from "./shared/compact-v1-features.ts";
 
 const URL = Deno.env.get("SUPABASE_URL")!;
@@ -168,32 +168,14 @@ function selectTrainingConfig(
 }
 function probMulti(w:number[][],x:number[],temperature=1){return softmax(w.map(row=>(row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0))/temperature));}
 function calibrationTemperature(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
-  // The release gate explicitly requires a material Brier-score improvement.
-  // Select temperature on the dedicated calibration partition by Brier score,
-  // not log loss; the untouched chronological test fold still decides approval.
-  const candidates=Array.from({length:51},(_,i)=>0.5+i*0.05);
-  let best=1,bestBrier=Infinity;
-  for(const temperature of candidates){
-    let brier=0;
-    for(const sample of samples){
-      if(family==="matches-differs"){
-        const probabilities=probMulti(model as number[][],sample.x,temperature);
-        for(let c=0;c<10;c++){
-          const target=sample.y===c?1:0;
-          brier+=(probabilities[c]-target)**2/10;
-        }
-      }else{
-        const probability=probBinary(model as number[],sample.x,temperature);
-        brier+=(probability-sample.y)**2;
-      }
-    }
-    const meanBrier=brier/Math.max(1,samples.length);
-    if(Number.isFinite(meanBrier)&&meanBrier<bestBrier){
-      bestBrier=meanBrier;
-      best=temperature;
-    }
-  }
-  return best;
+  const multi=family==="matches-differs";
+  const calibrationLogits=samples.map(sample=>({
+    logits:multi
+      ? (model as number[][]).map(row=>row[0]+sample.x.reduce((sum,value,index)=>sum+value*row[index+1],0))
+      : [0,(model as number[])[0]+sample.x.reduce((sum,value,index)=>sum+value*(model as number[])[index+1],0)],
+    y:sample.y,
+  }));
+  return fitBrierTemperature(calibrationLogits);
 }
 function evaluate(samples:{x:number[],y:number}[],model:number[]|number[][],family:string,baselineRates:number[],temperature=1){
   const multi=family==="matches-differs",n=samples.length;

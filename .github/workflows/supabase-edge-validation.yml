@@ -63,6 +63,10 @@ jobs:
         run: deno check supabase/functions/deriv-model-trainer/baseline-comparison.ts
       - name: Type-check isolated digit-transition challenger
         run: deno check supabase/functions/deriv-model-trainer/digit-transition-v1.ts
+      - name: Type-check paired digit-transition benchmark
+        run: deno check supabase/functions/deriv-model-trainer/digit-transition-benchmark-v1.ts
+      - name: Test paired chronological digit-transition benchmark
+        run: deno test supabase/functions/deriv-model-trainer/digit-transition-benchmark-v1_test.ts
       - name: Test isolated digit-transition challenger
         run: deno test supabase/functions/deriv-model-trainer/digit-transition-v1_test.ts
       - name: Type-check tie-aware Rise/Fall baselines and approval gate

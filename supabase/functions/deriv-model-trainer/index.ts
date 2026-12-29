@@ -168,21 +168,30 @@ function selectTrainingConfig(
 }
 function probMulti(w:number[][],x:number[],temperature=1){return softmax(w.map(row=>(row[0]+x.reduce((a,v,i)=>a+v*row[i+1],0))/temperature));}
 function calibrationTemperature(samples:{x:number[],y:number}[],model:number[]|number[][],family:string){
-  const candidates=[0.65,0.8,1,1.25,1.5,2,2.5];
-  let best=1,bestLoss=Infinity;
+  // The release gate explicitly requires a material Brier-score improvement.
+  // Select temperature on the dedicated calibration partition by Brier score,
+  // not log loss; the untouched chronological test fold still decides approval.
+  const candidates=Array.from({length:51},(_,i)=>0.5+i*0.05);
+  let best=1,bestBrier=Infinity;
   for(const temperature of candidates){
-    let loss=0;
+    let brier=0;
     for(const sample of samples){
       if(family==="matches-differs"){
-        const p=probMulti(model as number[][],sample.x,temperature);
-        loss-=Math.log(Math.max(1e-12,p[sample.y]));
+        const probabilities=probMulti(model as number[][],sample.x,temperature);
+        for(let c=0;c<10;c++){
+          const target=sample.y===c?1:0;
+          brier+=(probabilities[c]-target)**2/10;
+        }
       }else{
-        const p=probBinary(model as number[],sample.x,temperature);
-        loss-=Math.log(Math.max(1e-12,sample.y?p:1-p));
+        const probability=probBinary(model as number[],sample.x,temperature);
+        brier+=(probability-sample.y)**2;
       }
     }
-    const mean=loss/Math.max(1,samples.length);
-    if(mean<bestLoss){bestLoss=mean;best=temperature;}
+    const meanBrier=brier/Math.max(1,samples.length);
+    if(Number.isFinite(meanBrier)&&meanBrier<bestBrier){
+      bestBrier=meanBrier;
+      best=temperature;
+    }
   }
   return best;
 }

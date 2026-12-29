@@ -7,7 +7,7 @@ type Props = { symbols: string[] };
 const AlphaBotIndicatorPanel = ({ symbols }: Props) => {
     const [signals, setSignals] = useState<TechnicalIndicatorSignal[]>([]);
     const [lastCheckedAt, setLastCheckedAt] = useState(0);
-    const uniqueSymbols = useMemo(() => [...new Set(symbols)].slice(0, 20), [symbols]);
+    const uniqueSymbols = useMemo(() => [...new Set([...symbols, '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V', 'R_10', 'R_25', 'R_50', 'R_75', 'R_100'])].slice(0, 20), [symbols]);
 
     useEffect(() => {
         let mounted = true;

@@ -27,7 +27,7 @@ registerTest("paired benchmark rejects nonchronological or misaligned feature ro
   unordered[500] = { ...unordered[500], index: unordered[499].index };
   assert(evaluatePairedBenchmark(unordered, 2).status === "insufficient_samples", "duplicate indices must be rejected");
   const mismatch = samples(1200);
-  mismatch[400] = { ...mismatch[400], challenger: [...mismatch[400].challenger.slice(0, 175), 99] };
+  mismatch[400] = { ...mismatch[400], challenger: [99, ...mismatch[400].challenger.slice(1)] };
   assert(evaluatePairedBenchmark(mismatch, 2).status === "insufficient_samples", "different compact prefixes must be rejected");
 });
 

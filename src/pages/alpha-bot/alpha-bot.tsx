@@ -4,8 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
-import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, evaluateAlphaBotRisk, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation, type AlphaBotRiskDecision } from '@/services/alpha-bot-orchestrator';
-import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
+import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult } from '@/services/alpha-bot-orchestrator';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
 import AlphaBotIndicatorPanel from './alpha-bot-indicator-panel';
@@ -21,8 +20,8 @@ type ReadinessItem = {
 
 const READINESS: ReadinessItem[] = [
     { title: 'Deriv demo authorization', detail: 'Account identity and demo status must be verified by the server.', state: 'pending' },
-    { title: 'Validated prediction provider', detail: 'Only approved, calibrated models may supply trade candidates.', state: 'pending' },
-    { title: 'Proposal and payout verification', detail: 'Fresh contract terms and positive expected value are required.', state: 'pending' },
+    { title: 'Server-validated technical indicators', detail: 'Fresh Deriv tick history and signed indicator authorization are required.', state: 'pending' },
+    { title: 'One-tick proposal verification', detail: 'Fresh Deriv quote, payout, expiry and stored price ceiling must pass.', state: 'pending' },
     { title: 'Independent risk authorization', detail: 'Hard loss, profit, stake and combined-exposure limits must be enforced server-side.', state: 'pending' },
     { title: 'Idempotent execution and reconciliation', detail: 'Ambiguous purchase outcomes must be reconciled before any retry.', state: 'pending' },
 ];
@@ -32,22 +31,16 @@ const formatMoney = (value: number, currency: string) =>
 
 type AlphaBotProps = { onOpenMarketScanner?: () => void };
 
-type RegistryState = 'checking' | 'ready' | 'empty' | 'unavailable';
-
 const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [risk, setRisk] = useState<AlphaRiskSettings>(DEFAULT_ALPHA_RISK_SETTINGS);
     const [activeSection, setActiveSection] = useState('overview');
-    const [registryState, setRegistryState] = useState<RegistryState>('checking');
-    const [approvedModelCount, setApprovedModelCount] = useState(0);
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
     const [marketClock, setMarketClock] = useState(Date.now());
     const [indicatorSignals, setIndicatorSignals] = useState<TechnicalIndicatorSignal[]>([]);
     const handleIndicatorSignalsChange = useCallback((signals: TechnicalIndicatorSignal[]) => {
         setIndicatorSignals(signals);
     }, []);
-    const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
-    const [proposalEvaluations, setProposalEvaluations] = useState<AlphaBotProposalEvaluation[]>([]);
-    const [riskDecisions, setRiskDecisions] = useState<AlphaBotRiskDecision[]>([]);
+    const [executionResults, setExecutionResults] = useState<AlphaBotOrchestrationResult[]>([]);
     const [evaluationStatus, setEvaluationStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
@@ -141,101 +134,53 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
         };
     }, [isAuthorized, isDemoAccount, activeLoginid]);
 
-    // Read-only model evaluation: refresh the server session and request inference only.
-    // This loop never calls proposal reservation or any purchase endpoint.
+    // Autonomous indicator execution: server-recomputed signals, atomic demo
+    // reservations and one guarded purchase attempt at most per pass.
     useEffect(() => {
         let mounted = true;
         let evaluating = false;
         const evaluate = async () => {
-            if (!isAuthorized || !isDemoAccount || !activeLoginid || registryState !== 'ready') {
-                if (mounted) {
-                    setOpportunityEvaluations([]);
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('idle');
-                }
+            if (!isAuthorized || !isDemoAccount || !activeLoginid) {
+                if (mounted) { setExecutionResults([]); setEvaluationStatus('idle'); }
                 return;
             }
             if (evaluating) return;
             const accessToken = OAuthTokenExchangeService.getAccessToken();
-            if (!accessToken) {
-                if (mounted) {
-                    setOpportunityEvaluations([]);
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('unavailable');
-                }
-                return;
-            }
+            if (!accessToken) { if (mounted) setEvaluationStatus('unavailable'); return; }
             evaluating = true;
             if (mounted) setEvaluationStatus('checking');
             try {
                 const session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
                 if (!mounted) return;
                 if (!session || session.environment !== 'demo' || session.state !== 'running') {
-                    setOpportunityEvaluations([]);
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('idle');
-                    return;
+                    setExecutionResults([]); setEvaluationStatus('idle'); return;
                 }
                 const snapshot = getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT;
                 const now = Date.now();
                 const freshRecommendations = snapshot.recommendations.filter(item =>
-                    Number.isFinite(item.generatedAt) && item.generatedAt <= now + 5_000 && now - item.generatedAt <= 15_000
+                    Number.isFinite(item.generatedAt) && item.generatedAt <= now + 5_000 &&
+                    now - item.generatedAt <= 15_000
                 );
-                const evaluations = await evaluateAlphaBotOpportunities({
-                    accessToken,
-                    accountId: activeLoginid,
-                    session,
-                    recommendations: freshRecommendations,
-                    now,
+                const results = await processAlphaBotRecommendations({
+                    accessToken, accountId: activeLoginid, session,
+                    recommendations: freshRecommendations, now,
                 });
                 if (!mounted) return;
-                setOpportunityEvaluations(evaluations);
-                const proposals = await evaluateAlphaBotProposals({
-                    accessToken,
-                    accountId: activeLoginid,
-                    session,
-                    evaluations,
-                });
-                if (!mounted) return;
-                setProposalEvaluations(proposals);
-                const decisions = evaluateAlphaBotRisk({ session, proposals });
-                if (!mounted) return;
-                setRiskDecisions(decisions);
+                setExecutionResults(results);
                 setEvaluationStatus('ready');
             } catch {
                 if (mounted) {
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
+                    setExecutionResults([{ symbol: '—', family: 'rise-fall', status: 'failed',
+                        reason: 'Indicator execution pass failed safely. No purchase retry was attempted.' }]);
                     setEvaluationStatus('unavailable');
                 }
-            } finally {
-                evaluating = false;
-            }
+            } finally { evaluating = false; }
         };
         void evaluate();
         const timer = window.setInterval(() => { void evaluate(); }, 15000);
-        return () => {
-            mounted = false;
-            window.clearInterval(timer);
-        };
-    }, [isAuthorized, isDemoAccount, activeLoginid, registryState]);
+        return () => { mounted = false; window.clearInterval(timer); };
+    }, [isAuthorized, isDemoAccount, activeLoginid]);
 
-    useEffect(() => {
-        let mounted = true;
-        loadValidatedSuperAIModels()
-            .then(count => {
-                if (!mounted) return;
-                setApprovedModelCount(count);
-                setRegistryState(count > 0 ? 'ready' : 'empty');
-            })
-            .catch(() => {
-                if (mounted) setRegistryState('unavailable');
-            });
-        return () => { mounted = false; };
-    }, []);
     const [noticePreferences, setNoticePreferences] = useState({
         voice: true,
         tradeOpened: true,
@@ -273,19 +218,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         : 'Waiting for authenticated Deriv demo-account verification.'
             };
         }
-        if (index === 1) {
-            return {
-                ...item,
-                state: registryState === 'ready' ? 'ready' as const : registryState === 'empty' || registryState === 'unavailable' ? 'blocked' as const : 'pending' as const,
-                detail: registryState === 'ready'
-                    ? approvedModelCount + ' approved artifact(s) loaded. Market and contract eligibility is still checked separately.'
-                    : registryState === 'empty'
-                        ? 'The registry returned zero approved artifacts. The prediction engine must remain in HOLD.'
-                        : registryState === 'unavailable'
-                            ? 'The validated model registry could not be reached. No local or unapproved fallback is permitted.'
-                            : 'Checking the shared validated-model registry.'
-            };
-        }
+        if (index === 1) return { ...item, state: 'ready' as const, detail: 'The server recomputes indicator alignment from live Deriv ticks and signs short-lived demo-session authorization. Model approval is not required.' };
         return item;
     });
 
@@ -321,11 +254,11 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             const started = await startAlphaBotServerSession(accessToken, activeLoginid, riskPayload, currency);
             const confirmedSession = await getAlphaBotSessionStatus(accessToken, activeLoginid);
             if (!confirmedSession || confirmedSession.id !== started.sessionId || confirmedSession.environment !== 'demo') {
-                throw new Error('The server accepted the request but the new demo session could not be independently confirmed. Execution remains locked.');
+                throw new Error('The server accepted the request but the new demo session could not be independently confirmed. No trade was attempted.');
             }
             setServerSession(confirmedSession);
             setServerStatus('verified');
-            setStopNotice('Demo session initialized and risk limits saved by the server. Trade execution remains disabled.');
+            setStopNotice('Demo session initialized. Indicator-driven demo execution is active subject to server-side risk and quote checks.');
         } catch (error) {
             setStopNotice(error instanceof Error ? error.message : 'Demo session initialization failed. No trade was submitted.');
         } finally {
@@ -384,7 +317,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         <span className="alpha-bot__status-dot" />
                         <span>{isDemoAccount && serverStatus === 'verified' ? 'DEMO ACCOUNT VERIFIED' : isAuthorized && !isDemoAccount ? 'REAL ACCOUNT BLOCKED' : 'DEMO AUTHORIZATION REQUIRED'}</span>
                         <span className="alpha-bot__status-divider" />
-                        <span className="alpha-bot__lock">EXECUTION LOCKED</span>
+                        <span className="alpha-bot__lock">DEMO INDICATOR MODE</span>
                     </div>
                 </header>
 
@@ -405,11 +338,11 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     <div className="alpha-bot__hero-copy">
                         <div className="alpha-bot__eyebrow"><span className="alpha-bot__pulse" /> SYSTEM CONTROL / DEMO ONLY</div>
                         <h2>Autonomous trading,<br /><span>under strict control.</span></h2>
-                        <p>RUN starts a server-verified demo session. Independent technical-indicator analysis runs without the unfinished AI engine; automated purchases stay blocked until approved models and every independent safety gate are available.</p>
+                        <p>RUN starts a server-verified demo session. Independent server-validated technical indicators drive one-tick demo proposals; model approval is not required. Demo account, session heartbeat, stop-loss, target-profit, stake, exposure, quote and reconciliation safeguards remain mandatory.</p>
                         <div className="alpha-bot__actions">
-                            <button className="alpha-bot__run" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Starts a verified demo session only; indicator analysis is independent, but purchases remain locked while model approval is unavailable"><span>▶</span> {startBusy ? 'STARTING…' : hasActiveSession ? 'RUNNING' : 'RUN'}</button>
+                            <button className="alpha-bot__run" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Starts a verified demo-only session with indicator-driven automated execution"><span>▶</span> {startBusy ? 'STARTING…' : hasActiveSession ? 'RUNNING' : 'RUN'}</button>
                             <button className="alpha-bot__stop" type="button" onClick={() => void handleStop()} disabled={stopBusy || !serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)} title="STOP blocks new purchases and waits for contract reconciliation"><span>■</span> {stopBusy ? 'STOPPING…' : 'STOP'}</button>
-                            <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : registryState === 'empty' ? 'DEMO SESSION ONLY · 0 approved models · automated purchases locked.' : hasActiveSession ? 'DEMO SESSION ACTIVE · execution remains subject to server-side approval gates.' : 'RUN requires a verified Deriv demo account and valid risk limits.')}</span>
+                            <span className="alpha-bot__action-note">{stopNotice || executionResults.at(-1)?.reason || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : hasActiveSession ? 'DEMO SESSION ACTIVE · indicator proposals remain subject to server-side risk and quote validation.' : 'RUN requires a verified Deriv demo account and valid risk limits.')}</span>
                         </div>
                     </div>
                     <div className="alpha-bot__hero-orbit" aria-hidden="true">
@@ -459,7 +392,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             <label>Maximum combined exposure <div><input inputMode="decimal" value={risk.maxExposure} onChange={event => updateRisk('maxExposure', event.target.value)} disabled={hasActiveSession} /><span>account currency</span></div></label>
                         </div>
                         {riskErrors.length > 0 && <ul className="alpha-bot__risk-errors">{riskErrors.map(error => <li key={error}>{error}</li>)}</ul>}
-                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are sent to the server when you initialize a verified demo session. They are enforced at session creation; trade execution remains locked. Inputs are locked while a session is active—STOP and confirm reconciliation before changing limits.</div>
+                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are saved and enforced server-side for every indicator reservation and purchase. Inputs are locked while a session is active—STOP and confirm reconciliation before changing limits.</div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--markets" id="alpha-bot-markets">
@@ -498,68 +431,37 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         </div>
                         <div className="alpha-bot__opportunity-preview" aria-live="polite">
                             <div className="alpha-bot__panel-heading">
-                                <div><span className="alpha-bot__eyebrow">READ-ONLY MODEL PASS</span><h3>Alpha opportunity evaluation</h3></div>
-                                <span className="alpha-bot__pill">{evaluationStatus === 'ready' ? 'EVALUATED' : evaluationStatus === 'checking' ? 'ANALYZING' : evaluationStatus === 'unavailable' ? 'UNAVAILABLE' : 'STANDBY'}</span>
+                                <div><span className="alpha-bot__eyebrow">AUTONOMOUS INDICATOR EXECUTION</span><h3>Live demo execution</h3></div>
+                                <span className="alpha-bot__pill">{evaluationStatus === 'ready' ? 'MONITORING' : evaluationStatus === 'checking' ? 'ANALYZING' : evaluationStatus === 'unavailable' ? 'UNAVAILABLE' : 'STANDBY'}</span>
                             </div>
-                            {opportunityEvaluations.length > 0 ? opportunityEvaluations.slice(0, 4).map((item, index) => (
-                                <div className="alpha-bot__candidate" key={item.symbol + ':' + item.family + ':' + index}>
-                                    <div><strong>{item.symbol} · {item.family}</strong><small>{item.contractType} {item.modelVersion ? '· ' + item.modelVersion : ''}</small></div>
+                            {executionResults.length > 0 ? executionResults.slice(0, 4).map((item, index) => (
+                                <div className="alpha-bot__candidate" key={item.symbol + ':execution:' + index}>
+                                    <div><strong>{item.symbol} · {item.family}</strong><small>SERVER-VALIDATED INDICATOR ROUTE</small></div>
                                     <div className="alpha-bot__candidate-meta">
-                                        <b>{item.status === 'model_candidate' && typeof item.probability === 'number' ? (item.probability * 100).toFixed(1) + '% model probability' : item.status.toUpperCase()}</b>
-                                        <span className={item.status === 'model_candidate' ? 'is-qualified' : 'is-watch'}>{item.status === 'model_candidate' ? 'INFERENCE ONLY · NOT APPROVED TO TRADE' : 'HELD'}</span>
+                                        <b>{item.status.replace('_', ' ').toUpperCase()}</b>
+                                        <span className={item.status === 'opened' ? 'is-qualified' : 'is-watch'}>{item.tradeId ? 'TRADE ' + item.tradeId.slice(0, 8) : 'NO PURCHASE CONFIRMED'}</span>
                                     </div>
                                     <p>{item.reason}</p>
                                 </div>
-                            )) : <p className="alpha-bot__market-placeholder">{evaluationStatus === 'checking' ? 'Requesting fresh signed model evaluations…' : evaluationStatus === 'unavailable' ? 'Model evaluation is unavailable. No fallback or trade action is permitted.' : 'Initialize a verified demo session and wait for fresh qualified scanner setups.'}</p>}
-                            <div className="alpha-bot__proposal-review">
-                                <span className="alpha-bot__eyebrow">LIVE DERIV PROPOSAL REVIEW</span>
-                                {proposalEvaluations.length > 0 ? proposalEvaluations.slice(0, 4).map((item, index) => (
-                                    <div className="alpha-bot__candidate" key={item.symbol + ':proposal:' + index}>
-                                        <div><strong>{item.symbol} · {item.family}</strong><small>{item.contractType} · {item.status.replace('_', ' ').toUpperCase()}</small></div>
-                                        {typeof item.askPrice === 'number' && typeof item.payout === 'number' ? (
-                                            <div className="alpha-bot__candidate-meta">
-                                                <b>Ask {item.askPrice.toFixed(2)} · Payout {item.payout.toFixed(2)}</b>
-                                                <span className={item.status === 'positive_ev' ? 'is-qualified' : 'is-watch'}>EV {typeof item.expectedValue === 'number' ? (item.expectedValue >= 0 ? '+' : '') + item.expectedValue.toFixed(3) : '—'}</span>
-                                            </div>
-                                        ) : null}
-                                        <p>{item.reason}</p>
-                                    </div>
-                                )) : <p className="alpha-bot__market-placeholder">Waiting for a validated model candidate and a fresh Deriv proposal quote.</p>}
-                            </div>
+                            )) : <p className="alpha-bot__market-placeholder">{evaluationStatus === 'checking' ? 'Checking live Deriv ticks and signed indicator opportunities…' : 'RUN a verified demo session to activate autonomous indicator execution.'}</p>}
                             <div className="alpha-bot__risk-review">
-                                <span className="alpha-bot__eyebrow">INDEPENDENT RISK DECISION</span>
-                                <div className="alpha-bot__registry-status">
-                                    <span>Session exposure</span>
-                                    <strong>{serverSession ? formatMoney(serverSession.open_exposure, serverSession.currency) + ' / ' + formatMoney(serverSession.max_combined_exposure, serverSession.currency) : 'Not verified'}</strong>
-                                </div>
-                                <div className="alpha-bot__registry-status">
-                                    <span>Per-trade stake ceiling</span>
-                                    <strong>{serverSession ? formatMoney(serverSession.max_stake, serverSession.currency) : 'Not verified'}</strong>
-                                </div>
-                                {riskDecisions.length > 0 ? riskDecisions.slice(0, 4).map((item, index) => (
-                                    <div className="alpha-bot__candidate" key={item.symbol + ':risk:' + index}>
-                                        <div><strong>{item.symbol} · {item.family}</strong><small>{item.status === 'risk_eligible_for_review' ? 'ELIGIBLE FOR SERVER RESERVATION REVIEW' : 'RISK BLOCKED'}</small></div>
-                                        <div className="alpha-bot__candidate-meta">
-                                            <b>Stake {formatMoney(item.stake, serverSession?.currency || 'USD')}</b>
-                                            <span className={item.status === 'risk_eligible_for_review' ? 'is-qualified' : 'is-watch'}>Projected exposure {formatMoney(item.projectedExposure, serverSession?.currency || 'USD')}</span>
-                                        </div>
-                                        <p>{item.reason}</p>
-                                    </div>
-                                )) : <p className="alpha-bot__market-placeholder">No positive-EV proposal is currently eligible for risk review.</p>}
+                                <span className="alpha-bot__eyebrow">SERVER-ENFORCED RISK CONTROLS</span>
+                                <div className="alpha-bot__registry-status"><span>Session exposure</span><strong>{serverSession ? formatMoney(serverSession.open_exposure, serverSession.currency) + ' / ' + formatMoney(serverSession.max_combined_exposure, serverSession.currency) : 'Not verified'}</strong></div>
+                                <div className="alpha-bot__registry-status"><span>Per-trade stake ceiling</span><strong>{serverSession ? formatMoney(serverSession.max_stake, serverSession.currency) : 'Not verified'}</strong></div>
+                                <small>Indicator scores are heuristic rankings, not probabilities. The server enforces demo-account status, fresh quotes, session heartbeat, stop-loss, target-profit, stake, exposure and no-retry reconciliation.</small>
                             </div>
-                            <small>Risk evaluation is read-only and selects at most one highest-EV candidate. The server must still perform an atomic risk reservation. No purchase is authorized.</small>
                         </div>
-                        <AlphaBotIndicatorPanel symbols={freshMarketRecommendations.map(item => item.symbol)} onSignalsChange={handleIndicatorSignalsChange} />
+                        <AlphaBotIndicatorPanel symbols={["1HZ10V", "1HZ15V", "1HZ25V", "1HZ30V", "1HZ50V", "1HZ75V", "1HZ90V", "1HZ100V", "R_10", "R_25", "R_50", "R_75", "R_100"]} onSignalsChange={handleIndicatorSignalsChange} />
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--intelligence" id="alpha-bot-intelligence">
-                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">MODEL CONSENSUS</span><h3>Intelligence ensemble</h3></div><span className="alpha-bot__pill">{registryState === 'ready' ? 'REGISTRY LOADED' : registryState === 'checking' ? 'CHECKING' : 'HOLD'}</span></div>
-                        <div className="alpha-bot__registry-status"><span>Validated registry</span><strong>{registryState === 'ready' ? approvedModelCount + ' approved artifacts' : registryState === 'empty' ? '0 approved artifacts' : registryState === 'unavailable' ? 'Unavailable' : 'Checking…'}</strong></div>
+                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">TECHNICAL ANALYSIS</span><h3>Indicator intelligence</h3></div><span className="alpha-bot__pill">INDICATORS ACTIVE</span></div>
+                        <div className="alpha-bot__registry-status"><span>Analysis source</span><strong>Live Deriv ticks · technical indicators</strong></div>
                         <div className="alpha-bot__ensemble">
-                            {['Statistical models', 'Machine learning', 'Technical strategies', 'Regime detection'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>{index === 1 ? registryState === 'ready' ? 'REGISTRY' : registryState.toUpperCase() : 'ADVISORY'}</b></div>)}
+                            {['EMA alignment', 'RSI momentum', 'MACD direction', 'Bollinger confirmation'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>LIVE</b></div>)}
                         </div>
-                        <p className="alpha-bot__panel-footnote">The shared Hybrid Prediction Engine supplies approved model candidates only after strict registry checks. Candidates remain subject to live technical, adaptive-regime, contract-availability and server-side risk gates; this page does not authorize purchases.</p>
+                        <p className="alpha-bot__panel-footnote">Alpha Bot currently uses independent technical indicators and server-recomputed live Deriv tick data. The unfinished Hybrid Prediction Engine is not a dependency for indicator-driven demo execution.</p>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--notifications" id="alpha-bot-settings">

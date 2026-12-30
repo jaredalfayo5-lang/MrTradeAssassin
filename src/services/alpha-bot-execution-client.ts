@@ -120,6 +120,104 @@ export async function requestAlphaBotInference(input: {
     return result.status === 'candidate' && result.candidate ? result.candidate : null;
 }
 
+export type AlphaBotIndicatorAuthorization = {
+    authorized: true;
+    environment: 'demo';
+    source: 'technical-indicators';
+    version: string;
+    direction: 'RISE' | 'FALL';
+    contractType: 'CALL' | 'PUT';
+    score: number;
+    entryPrice: number;
+    tickEpoch: number;
+    issuedAt: number;
+    expiresAt: number;
+    authorization: string;
+    note: string;
+};
+
+/** Requests a short-lived, server-signed indicator decision; this is not purchase authorization. */
+export async function requestAlphaBotIndicatorAuthorization(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+}): Promise<AlphaBotIndicatorAuthorization | null> {
+    let result: AlphaBotIndicatorAuthorization | { authorized?: false; error?: string };
+    try {
+        result = await post<AlphaBotIndicatorAuthorization | { authorized?: false; error?: string }>(
+            FUNCTION_BASE + '/alpha-bot-indicator-inference',
+            input.accessToken,
+            { accountId: input.accountId, sessionId: input.sessionId, symbol: input.symbol },
+            12000
+        );
+    } catch (error) {
+        // A valid HOLD is a normal scan result, not an execution failure.
+        if (error instanceof Error && error.message === 'no_aligned_indicator_signal') return null;
+        throw error;
+    }
+    if (result.authorized !== true) return null;
+    const candidate = result as AlphaBotIndicatorAuthorization;
+    if (candidate.authorized !== true || candidate.environment !== 'demo' ||
+        candidate.source !== 'technical-indicators' || !candidate.authorization ||
+        !['RISE', 'FALL'].includes(candidate.direction) ||
+        candidate.contractType !== (candidate.direction === 'RISE' ? 'CALL' : 'PUT') ||
+        !Number.isFinite(candidate.score) || candidate.score < 0 || candidate.score > 100 ||
+        !Number.isFinite(candidate.entryPrice) || candidate.entryPrice <= 0 ||
+        !Number.isFinite(candidate.tickEpoch) || !Number.isFinite(candidate.issuedAt) ||
+        !Number.isFinite(candidate.expiresAt) || candidate.expiresAt <= Date.now() ||
+        candidate.expiresAt - candidate.issuedAt > 10_000) {
+        throw new Error('indicator_authorization_response_invalid');
+    }
+    return candidate;
+}
+
+export type AlphaBotIndicatorReservationResult = {
+    environment: 'demo';
+    source: 'technical-indicators';
+    reservation: { trade_id?: string; status?: string; stake_reserved?: boolean; execution_authorized?: boolean } | null;
+    executionAuthorized: false;
+    stakeReserved: true;
+    quote: { symbol: string; contractType: 'CALL' | 'PUT'; stake: number; askPrice: number; payout: number; currency: string; proposalId: string; quoteExpiresAt: string };
+};
+
+/** Verifies the signed indicator decision and reserves demo risk without inventing a probability. */
+export async function reserveAlphaBotIndicatorProposal(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+    stake: number;
+    currency: string;
+    authorization: AlphaBotIndicatorAuthorization;
+    idempotencyKey: string;
+}): Promise<AlphaBotIndicatorReservationResult> {
+    if (!Number.isFinite(input.stake) || input.stake <= 0 ||
+        !/^[A-Za-z0-9:_-]{16,128}$/.test(input.idempotencyKey)) {
+        throw new Error('invalid_indicator_reservation_request');
+    }
+    const result = await post<AlphaBotIndicatorReservationResult>(
+        FUNCTION_BASE + '/alpha-bot-indicator-proposal', input.accessToken, {
+            accountId: input.accountId, sessionId: input.sessionId, symbol: input.symbol,
+            stake: input.stake, currency: input.currency,
+            authorization: input.authorization.authorization, idempotencyKey: input.idempotencyKey,
+        }, 12000
+    );
+    const q = result.quote, r = result.reservation;
+    const expiry = Date.parse(q?.quoteExpiresAt ?? '');
+    if (result.environment !== 'demo' || result.source !== 'technical-indicators' ||
+        result.executionAuthorized !== false || result.stakeReserved !== true ||
+        !r?.trade_id || r.status !== 'proposal_approved' || r.stake_reserved !== true ||
+        r.execution_authorized !== false || q?.symbol !== input.symbol ||
+        q.contractType !== input.authorization.contractType || q.stake !== input.stake ||
+        q.currency !== input.currency || !q.proposalId || !Number.isFinite(q.askPrice) ||
+        q.askPrice <= 0 || !Number.isFinite(q.payout) || q.payout <= q.askPrice ||
+        !Number.isFinite(expiry) || expiry <= Date.now()) {
+        throw new Error('indicator_reservation_response_unverified');
+    }
+    return result;
+}
+
 /** Obtains a fresh one-tick proposal and optionally reserves risk atomically on the server. */
 export async function reserveAlphaBotProposal(input: {
     accessToken: string;

@@ -13,8 +13,8 @@ export type TechnicalIndicatorSignal = {
   entryPrice: number;
   indicators: {
     ema9: number; ema21: number; ema50: number; rsi14: number;
-    macdHistogram: number; bollingerMiddle: number; atr14: number;
-    adx14: number; stochasticK: number;
+    macdHistogram: number; bollingerMiddle: number;
+    meanAbsoluteChange14: number; trendEfficiency14: number;
   };
   confirmations: string[];
   invalidation: string;
@@ -37,15 +37,6 @@ const rsi = (v: number[]) => {
   const rs = gains / losses;
   return 100 - 100 / (1 + rs);
 };
-const stddev = (v: number[]) => {
-  const m = mean(v);
-  return Math.sqrt(mean(v.map(x => (x - m) ** 2)));
-};
-const trueRanges = (v: number[]) => v.slice(1).map((x, i) => Math.abs(x - v[i]));
-const stochastic = (v: number[]) => {
-  const w = v.slice(-14), lo = Math.min(...w), hi = Math.max(...w);
-  return hi === lo ? 50 : ((w[w.length - 1] - lo) / (hi - lo)) * 100;
-};
 
 /** Returns null until enough clean, recent observations exist. */
 export function analyzeTechnicalIndicators(
@@ -67,12 +58,11 @@ export function analyzeTechnicalIndicators(
   const macdHistogram = macdLine - signalLine;
   const band = quotes.slice(-20);
   const bollingerMiddle = mean(band);
-  const atr14 = mean(trueRanges(quotes.slice(-15)));
-  const directionalMoves = quotes.slice(-15).slice(1).map((x, i) => x - quotes.slice(-15)[i]);
-  const adxProxy = Math.min(100, Math.abs(directionalMoves.reduce((a,b)=>a+b,0)) /
-    Math.max(atr14 * 14, Number.EPSILON) * 100);
-  const adx14 = adxProxy;
-  const stochasticK = stochastic(quotes);
+  const recentMoves = quotes.slice(-15).slice(1).map((x, i) => x - quotes.slice(-15)[i]);
+  const meanAbsoluteChange14 = mean(recentMoves.map(change => Math.abs(change)));
+  const totalAbsoluteMovement = recentMoves.reduce((sum, change) => sum + Math.abs(change), 0);
+  const trendEfficiency14 = totalAbsoluteMovement === 0 ? 0
+    : Math.min(100, Math.abs(recentMoves.reduce((sum, change) => sum + change, 0)) / totalAbsoluteMovement * 100);
   const last = quotes[quotes.length - 1];
   const bullish = ema9 > ema21 && ema21 > ema50 && macdHistogram > 0 && last > bollingerMiddle && rsi14 >= 50 && rsi14 <= 72;
   const bearish = ema9 < ema21 && ema21 < ema50 && macdHistogram < 0 && last < bollingerMiddle && rsi14 <= 50 && rsi14 >= 28;
@@ -83,11 +73,11 @@ export function analyzeTechnicalIndicators(
     bullish ? 'Price above Bollinger midline' : 'Price below Bollinger midline',
     'RSI momentum within non-extreme range',
   ];
-  const score = Math.min(100, 55 + confirmations.length * 7 + (adx14 >= 20 ? 5 : 0));
+  const score = Math.min(100, 55 + confirmations.length * 7 + (trendEfficiency14 >= 60 ? 5 : 0));
   return {
     symbol, contractType: bullish ? 'CALL' : 'PUT', direction: bullish ? 'RISE' : 'FALL',
-    score, qualified: score >= 80, generatedAt: now, entryPrice: last,
-    indicators: { ema9, ema21, ema50, rsi14, macdHistogram, bollingerMiddle, atr14, adx14, stochasticK },
+    score, qualified: false, generatedAt: now, entryPrice: last,
+    indicators: { ema9, ema21, ema50, rsi14, macdHistogram, bollingerMiddle, meanAbsoluteChange14, trendEfficiency14 },
     confirmations, invalidation: 'Invalidate on EMA 9/21 crossover, opposing MACD histogram, or stale market data.',
     provider: 'technical-indicators', providerVersion: '1.0.0',
   };

@@ -3,10 +3,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DERIV_APP_ID = Deno.env.get("DERIV_APP_ID") ?? "";
-// Fail closed: the demo purchase endpoint remains disabled until explicitly enabled
-// in the server environment after the complete readiness review.
-// Hard-disabled in this release; an environment variable cannot unlock purchases.
-const DEMO_EXECUTION_ENABLED = false;
+// Explicit demo-only indicator execution. Account and session checks below remain mandatory.
+const DEMO_EXECUTION_ENABLED = true;
 const DERIV_ACCOUNTS_URL = "https://api.derivws.com/trading/v1/options/accounts";
 const DERIV_PUBLIC_WS = "wss://api.derivws.com/trading/v1/options/ws/public";
 const ALLOWED_ORIGINS = new Set(["https://mrtradeassassin.vercel.app"]);
@@ -234,7 +232,10 @@ Deno.serve(async (req: Request) => {
       return json({ error: "fresh_quote_outside_approved_price_ceiling" }, 409, corsOrigin);
     }
 
-    const refreshed = await rpc("alpha_bot_refresh_approved_proposal", {
+    const indicatorOnly = (trade.metadata as JsonRecord | undefined)?.strategy_source === "technical-indicators";
+    const refreshed = await rpc(indicatorOnly
+      ? "alpha_bot_refresh_indicator_proposal"
+      : "alpha_bot_refresh_approved_proposal", {
       p_account_key: accountKey, p_trade_id: tradeId,
       p_new_proposal_id: proposalId, p_new_buy_price: askPrice,
       p_new_payout: payout, p_new_expiry: expiry,

@@ -95,6 +95,8 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-reconcile/index.ts
       - name: Type-check Alpha Bot demo executor
         run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-execute/index.ts
+      - name: Type-check Alpha Bot indicator inference and proposal
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-indicator-inference/index.ts supabase/functions/alpha-bot-indicator-proposal/index.ts
 
   postgres-migration-check:
     name: Validate Alpha Bot migrations on PostgreSQL
@@ -136,6 +138,16 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/alpha_bot_reservations.sql
+      - name: Apply indicator reservation migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261230100000_add_alpha_bot_indicator_reservations.sql
+      - name: Test indicator reservation RPC privileges
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/alpha_bot_indicator_reservations.sql
       - name: Prepare isolated cron and Vault fixtures
         env:
           PGPASSWORD: postgres

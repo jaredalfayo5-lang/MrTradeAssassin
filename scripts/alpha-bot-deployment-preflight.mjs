@@ -7,14 +7,18 @@ const requiredFiles = [
   "supabase/config.toml",
   "supabase/migrations/20261227092500_add_alpha_bot_demo_session_and_trade_ledger.sql",
   "supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql",
+  "supabase/migrations/20261230100000_add_alpha_bot_indicator_reservations.sql",
   "supabase/migrations/20261227134000_batch_model_training_by_contract_family.sql",
   "supabase/tests/batched_training_schedule_assertions.sql",
   "supabase/tests/alpha_bot_reservations.sql",
+  "supabase/tests/alpha_bot_indicator_reservations.sql",
   "supabase/functions/alpha-bot-session/index.ts",
   "supabase/functions/alpha-bot-inference/index.ts",
   "supabase/functions/alpha-bot-proposal-check/index.ts",
   "supabase/functions/alpha-bot-reconcile/index.ts",
   "supabase/functions/alpha-bot-execute/index.ts",
+  "supabase/functions/alpha-bot-indicator-inference/index.ts",
+  "supabase/functions/alpha-bot-indicator-proposal/index.ts",
   "supabase/functions/deriv-model-trainer/index.ts",
   "supabase/functions/deriv-model-trainer/baseline-comparison.ts",
   "supabase/functions/deriv-model-trainer/baseline-comparison.test.ts",
@@ -45,6 +49,8 @@ if (errors.length === 0) {
     "alpha-bot-proposal-check",
     "alpha-bot-reconcile",
     "alpha-bot-execute",
+    "alpha-bot-indicator-inference",
+    "alpha-bot-indicator-proposal",
   ];
   for (const name of expectedFunctions) {
     const section = new RegExp(`\\[functions\\.${name}\\]\\s*\\nverify_jwt\\s*=\\s*false`);
@@ -79,8 +85,12 @@ if (errors.length === 0) {
     errors.push("PostgreSQL tests must cover refreshed-quote replay, preserved price ceiling and changed-risk rejection");
   }
 
-  if (!/const DEMO_EXECUTION_ENABLED = false;/.test(executor)) {
-    errors.push("Demo execution must remain hard-disabled until a separately reviewed release explicitly enables it");
+  if (!/const DEMO_EXECUTION_ENABLED = true;/.test(executor)) {
+    errors.push("Demo indicator execution must be explicitly enabled in the guarded server executor");
+  }
+  if (!executor.includes("alpha_bot_refresh_indicator_proposal") || !executor.includes("strategy_source") ||
+      !read("supabase/functions/alpha-bot-indicator-proposal/index.ts").includes("alpha_bot_reserve_indicator_purchase")) {
+    errors.push("Indicator reservations must use the indicator-specific signed proposal and quote-refresh path");
   }
   const gateGuard = executor.indexOf("if (!DEMO_EXECUTION_ENABLED)");
   const otpRequest = executor.indexOf("/otp");
@@ -103,8 +113,8 @@ if (errors.length === 0) {
   }
 
   const session = read("supabase/functions/alpha-bot-session/index.ts");
-  if (!/executionEnabled:\s*false/.test(session)) {
-    errors.push("Session controller must continue reporting executionEnabled:false");
+  if (!/executionEnabled:\s*true/.test(session)) {
+    errors.push("Session controller must report the enabled demo-only indicator execution route");
   }
   const trainer = read("supabase/functions/deriv-model-trainer/index.ts");
   if (!/const RUNTIME_FEATURE_SCHEMA_READY = true;/.test(trainer) ||
@@ -154,12 +164,12 @@ if (errors.length === 0) {
   }
 
   const ui = read("src/pages/alpha-bot/alpha-bot.tsx");
-  const uiKeepsExecutionLocked =
-    /automated purchases stay blocked until approved models/.test(ui) &&
-    /execution remains subject to server-side approval gates/.test(ui) &&
-    /EXECUTION LOCKED/.test(ui);
-  if (!uiKeepsExecutionLocked) {
-    errors.push("Alpha Bot UI must expose demo-only operation while keeping automated purchases locked behind server-side model approval");
+  const uiUsesIndicatorExecution =
+    /server-validated technical indicators drive one-tick demo proposals/.test(ui) &&
+    /DEMO INDICATOR MODE/.test(ui) &&
+    /indicator proposals remain subject to server-side risk and quote validation/.test(ui);
+  if (!uiUsesIndicatorExecution) {
+    errors.push("Alpha Bot UI must expose indicator-driven demo execution without an approved-model gate");
   }
 }
 
@@ -169,9 +179,9 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.log("Alpha Bot deployment preflight: PASS");
-  console.log("Validated: required migrations, five Edge Functions, Supabase function config, server-side secret references, demo-account verification, explicit demo confirmation, and execution-gate ordering.");
+  console.log("Validated: required migrations, seven Edge Functions, Supabase function config, server-side secret references, demo-account verification, explicit demo confirmation, and execution-gate ordering.");
   console.log("Required Supabase secrets (configure through Supabase secrets; never commit values): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.");
   console.log("Optional Deriv configuration: DERIV_APP_ID.");
-  console.log("Execution release: hard-disabled in source; no environment variable can unlock purchases.");
+  console.log("Execution release: demo-only indicator route enabled; live accounts remain rejected.");
   console.log("No network calls, Supabase mutations, deployments, or trading actions were performed.");
 }

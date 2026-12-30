@@ -11,6 +11,7 @@ const requiredFiles = [
   "supabase/migrations/20261227134000_batch_model_training_by_contract_family.sql",
   "supabase/tests/batched_training_schedule_assertions.sql",
   "supabase/tests/alpha_bot_reservations.sql",
+  "supabase/tests/alpha_bot_indicator_reservations.sql",
   "supabase/functions/alpha-bot-session/index.ts",
   "supabase/functions/alpha-bot-inference/index.ts",
   "supabase/functions/alpha-bot-proposal-check/index.ts",

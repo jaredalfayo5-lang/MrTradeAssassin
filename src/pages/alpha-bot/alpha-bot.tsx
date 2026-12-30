@@ -4,7 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
-import { evaluateAlphaBotOpportunities, evaluateAlphaBotProposals, evaluateAlphaBotRisk, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation, type AlphaBotRiskDecision } from '@/services/alpha-bot-orchestrator';
+import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult } from '@/services/alpha-bot-orchestrator';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -21,8 +21,8 @@ type ReadinessItem = {
 
 const READINESS: ReadinessItem[] = [
     { title: 'Deriv demo authorization', detail: 'Account identity and demo status must be verified by the server.', state: 'pending' },
-    { title: 'Validated prediction provider', detail: 'Only approved, calibrated models may supply trade candidates.', state: 'pending' },
-    { title: 'Proposal and payout verification', detail: 'Fresh contract terms and positive expected value are required.', state: 'pending' },
+    { title: 'Server-validated technical indicators', detail: 'Fresh Deriv tick history and signed indicator authorization are required.', state: 'pending' },
+    { title: 'One-tick proposal verification', detail: 'Fresh Deriv quote, payout, expiry and stored price ceiling must pass.', state: 'pending' },
     { title: 'Independent risk authorization', detail: 'Hard loss, profit, stake and combined-exposure limits must be enforced server-side.', state: 'pending' },
     { title: 'Idempotent execution and reconciliation', detail: 'Ambiguous purchase outcomes must be reconciled before any retry.', state: 'pending' },
 ];
@@ -141,8 +141,53 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
         };
     }, [isAuthorized, isDemoAccount, activeLoginid]);
 
-    // Read-only model evaluation: refresh the server session and request inference only.
-    // This loop never calls proposal reservation or any purchase endpoint.
+    // Autonomous indicator execution: server-recomputed signals, atomic demo
+    // reservations and one guarded purchase attempt at most per pass.
+    useEffect(() => {
+        let mounted = true;
+        let evaluating = false;
+        const evaluate = async () => {
+            if (!isAuthorized || !isDemoAccount || !activeLoginid) {
+                if (mounted) { setExecutionResults([]); setEvaluationStatus('idle'); }
+                return;
+            }
+            if (evaluating) return;
+            const accessToken = OAuthTokenExchangeService.getAccessToken();
+            if (!accessToken) { if (mounted) setEvaluationStatus('unavailable'); return; }
+            evaluating = true;
+            if (mounted) setEvaluationStatus('checking');
+            try {
+                const session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
+                if (!mounted) return;
+                if (!session || session.environment !== 'demo' || session.state !== 'running') {
+                    setExecutionResults([]); setEvaluationStatus('idle'); return;
+                }
+                const snapshot = getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT;
+                const now = Date.now();
+                const freshRecommendations = snapshot.recommendations.filter(item =>
+                    Number.isFinite(item.generatedAt) && item.generatedAt <= now + 5_000 &&
+                    now - item.generatedAt <= 15_000
+                );
+                const results = await processAlphaBotRecommendations({
+                    accessToken, accountId: activeLoginid, session,
+                    recommendations: freshRecommendations, now,
+                });
+                if (!mounted) return;
+                setExecutionResults(results);
+                setEvaluationStatus('ready');
+            } catch {
+                if (mounted) {
+                    setExecutionResults([{ symbol: '—', family: 'rise-fall', status: 'failed',
+                        reason: 'Indicator execution pass failed safely. No purchase retry was attempted.' }]);
+                    setEvaluationStatus('unavailable');
+                }
+            } finally { evaluating = false; }
+        };
+        void evaluate();
+        const timer = window.setInterval(() => { void evaluate(); }, 15000);
+        return () => { mounted = false; window.clearInterval(timer); };
+    }, [isAuthorized, isDemoAccount, activeLoginid]);
+
     useEffect(() => {
         let mounted = true;
         let evaluating = false;
@@ -325,7 +370,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             }
             setServerSession(confirmedSession);
             setServerStatus('verified');
-            setStopNotice('Demo session initialized and risk limits saved by the server. Trade execution remains disabled.');
+            setStopNotice('Demo session initialized. Indicator-driven demo execution is active subject to server-side risk and quote checks.');
         } catch (error) {
             setStopNotice(error instanceof Error ? error.message : 'Demo session initialization failed. No trade was submitted.');
         } finally {
@@ -407,9 +452,9 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         <h2>Autonomous trading,<br /><span>under strict control.</span></h2>
                         <p>RUN starts a server-verified demo session. Independent server-validated technical indicators drive one-tick demo proposals; model approval is not required. Demo account, session heartbeat, stop-loss, target-profit, stake, exposure, quote and reconciliation safeguards remain mandatory.</p>
                         <div className="alpha-bot__actions">
-                            <button className="alpha-bot__run" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Starts a verified demo session only; indicator analysis is independent, but purchases remain locked while model approval is unavailable"><span>▶</span> {startBusy ? 'STARTING…' : hasActiveSession ? 'RUNNING' : 'RUN'}</button>
+                            <button className="alpha-bot__run" type="button" onClick={() => void handleInitializeDemoSession()} disabled={startBusy || riskErrors.length > 0 || !isDemoAccount || serverStatus !== 'verified' || hasActiveSession} title="Starts a verified demo-only session with indicator-driven automated execution"><span>▶</span> {startBusy ? 'STARTING…' : hasActiveSession ? 'RUNNING' : 'RUN'}</button>
                             <button className="alpha-bot__stop" type="button" onClick={() => void handleStop()} disabled={stopBusy || !serverSession || !['running', 'paused', 'stopping'].includes(serverSession.state)} title="STOP blocks new purchases and waits for contract reconciliation"><span>■</span> {stopBusy ? 'STOPPING…' : 'STOP'}</button>
-                            <span className="alpha-bot__action-note">{stopNotice || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : registryState === 'empty' ? 'DEMO INDICATOR MODE · model registry is not required for indicator-driven demo execution.' : hasActiveSession ? 'DEMO SESSION ACTIVE · indicator proposals remain subject to server-side risk and quote validation.' : 'RUN requires a verified Deriv demo account and valid risk limits.')}</span>
+                            <span className="alpha-bot__action-note">{stopNotice || executionResults.at(-1)?.reason || (serverSession?.state === 'stopping' ? 'STOPPING · waiting for open and ambiguous contracts to reconcile.' : hasActiveSession ? 'DEMO SESSION ACTIVE · indicator proposals remain subject to server-side risk and quote validation.' : 'RUN requires a verified Deriv demo account and valid risk limits.')}</span>
                         </div>
                     </div>
                     <div className="alpha-bot__hero-orbit" aria-hidden="true">

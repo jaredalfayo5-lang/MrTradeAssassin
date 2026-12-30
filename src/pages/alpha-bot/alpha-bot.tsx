@@ -4,7 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
-import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation, type AlphaBotRiskDecision } from '@/services/alpha-bot-orchestrator';
+import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult } from '@/services/alpha-bot-orchestrator';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -45,9 +45,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const handleIndicatorSignalsChange = useCallback((signals: TechnicalIndicatorSignal[]) => {
         setIndicatorSignals(signals);
     }, []);
-    const [executionResults, setExecutionResults] = useState<AlphaBotOrchestrationResult[]>([]);\n    const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
-    const [proposalEvaluations, setProposalEvaluations] = useState<AlphaBotProposalEvaluation[]>([]);
-    const [riskDecisions, setRiskDecisions] = useState<AlphaBotRiskDecision[]>([]);
+    const [executionResults, setExecutionResults] = useState<AlphaBotOrchestrationResult[]>([]);
     const [evaluationStatus, setEvaluationStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
     const [serverSession, setServerSession] = useState<AlphaBotServerSession | null>(null);
     const [serverStatus, setServerStatus] = useState<'checking' | 'verified' | 'unavailable' | 'not_connected' | 'blocked'>('checking');
@@ -476,10 +474,10 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--intelligence" id="alpha-bot-intelligence">
-                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">TECHNICAL ANALYSIS</span><h3>Indicator intelligence</h3></div><span className="alpha-bot__pill">{registryState === 'ready' ? 'REGISTRY LOADED' : registryState === 'checking' ? 'CHECKING' : 'HOLD'}</span></div>
-                        <div className="alpha-bot__registry-status"><span>Validated registry</span><strong>{registryState === 'ready' ? approvedModelCount + ' approved artifacts' : registryState === 'empty' ? '0 approved artifacts' : registryState === 'unavailable' ? 'Unavailable' : 'Checking…'}</strong></div>
+                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">TECHNICAL ANALYSIS</span><h3>Indicator intelligence</h3></div><span className="alpha-bot__pill">INDICATORS ACTIVE</span></div>
+                        <div className="alpha-bot__registry-status"><span>Analysis source</span><strong>Live Deriv ticks · technical indicators</strong></div>
                         <div className="alpha-bot__ensemble">
-                            {['Statistical models', 'Machine learning', 'Technical strategies', 'Regime detection'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>{index === 1 ? registryState === 'ready' ? 'REGISTRY' : registryState.toUpperCase() : 'ADVISORY'}</b></div>)}
+                            {['EMA alignment', 'RSI momentum', 'MACD direction', 'Bollinger confirmation'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>LIVE</b></div>)}
                         </div>
                         <p className="alpha-bot__panel-footnote">Alpha Bot currently uses independent technical indicators and server-recomputed live Deriv tick data. The unfinished Hybrid Prediction Engine is not a dependency for indicator-driven demo execution.</p>
                     </article>

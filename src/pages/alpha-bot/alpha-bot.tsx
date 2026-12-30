@@ -451,7 +451,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                                 <small>Indicator scores are heuristic rankings, not probabilities. The server enforces demo-account status, fresh quotes, session heartbeat, stop-loss, target-profit, stake, exposure and no-retry reconciliation.</small>
                             </div>
                         </div>
-                        <AlphaBotIndicatorPanel symbols={freshMarketRecommendations.map(item => item.symbol)} onSignalsChange={handleIndicatorSignalsChange} />
+                        <AlphaBotIndicatorPanel symbols={["1HZ10V", "1HZ15V", "1HZ25V", "1HZ30V", "1HZ50V", "1HZ75V", "1HZ90V", "1HZ100V", "R_10", "R_25", "R_50", "R_75", "R_100"]} onSignalsChange={handleIndicatorSignalsChange} />
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 

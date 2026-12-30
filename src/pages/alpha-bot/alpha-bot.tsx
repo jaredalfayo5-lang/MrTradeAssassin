@@ -4,7 +4,7 @@ import { isConfirmedDemoAccount } from '@/utils/account-helpers';
 import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.service';
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
-import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult } from '@/services/alpha-bot-orchestrator';
+import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult, type AlphaBotOpportunityEvaluation, type AlphaBotProposalEvaluation, type AlphaBotRiskDecision } from '@/services/alpha-bot-orchestrator';
 import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
@@ -45,7 +45,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const handleIndicatorSignalsChange = useCallback((signals: TechnicalIndicatorSignal[]) => {
         setIndicatorSignals(signals);
     }, []);
-    const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
+    const [executionResults, setExecutionResults] = useState<AlphaBotOrchestrationResult[]>([]);\n    const [opportunityEvaluations, setOpportunityEvaluations] = useState<AlphaBotOpportunityEvaluation[]>([]);
     const [proposalEvaluations, setProposalEvaluations] = useState<AlphaBotProposalEvaluation[]>([]);
     const [riskDecisions, setRiskDecisions] = useState<AlphaBotRiskDecision[]>([]);
     const [evaluationStatus, setEvaluationStatus] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');

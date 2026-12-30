@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.alpha-bot-execute]
 verify_jwt = false
+
+[functions.alpha-bot-indicator-inference]
+verify_jwt = false

@@ -190,86 +190,6 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
 
     useEffect(() => {
         let mounted = true;
-        let evaluating = false;
-        const evaluate = async () => {
-            if (!isAuthorized || !isDemoAccount || !activeLoginid || registryState !== 'ready') {
-                if (mounted) {
-                    setOpportunityEvaluations([]);
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('idle');
-                }
-                return;
-            }
-            if (evaluating) return;
-            const accessToken = OAuthTokenExchangeService.getAccessToken();
-            if (!accessToken) {
-                if (mounted) {
-                    setOpportunityEvaluations([]);
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('unavailable');
-                }
-                return;
-            }
-            evaluating = true;
-            if (mounted) setEvaluationStatus('checking');
-            try {
-                const session = await getAlphaBotSessionStatus(accessToken, activeLoginid);
-                if (!mounted) return;
-                if (!session || session.environment !== 'demo' || session.state !== 'running') {
-                    setOpportunityEvaluations([]);
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('idle');
-                    return;
-                }
-                const snapshot = getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT;
-                const now = Date.now();
-                const freshRecommendations = snapshot.recommendations.filter(item =>
-                    Number.isFinite(item.generatedAt) && item.generatedAt <= now + 5_000 && now - item.generatedAt <= 15_000
-                );
-                const evaluations = await evaluateAlphaBotOpportunities({
-                    accessToken,
-                    accountId: activeLoginid,
-                    session,
-                    recommendations: freshRecommendations,
-                    now,
-                });
-                if (!mounted) return;
-                setOpportunityEvaluations(evaluations);
-                const proposals = await evaluateAlphaBotProposals({
-                    accessToken,
-                    accountId: activeLoginid,
-                    session,
-                    evaluations,
-                });
-                if (!mounted) return;
-                setProposalEvaluations(proposals);
-                const decisions = evaluateAlphaBotRisk({ session, proposals });
-                if (!mounted) return;
-                setRiskDecisions(decisions);
-                setEvaluationStatus('ready');
-            } catch {
-                if (mounted) {
-                    setProposalEvaluations([]);
-                    setRiskDecisions([]);
-                    setEvaluationStatus('unavailable');
-                }
-            } finally {
-                evaluating = false;
-            }
-        };
-        void evaluate();
-        const timer = window.setInterval(() => { void evaluate(); }, 15000);
-        return () => {
-            mounted = false;
-            window.clearInterval(timer);
-        };
-    }, [isAuthorized, isDemoAccount, activeLoginid, registryState]);
-
-    useEffect(() => {
-        let mounted = true;
         loadValidatedSuperAIModels()
             .then(count => {
                 if (!mounted) return;
@@ -318,19 +238,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         : 'Waiting for authenticated Deriv demo-account verification.'
             };
         }
-        if (index === 1) {
-            return {
-                ...item,
-                state: registryState === 'ready' ? 'ready' as const : registryState === 'empty' || registryState === 'unavailable' ? 'blocked' as const : 'pending' as const,
-                detail: registryState === 'ready'
-                    ? approvedModelCount + ' approved artifact(s) loaded. Market and contract eligibility is still checked separately.'
-                    : registryState === 'empty'
-                        ? 'The registry returned zero approved artifacts. The prediction engine must remain in HOLD.'
-                        : registryState === 'unavailable'
-                            ? 'The validated model registry could not be reached. No local or unapproved fallback is permitted.'
-                            : 'Checking the shared validated-model registry.'
-            };
-        }
+        if (index === 1) return { ...item, state: 'ready' as const, detail: 'The server recomputes indicator alignment from live Deriv ticks and signs short-lived demo-session authorization. Model approval is not required.' };
         return item;
     });
 

@@ -126,6 +126,12 @@ Deno.serve(async(req:Request)=>{
       entryPrice:signal.entryPrice,tickEpoch:market.tickEpoch,issuedAt,expiresAt,authorization,
       note:"Heuristic indicator score is not a calibrated probability. This token authorizes indicator review only; it does not reserve stake or authorize a purchase."},200,cors);
   } catch(error) {
-    return json({error:error instanceof Error?error.message:"indicator_validation_failed"},409,cors);
+    const reason = error instanceof Error ? error.message : "";
+    const known = new Set(["deriv_timeout","deriv_history_rejected","deriv_active_symbols_rejected",
+      "ws_connect_timeout","ws_connect_failed","market_not_active","invalid_tick_window",
+      "stale_market_data"]);
+    const safeReason = known.has(reason) ? reason : "indicator_validation_failed";
+    const status = safeReason === "indicator_validation_failed" ? 502 : 409;
+    return json({error:safeReason},status,cors);
   }
 });

@@ -254,7 +254,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
             const started = await startAlphaBotServerSession(accessToken, activeLoginid, riskPayload, currency);
             const confirmedSession = await getAlphaBotSessionStatus(accessToken, activeLoginid);
             if (!confirmedSession || confirmedSession.id !== started.sessionId || confirmedSession.environment !== 'demo') {
-                throw new Error('The server accepted the request but the new demo session could not be independently confirmed. Execution remains locked.');
+                throw new Error('The server accepted the request but the new demo session could not be independently confirmed. No trade was attempted.');
             }
             setServerSession(confirmedSession);
             setServerStatus('verified');
@@ -392,7 +392,7 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                             <label>Maximum combined exposure <div><input inputMode="decimal" value={risk.maxExposure} onChange={event => updateRisk('maxExposure', event.target.value)} disabled={hasActiveSession} /><span>account currency</span></div></label>
                         </div>
                         {riskErrors.length > 0 && <ul className="alpha-bot__risk-errors">{riskErrors.map(error => <li key={error}>{error}</li>)}</ul>}
-                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are sent to the server when you initialize a verified demo session. They are enforced at session creation; trade execution remains locked. Inputs are locked while a session is active—STOP and confirm reconciliation before changing limits.</div>
+                        <div className="alpha-bot__risk-note"><span>◆</span> Risk limits are saved and enforced server-side for every indicator reservation and purchase. Inputs are locked while a session is active—STOP and confirm reconciliation before changing limits.</div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--markets" id="alpha-bot-markets">

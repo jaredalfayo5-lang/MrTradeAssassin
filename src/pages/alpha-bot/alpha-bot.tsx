@@ -5,7 +5,6 @@ import { OAuthTokenExchangeService } from '@/services/oauth-token-exchange.servi
 import { getAlphaBotSessionStatus, heartbeatAlphaBotServerSession, startAlphaBotServerSession, stopAlphaBotServerSession, type AlphaBotServerSession } from '@/services/alpha-bot-session-client';
 import { reconcileAlphaBotDemoTrade } from '@/services/alpha-bot-execution-client';
 import { processAlphaBotRecommendations, type AlphaBotOrchestrationResult } from '@/services/alpha-bot-orchestrator';
-import { loadValidatedSuperAIModels } from '@/services/super-ai-engine';
 import { EMPTY_ALPHA_BOT_MARKET_SNAPSHOT, getAlphaBotMarketSnapshot, subscribeAlphaBotMarketSnapshot } from '@/services/alpha-bot-market-state';
 import { DEFAULT_ALPHA_RISK_SETTINGS, validateAlphaRiskSettings, type AlphaRiskSettings } from './alpha-bot-domain';
 import AlphaBotIndicatorPanel from './alpha-bot-indicator-panel';
@@ -32,13 +31,9 @@ const formatMoney = (value: number, currency: string) =>
 
 type AlphaBotProps = { onOpenMarketScanner?: () => void };
 
-type RegistryState = 'checking' | 'ready' | 'empty' | 'unavailable';
-
 const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
     const [risk, setRisk] = useState<AlphaRiskSettings>(DEFAULT_ALPHA_RISK_SETTINGS);
     const [activeSection, setActiveSection] = useState('overview');
-    const [registryState, setRegistryState] = useState<RegistryState>('checking');
-    const [approvedModelCount, setApprovedModelCount] = useState(0);
     const [marketSnapshot, setMarketSnapshot] = useState(getAlphaBotMarketSnapshot() || EMPTY_ALPHA_BOT_MARKET_SNAPSHOT);
     const [marketClock, setMarketClock] = useState(Date.now());
     const [indicatorSignals, setIndicatorSignals] = useState<TechnicalIndicatorSignal[]>([]);
@@ -186,19 +181,6 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
         return () => { mounted = false; window.clearInterval(timer); };
     }, [isAuthorized, isDemoAccount, activeLoginid]);
 
-    useEffect(() => {
-        let mounted = true;
-        loadValidatedSuperAIModels()
-            .then(count => {
-                if (!mounted) return;
-                setApprovedModelCount(count);
-                setRegistryState(count > 0 ? 'ready' : 'empty');
-            })
-            .catch(() => {
-                if (mounted) setRegistryState('unavailable');
-            });
-        return () => { mounted = false; };
-    }, []);
     const [noticePreferences, setNoticePreferences] = useState({
         voice: true,
         tradeOpened: true,

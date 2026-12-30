@@ -172,6 +172,52 @@ export async function requestAlphaBotIndicatorAuthorization(input: {
     return candidate;
 }
 
+export type AlphaBotIndicatorReservationResult = {
+    environment: 'demo';
+    source: 'technical-indicators';
+    reservation: { trade_id?: string; status?: string; stake_reserved?: boolean; execution_authorized?: boolean } | null;
+    executionAuthorized: false;
+    stakeReserved: true;
+    quote: { symbol: string; contractType: 'CALL' | 'PUT'; stake: number; askPrice: number; payout: number; currency: string; proposalId: string; quoteExpiresAt: string };
+};
+
+/** Verifies the signed indicator decision and reserves demo risk without inventing a probability. */
+export async function reserveAlphaBotIndicatorProposal(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+    stake: number;
+    currency: string;
+    authorization: AlphaBotIndicatorAuthorization;
+    idempotencyKey: string;
+}): Promise<AlphaBotIndicatorReservationResult> {
+    if (!Number.isFinite(input.stake) || input.stake <= 0 ||
+        !/^[A-Za-z0-9:_-]{16,128}$/.test(input.idempotencyKey)) {
+        throw new Error('invalid_indicator_reservation_request');
+    }
+    const result = await post<AlphaBotIndicatorReservationResult>(
+        FUNCTION_BASE + '/alpha-bot-indicator-proposal', input.accessToken, {
+            accountId: input.accountId, sessionId: input.sessionId, symbol: input.symbol,
+            stake: input.stake, currency: input.currency,
+            authorization: input.authorization.authorization, idempotencyKey: input.idempotencyKey,
+        }, 12000
+    );
+    const q = result.quote, r = result.reservation;
+    const expiry = Date.parse(q?.quoteExpiresAt ?? '');
+    if (result.environment !== 'demo' || result.source !== 'technical-indicators' ||
+        result.executionAuthorized !== false || result.stakeReserved !== true ||
+        !r?.trade_id || r.status !== 'proposal_approved' || r.stake_reserved !== true ||
+        r.execution_authorized !== false || q?.symbol !== input.symbol ||
+        q.contractType !== input.authorization.contractType || q.stake !== input.stake ||
+        q.currency !== input.currency || !q.proposalId || !Number.isFinite(q.askPrice) ||
+        q.askPrice <= 0 || !Number.isFinite(q.payout) || q.payout <= q.askPrice ||
+        !Number.isFinite(expiry) || expiry <= Date.now()) {
+        throw new Error('indicator_reservation_response_unverified');
+    }
+    return result;
+}
+
 /** Obtains a fresh one-tick proposal and optionally reserves risk atomically on the server. */
 export async function reserveAlphaBotProposal(input: {
     accessToken: string;

@@ -143,13 +143,20 @@ export async function requestAlphaBotIndicatorAuthorization(input: {
     sessionId: string;
     symbol: string;
 }): Promise<AlphaBotIndicatorAuthorization | null> {
-    const result = await post<AlphaBotIndicatorAuthorization | { authorized: false; error?: string }>(
-        FUNCTION_BASE + '/alpha-bot-indicator-inference',
-        input.accessToken,
-        { accountId: input.accountId, sessionId: input.sessionId, symbol: input.symbol },
-        12000
-    );
-    if ('authorized' in result && result.authorized === false) return null;
+    let result: AlphaBotIndicatorAuthorization | { authorized?: false; error?: string };
+    try {
+        result = await post<AlphaBotIndicatorAuthorization | { authorized?: false; error?: string }>(
+            FUNCTION_BASE + '/alpha-bot-indicator-inference',
+            input.accessToken,
+            { accountId: input.accountId, sessionId: input.sessionId, symbol: input.symbol },
+            12000
+        );
+    } catch (error) {
+        // A valid HOLD is a normal scan result, not an execution failure.
+        if (error instanceof Error && error.message === 'no_aligned_indicator_signal') return null;
+        throw error;
+    }
+    if (result.authorized !== true) return null;
     const candidate = result as AlphaBotIndicatorAuthorization;
     if (candidate.authorized !== true || candidate.environment !== 'demo' ||
         candidate.source !== 'technical-indicators' || !candidate.authorization ||

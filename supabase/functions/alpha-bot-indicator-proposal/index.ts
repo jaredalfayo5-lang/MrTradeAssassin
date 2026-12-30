@@ -10,8 +10,8 @@ async function verify(token:unknown,accountKey:string,sessionId:string,symbol:st
  let body:R;try{body=JSON.parse(new TextDecoder().decode(decode(p[0]))) as R;}catch{return null;}
  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(KEY),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
  let ok=false;try{ok=await crypto.subtle.verify("HMAC",k,decode(p[1]),new TextEncoder().encode(p[0]));}catch{return null;}
- const now=Date.now(),issued=Number(body.issuedAt),expires=Number(body.expiresAt);
- if(!ok||body.source!=="technical-indicators"||body.accountKey!==accountKey||body.sessionId!==sessionId||body.symbol!==symbol||
+ const now=Date.now(),issued=Number(body.issuedAt),expires=Number(body.expiresAt),tickAge=now/1000-Number(body.tickEpoch);
+ if(!ok||body.source!=="technical-indicators"||body.version!=="technical-indicators-server-1.0.0"||body.accountKey!==accountKey||body.sessionId!==sessionId||body.symbol!==symbol||
    !["RISE","FALL"].includes(String(body.direction))||body.contractType!==(body.direction==="RISE"?"CALL":"PUT")||
    !Number.isFinite(Number(body.score))||Number(body.score)<0||Number(body.score)>100||
    !Number.isFinite(Number(body.entryPrice))||Number(body.entryPrice)<=0||!Number.isFinite(Number(body.tickEpoch))||
@@ -35,7 +35,7 @@ Deno.serve(async(req:Request)=>{
  if(bearer.length<20||bearer.length>4096)return json({error:"deriv_auth_required"},401,cors);
  let b:R;try{const raw=await req.text();if(raw.length>5000)return json({error:"payload_too_large"},413,cors);b=JSON.parse(raw) as R;}catch{return json({error:"invalid_json"},400,cors);}
  const accountId=typeof b.accountId==="string"?b.accountId:"",sessionId=typeof b.sessionId==="string"?b.sessionId:"",symbol=typeof b.symbol==="string"?b.symbol:"",stake=Number(b.stake),currency=typeof b.currency==="string"?b.currency.toUpperCase():"",idem=typeof b.idempotencyKey==="string"?b.idempotencyKey:"";
- if(!accountId||accountId.length>64||!/^[0-9a-f-]{36}$/i.test(sessionId)||!["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"].includes(symbol)||
+ if(!accountId||accountId.length>64||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)||!["1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V","R_10","R_25","R_50","R_75","R_100"].includes(symbol)||
    !Number.isFinite(stake)||stake<=0||!/^[A-Z]{3,8}$/.test(currency)||!/^[A-Za-z0-9:_-]{16,128}$/.test(idem))return json({error:"invalid_indicator_proposal_request"},400,cors);
  try{
   const key=await accountKey(accountId),auth=await verify(b.authorization,key,sessionId,symbol);if(!auth)return json({error:"indicator_authorization_invalid_or_expired"},403,cors);

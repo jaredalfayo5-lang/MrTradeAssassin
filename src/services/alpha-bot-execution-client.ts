@@ -120,6 +120,51 @@ export async function requestAlphaBotInference(input: {
     return result.status === 'candidate' && result.candidate ? result.candidate : null;
 }
 
+export type AlphaBotIndicatorAuthorization = {
+    authorized: true;
+    environment: 'demo';
+    source: 'technical-indicators';
+    version: string;
+    direction: 'RISE' | 'FALL';
+    contractType: 'CALL' | 'PUT';
+    score: number;
+    entryPrice: number;
+    tickEpoch: number;
+    issuedAt: number;
+    expiresAt: number;
+    authorization: string;
+    note: string;
+};
+
+/** Requests a short-lived, server-signed indicator decision; this is not purchase authorization. */
+export async function requestAlphaBotIndicatorAuthorization(input: {
+    accessToken: string;
+    accountId: string;
+    sessionId: string;
+    symbol: string;
+}): Promise<AlphaBotIndicatorAuthorization | null> {
+    const result = await post<AlphaBotIndicatorAuthorization | { authorized: false; error?: string }>(
+        FUNCTION_BASE + '/alpha-bot-indicator-inference',
+        input.accessToken,
+        { accountId: input.accountId, sessionId: input.sessionId, symbol: input.symbol },
+        12000
+    );
+    if ('authorized' in result && result.authorized === false) return null;
+    const candidate = result as AlphaBotIndicatorAuthorization;
+    if (candidate.authorized !== true || candidate.environment !== 'demo' ||
+        candidate.source !== 'technical-indicators' || !candidate.authorization ||
+        !['RISE', 'FALL'].includes(candidate.direction) ||
+        candidate.contractType !== (candidate.direction === 'RISE' ? 'CALL' : 'PUT') ||
+        !Number.isFinite(candidate.score) || candidate.score < 0 || candidate.score > 100 ||
+        !Number.isFinite(candidate.entryPrice) || candidate.entryPrice <= 0 ||
+        !Number.isFinite(candidate.tickEpoch) || !Number.isFinite(candidate.issuedAt) ||
+        !Number.isFinite(candidate.expiresAt) || candidate.expiresAt <= Date.now() ||
+        candidate.expiresAt - candidate.issuedAt > 10_000) {
+        throw new Error('indicator_authorization_response_invalid');
+    }
+    return candidate;
+}
+
 /** Obtains a fresh one-tick proposal and optionally reserves risk atomically on the server. */
 export async function reserveAlphaBotProposal(input: {
     accessToken: string;

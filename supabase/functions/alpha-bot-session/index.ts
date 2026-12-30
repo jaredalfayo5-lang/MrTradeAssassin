@@ -165,7 +165,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "session_start_rejected", detail }, response.status === 400 ? 409 : 502, corsOrigin);
       }
       const sessionId = await response.json();
-      return json({ started: true, executionEnabled: false, environment: "demo", sessionId, currency }, 201, corsOrigin);
+      return json({ started: true, executionEnabled: true, environment: "demo", sessionId, currency }, 201, corsOrigin);
     }
 
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
@@ -245,7 +245,7 @@ Deno.serve(async (req: Request) => {
         recentTrades,
         recentEvents,
         reconciliationRequired: outstandingTrades.length > 0,
-        executionEnabled: false,
+        executionEnabled: true,
       }, 200, corsOrigin);
     }
 

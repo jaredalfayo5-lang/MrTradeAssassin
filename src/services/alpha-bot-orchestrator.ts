@@ -34,6 +34,7 @@ const activeCycles = new Set<string>();
 const completedCandidates = new Set<string>();
 const MAX_RECOMMENDATION_AGE_MS = 15_000;
 const MAX_CANDIDATE_AGE_MS = 25_000;
+const ALPHA_BOT_INDICATOR_MARKETS = ['1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V','R_10','R_25','R_50','R_75','R_100'] as const;
 
 export type AlphaBotOpportunityEvaluation = {
     symbol: string;
@@ -372,9 +373,7 @@ export async function processAlphaBotRecommendations(input: {
     try {
         // Indicator decisions are independently recomputed and signed by the
         // server. Dashboard heuristic scores are never treated as probabilities.
-        const symbols = [...new Set(input.recommendations
-            .map(item => item.symbol)
-            .filter(symbol => /^[A-Z0-9_]{2,30}$/.test(symbol)))].slice(0, 13);
+        const symbols = [...ALPHA_BOT_INDICATOR_MARKETS];
         if (!symbols.length) return [];
         const authorizations = await Promise.all(symbols.map(async symbol => {
             try {

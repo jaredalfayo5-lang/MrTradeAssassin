@@ -42,7 +42,7 @@ function analyze(quotes:number[]) {
     evidence:{ema9:e9,ema21:e21,ema50:e50,rsi14:momentum,macdHistogram:macd,
       bollingerMiddle:middle,trendEfficiency14:efficiency} };
 }
-function b64(bytes:Uint8Array){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");}
+function b64(bytes:Uint8Array){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 async function sign(payload:R) {
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(SERVICE_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const body=b64(new TextEncoder().encode(JSON.stringify(payload)));
@@ -87,7 +87,7 @@ Deno.serve(async(req:Request)=>{
     "Access-Control-Allow-Headers":"authorization, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"}});
   if(req.method!=="POST")return json({error:"method_not_allowed"},405,cors);
   if(!SUPABASE_URL||!SERVICE_KEY)return json({error:"indicator_service_not_configured"},503,cors);
-  const token=req.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim()??"";
+  const token=req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()??"";
   if(token.length<20||token.length>4096)return json({error:"deriv_auth_required"},401,cors);
   let body:R;try{const raw=await req.text();if(raw.length>2000)return json({error:"payload_too_large"},413,cors);
     const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error();
@@ -95,7 +95,7 @@ Deno.serve(async(req:Request)=>{
   const accountId=typeof body.accountId==="string"?body.accountId:"";
   const sessionId=typeof body.sessionId==="string"?body.sessionId:"";
   const symbol=typeof body.symbol==="string"?body.symbol:"";
-  if(!accountId||!/^[0-9a-f-]{36}$/i.test(sessionId)||!SYMBOLS.has(symbol))return json({error:"invalid_indicator_request"},400,cors);
+  if(!accountId||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)||!SYMBOLS.has(symbol))return json({error:"invalid_indicator_request"},400,cors);
   try {
     const headers:Record<string,string>={Authorization:"Bearer "+token,Accept:"application/json"};
     if(DERIV_APP_ID)headers["Deriv-App-ID"]=DERIV_APP_ID;

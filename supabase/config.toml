@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.alpha-bot-indicator-inference]
 verify_jwt = false
+
+[functions.alpha-bot-indicator-proposal]
+verify_jwt = false

@@ -4,12 +4,31 @@ on:
   push:
     branches:
       - 'fix/**'
+      - 'feature/**'
     paths:
       - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - 'scripts/alpha-bot-deployment-preflight.mjs'
+      - 'supabase/config.toml'
+      - 'src/lib/compact-v1-features.ts'
+      - 'src/lib/compact-v1-features.test.ts'
+      - 'src/lib/compact-v1-inference.ts'
+      - 'src/lib/compact-v1-inference.test.ts'
+      - 'src/lib/model-calibration.ts'
+      - 'src/lib/model-calibration.test.ts'
+      - 'src/services/validated-model-inference.ts'
       - '.github/workflows/supabase-edge-validation.yml'
   pull_request:
     paths:
       - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - 'supabase/tests/**'
+      - 'src/lib/compact-v1-features.ts'
+      - 'src/lib/compact-v1-features.test.ts'
+      - 'src/lib/compact-v1-inference.ts'
+      - 'src/lib/compact-v1-inference.test.ts'
+      - 'src/services/validated-model-inference.ts'
       - '.github/workflows/supabase-edge-validation.yml'
   workflow_dispatch:
 
@@ -24,15 +43,133 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Validate Alpha Bot deployment safety gates
+        run: node scripts/alpha-bot-deployment-preflight.mjs
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check and test canonical compact-v1 contract inference
+        run: deno check --no-config src/lib/compact-v1-inference.ts && deno test --no-config src/lib/compact-v1-inference.test.ts
+      - name: Type-check canonical compact-v1 feature builder
+        run: deno check --no-config src/lib/compact-v1-features.ts
+      - name: Test canonical compact-v1 feature builder
+        run: deno test --no-config src/lib/compact-v1-features.test.ts
+      - name: Type-check and test shared model calibration validation
+        run: deno check --no-config src/lib/model-calibration.ts && deno test --no-config src/lib/model-calibration.test.ts
       - name: Type-check model trainer
         run: deno check --node-modules-dir=auto supabase/functions/deriv-model-trainer/index.ts
+      - name: Type-check sequential model challenger baselines
+        run: deno check supabase/functions/deriv-model-trainer/baseline-comparison.ts
+      - name: Type-check isolated digit-transition challenger
+        run: deno check supabase/functions/deriv-model-trainer/digit-transition-v1.ts
+      - name: Type-check paired digit-transition benchmark
+        run: deno check supabase/functions/deriv-model-trainer/digit-transition-benchmark-v1.ts
+      - name: Test paired chronological digit-transition benchmark
+        run: deno test supabase/functions/deriv-model-trainer/digit-transition-benchmark-v1_test.ts
+      - name: Test isolated digit-transition challenger
+        run: deno test supabase/functions/deriv-model-trainer/digit-transition-v1_test.ts
+      - name: Type-check tie-aware Rise/Fall baselines and approval gate
+        run: deno check supabase/functions/deriv-model-trainer/rise-fall-baseline.ts supabase/functions/deriv-model-trainer/validation-gate.ts
+      - name: Test model baselines and strict walk-forward approval gate
+        run: deno test supabase/functions/deriv-model-trainer/baseline-comparison_test.ts supabase/functions/deriv-model-trainer/rise-fall-baseline_test.ts supabase/functions/deriv-model-trainer/validation-gate_test.ts
+      - name: Test one-tick training sample alignment
+        run: deno test supabase/functions/deriv-model-trainer/sample-alignment.test.ts
       - name: Type-check live forecast recorder
         run: deno check --node-modules-dir=auto supabase/functions/live-forecast-recorder/index.ts
       - name: Type-check AI market intelligence
         run: deno check --node-modules-dir=auto supabase/functions/ai-market-intelligence/index.ts
       - name: Type-check rate-limit-safe tick collector
         run: deno check --node-modules-dir=auto supabase/functions/deriv-tick-collector/index.ts
+      - name: Type-check Alpha Bot session controller
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-session/index.ts
+      - name: Type-check Alpha Bot proposal risk gate
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-proposal-check/index.ts
+      - name: Type-check Alpha Bot server inference
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-inference/index.ts
+      - name: Type-check Alpha Bot inference compatibility validators
+        run: deno check supabase/functions/alpha-bot-inference/tick-window-validation.ts supabase/functions/alpha-bot-inference/artifact-compatibility.ts
+      - name: Test contiguous Alpha Bot inference tick windows and artifact compatibility
+        run: deno test supabase/functions/alpha-bot-inference/tick-window-validation_test.ts supabase/functions/alpha-bot-inference/artifact-compatibility_test.ts
+      - name: Type-check Alpha Bot contract reconciliation
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-reconcile/index.ts
+      - name: Type-check Alpha Bot demo executor
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-execute/index.ts
+      - name: Type-check Alpha Bot indicator inference and proposal
+        run: deno check --node-modules-dir=auto supabase/functions/alpha-bot-indicator-inference/index.ts supabase/functions/alpha-bot-indicator-proposal/index.ts
+
+  postgres-migration-check:
+    name: Validate Alpha Bot migrations on PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Create Supabase-compatible roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;"
+      - name: Apply Alpha Bot session and ledger migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227092500_add_alpha_bot_demo_session_and_trade_ledger.sql
+      - name: Apply Alpha Bot atomic reservation migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227113000_add_alpha_bot_atomic_trade_reservations.sql
+      - name: Test Alpha Bot reservation and STOP lifecycle
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/alpha_bot_reservations.sql
+      - name: Apply indicator reservation migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261230100000_add_alpha_bot_indicator_reservations.sql
+      - name: Test indicator reservation RPC privileges
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/alpha_bot_indicator_reservations.sql
+      - name: Prepare isolated cron and Vault fixtures
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/training_collector_gateway_migration_setup.sql
+      - name: Apply training collector gateway authentication migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227092437_fix_training_collector_gateway_api_key.sql
+      - name: Verify collector API key and cron token remain separate
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/training_collector_gateway_migration_assertions.sql
+      - name: Apply bounded contract-family training schedule migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261227134000_batch_model_training_by_contract_family.sql
+      - name: Verify all markets rotate contract-family training safely
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/batched_training_schedule_assertions.sql

@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { extractCollectorBearerToken } from "./authorization.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -174,7 +175,7 @@ Deno.serve(async (req: Request) => {
     return Response.json({ error: "collector_not_configured" }, { status: 503 });
   }
 
-  const collectorToken = req.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") || "";
+  const collectorToken = extractCollectorBearerToken(req.headers.get("authorization"));
   if (!collectorToken || !(await rpc("authorize_training_collector", { p_token: collectorToken }))) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }

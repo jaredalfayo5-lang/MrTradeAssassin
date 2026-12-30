@@ -5,3 +5,24 @@ verify_jwt = false
 
 [functions.deriv-model-trainer]
 verify_jwt = false
+
+[functions.alpha-bot-session]
+verify_jwt = false
+
+[functions.alpha-bot-proposal-check]
+verify_jwt = false
+
+[functions.alpha-bot-inference]
+verify_jwt = false
+
+[functions.alpha-bot-reconcile]
+verify_jwt = false
+
+[functions.alpha-bot-execute]
+verify_jwt = false
+
+[functions.alpha-bot-indicator-inference]
+verify_jwt = false
+
+[functions.alpha-bot-indicator-proposal]
+verify_jwt = false

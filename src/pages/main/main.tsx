@@ -46,6 +46,7 @@ import './main.scss';
 import FreeBots from '../free-bots';
 import MarketScanner from '../market-scanner';
 import TradeAssassinDigitIntelligence from '../trade-assassin-digit-intelligence';
+import AlphaBot from '../alpha-bot';
 const ChartWrapper = lazy(() => import('../chart/chart-wrapper'));
 const Tutorial = lazy(() => import('../tutorials'));
 
@@ -80,7 +81,7 @@ const AppWrapper = observer(() => {
     const { clear } = summary_card;
     const { DASHBOARD, BOT_BUILDER } = DBOT_TABS;
     const init_render = React.useRef(true);
-    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'trade_assassin_digit_intelligence'];
+    const hash = ['dashboard', 'bot_builder', 'chart', 'tutorial', 'free_bots', 'market_scanner', 'trade_assassin_digit_intelligence', 'alpha_bot'];
     const { isDesktop } = useDevice();
     const location = useLocation();
     const navigate = useNavigate();
@@ -626,6 +627,18 @@ const AppWrapper = observer(() => {
                                 id='id-trade-assassin-digit-intelligence'
                             >
                                 <TradeAssassinDigitIntelligence />
+                            </div>
+
+                            <div
+                                label={
+                                    <>
+                                        <LabelPairedChartLineCaptionRegularIcon height='24px' width='24px' fill='var(--text-general)' />
+                                        <span>Alpha Bot</span>
+                                    </>
+                                }
+                                id='id-alpha-bot'
+                            >
+                                <AlphaBot onOpenMarketScanner={() => handleTabChange(hash.indexOf('market_scanner'))} />
                             </div>
 
                         </Tabs>

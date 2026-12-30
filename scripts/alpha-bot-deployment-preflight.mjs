@@ -112,8 +112,8 @@ if (errors.length === 0) {
   }
 
   const session = read("supabase/functions/alpha-bot-session/index.ts");
-  if (!/executionEnabled:\s*false/.test(session)) {
-    errors.push("Session controller must continue reporting executionEnabled:false");
+  if (!/executionEnabled:\s*true/.test(session)) {
+    errors.push("Session controller must report the enabled demo-only indicator execution route");
   }
   const trainer = read("supabase/functions/deriv-model-trainer/index.ts");
   if (!/const RUNTIME_FEATURE_SCHEMA_READY = true;/.test(trainer) ||

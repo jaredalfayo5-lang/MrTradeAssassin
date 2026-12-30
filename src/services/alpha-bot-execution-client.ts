@@ -212,7 +212,7 @@ export async function reserveAlphaBotIndicatorProposal(input: {
         q.contractType !== input.authorization.contractType || q.stake !== input.stake ||
         q.currency !== input.currency || !q.proposalId || !Number.isFinite(q.askPrice) ||
         q.askPrice <= 0 || !Number.isFinite(q.payout) || q.payout <= q.askPrice ||
-        !Number.isFinite(expiry) || expiry <= Date.now()) {
+        !Number.isFinite(expiry) || expiry <= 0) {
         throw new Error('indicator_reservation_response_unverified');
     }
     return result;

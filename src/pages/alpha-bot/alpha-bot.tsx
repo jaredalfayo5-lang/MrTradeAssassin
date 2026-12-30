@@ -451,68 +451,37 @@ const AlphaBot = ({ onOpenMarketScanner }: AlphaBotProps) => {
                         </div>
                         <div className="alpha-bot__opportunity-preview" aria-live="polite">
                             <div className="alpha-bot__panel-heading">
-                                <div><span className="alpha-bot__eyebrow">READ-ONLY MODEL PASS</span><h3>Alpha opportunity evaluation</h3></div>
-                                <span className="alpha-bot__pill">{evaluationStatus === 'ready' ? 'EVALUATED' : evaluationStatus === 'checking' ? 'ANALYZING' : evaluationStatus === 'unavailable' ? 'UNAVAILABLE' : 'STANDBY'}</span>
+                                <div><span className="alpha-bot__eyebrow">AUTONOMOUS INDICATOR EXECUTION</span><h3>Live demo execution</h3></div>
+                                <span className="alpha-bot__pill">{evaluationStatus === 'ready' ? 'MONITORING' : evaluationStatus === 'checking' ? 'ANALYZING' : evaluationStatus === 'unavailable' ? 'UNAVAILABLE' : 'STANDBY'}</span>
                             </div>
-                            {opportunityEvaluations.length > 0 ? opportunityEvaluations.slice(0, 4).map((item, index) => (
-                                <div className="alpha-bot__candidate" key={item.symbol + ':' + item.family + ':' + index}>
-                                    <div><strong>{item.symbol} · {item.family}</strong><small>{item.contractType} {item.modelVersion ? '· ' + item.modelVersion : ''}</small></div>
+                            {executionResults.length > 0 ? executionResults.slice(0, 4).map((item, index) => (
+                                <div className="alpha-bot__candidate" key={item.symbol + ':execution:' + index}>
+                                    <div><strong>{item.symbol} · {item.family}</strong><small>SERVER-VALIDATED INDICATOR ROUTE</small></div>
                                     <div className="alpha-bot__candidate-meta">
-                                        <b>{item.status === 'model_candidate' && typeof item.probability === 'number' ? (item.probability * 100).toFixed(1) + '% model probability' : item.status.toUpperCase()}</b>
-                                        <span className={item.status === 'model_candidate' ? 'is-qualified' : 'is-watch'}>{item.status === 'model_candidate' ? 'INFERENCE ONLY · NOT APPROVED TO TRADE' : 'HELD'}</span>
+                                        <b>{item.status.replace('_', ' ').toUpperCase()}</b>
+                                        <span className={item.status === 'opened' ? 'is-qualified' : 'is-watch'}>{item.tradeId ? 'TRADE ' + item.tradeId.slice(0, 8) : 'NO PURCHASE CONFIRMED'}</span>
                                     </div>
                                     <p>{item.reason}</p>
                                 </div>
-                            )) : <p className="alpha-bot__market-placeholder">{evaluationStatus === 'checking' ? 'Requesting fresh signed model evaluations…' : evaluationStatus === 'unavailable' ? 'Model evaluation is unavailable. No fallback or trade action is permitted.' : 'Initialize a verified demo session and wait for fresh qualified scanner setups.'}</p>}
-                            <div className="alpha-bot__proposal-review">
-                                <span className="alpha-bot__eyebrow">LIVE DERIV PROPOSAL REVIEW</span>
-                                {proposalEvaluations.length > 0 ? proposalEvaluations.slice(0, 4).map((item, index) => (
-                                    <div className="alpha-bot__candidate" key={item.symbol + ':proposal:' + index}>
-                                        <div><strong>{item.symbol} · {item.family}</strong><small>{item.contractType} · {item.status.replace('_', ' ').toUpperCase()}</small></div>
-                                        {typeof item.askPrice === 'number' && typeof item.payout === 'number' ? (
-                                            <div className="alpha-bot__candidate-meta">
-                                                <b>Ask {item.askPrice.toFixed(2)} · Payout {item.payout.toFixed(2)}</b>
-                                                <span className={item.status === 'positive_ev' ? 'is-qualified' : 'is-watch'}>EV {typeof item.expectedValue === 'number' ? (item.expectedValue >= 0 ? '+' : '') + item.expectedValue.toFixed(3) : '—'}</span>
-                                            </div>
-                                        ) : null}
-                                        <p>{item.reason}</p>
-                                    </div>
-                                )) : <p className="alpha-bot__market-placeholder">Waiting for a validated model candidate and a fresh Deriv proposal quote.</p>}
-                            </div>
+                            )) : <p className="alpha-bot__market-placeholder">{evaluationStatus === 'checking' ? 'Checking live Deriv ticks and signed indicator opportunities…' : 'RUN a verified demo session to activate autonomous indicator execution.'}</p>}
                             <div className="alpha-bot__risk-review">
-                                <span className="alpha-bot__eyebrow">INDEPENDENT RISK DECISION</span>
-                                <div className="alpha-bot__registry-status">
-                                    <span>Session exposure</span>
-                                    <strong>{serverSession ? formatMoney(serverSession.open_exposure, serverSession.currency) + ' / ' + formatMoney(serverSession.max_combined_exposure, serverSession.currency) : 'Not verified'}</strong>
-                                </div>
-                                <div className="alpha-bot__registry-status">
-                                    <span>Per-trade stake ceiling</span>
-                                    <strong>{serverSession ? formatMoney(serverSession.max_stake, serverSession.currency) : 'Not verified'}</strong>
-                                </div>
-                                {riskDecisions.length > 0 ? riskDecisions.slice(0, 4).map((item, index) => (
-                                    <div className="alpha-bot__candidate" key={item.symbol + ':risk:' + index}>
-                                        <div><strong>{item.symbol} · {item.family}</strong><small>{item.status === 'risk_eligible_for_review' ? 'ELIGIBLE FOR SERVER RESERVATION REVIEW' : 'RISK BLOCKED'}</small></div>
-                                        <div className="alpha-bot__candidate-meta">
-                                            <b>Stake {formatMoney(item.stake, serverSession?.currency || 'USD')}</b>
-                                            <span className={item.status === 'risk_eligible_for_review' ? 'is-qualified' : 'is-watch'}>Projected exposure {formatMoney(item.projectedExposure, serverSession?.currency || 'USD')}</span>
-                                        </div>
-                                        <p>{item.reason}</p>
-                                    </div>
-                                )) : <p className="alpha-bot__market-placeholder">No positive-EV proposal is currently eligible for risk review.</p>}
+                                <span className="alpha-bot__eyebrow">SERVER-ENFORCED RISK CONTROLS</span>
+                                <div className="alpha-bot__registry-status"><span>Session exposure</span><strong>{serverSession ? formatMoney(serverSession.open_exposure, serverSession.currency) + ' / ' + formatMoney(serverSession.max_combined_exposure, serverSession.currency) : 'Not verified'}</strong></div>
+                                <div className="alpha-bot__registry-status"><span>Per-trade stake ceiling</span><strong>{serverSession ? formatMoney(serverSession.max_stake, serverSession.currency) : 'Not verified'}</strong></div>
+                                <small>Indicator scores are heuristic rankings, not probabilities. The server enforces demo-account status, fresh quotes, session heartbeat, stop-loss, target-profit, stake, exposure and no-retry reconciliation.</small>
                             </div>
-                            <small>Risk evaluation is read-only and selects at most one highest-EV candidate. The server must still perform an atomic risk reservation. No purchase is authorized.</small>
                         </div>
                         <AlphaBotIndicatorPanel symbols={freshMarketRecommendations.map(item => item.symbol)} onSignalsChange={handleIndicatorSignalsChange} />
                         <div className="alpha-bot__contract-tags"><span>RISE / FALL</span><span>EVEN / ODD</span><span>OVER / UNDER</span><span>MATCH / DIFFER</span></div>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--intelligence" id="alpha-bot-intelligence">
-                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">MODEL CONSENSUS</span><h3>Intelligence ensemble</h3></div><span className="alpha-bot__pill">{registryState === 'ready' ? 'REGISTRY LOADED' : registryState === 'checking' ? 'CHECKING' : 'HOLD'}</span></div>
+                        <div className="alpha-bot__panel-heading"><div><span className="alpha-bot__eyebrow">TECHNICAL ANALYSIS</span><h3>Indicator intelligence</h3></div><span className="alpha-bot__pill">{registryState === 'ready' ? 'REGISTRY LOADED' : registryState === 'checking' ? 'CHECKING' : 'HOLD'}</span></div>
                         <div className="alpha-bot__registry-status"><span>Validated registry</span><strong>{registryState === 'ready' ? approvedModelCount + ' approved artifacts' : registryState === 'empty' ? '0 approved artifacts' : registryState === 'unavailable' ? 'Unavailable' : 'Checking…'}</strong></div>
                         <div className="alpha-bot__ensemble">
                             {['Statistical models', 'Machine learning', 'Technical strategies', 'Regime detection'].map((item, index) => <div key={item}><span className="alpha-bot__ensemble-icon">{['∑', '◇', '⌁', '◉'][index]}</span><span>{item}</span><b>{index === 1 ? registryState === 'ready' ? 'REGISTRY' : registryState.toUpperCase() : 'ADVISORY'}</b></div>)}
                         </div>
-                        <p className="alpha-bot__panel-footnote">The shared Hybrid Prediction Engine supplies approved model candidates only after strict registry checks. Candidates remain subject to live technical, adaptive-regime, contract-availability and server-side risk gates; this page does not authorize purchases.</p>
+                        <p className="alpha-bot__panel-footnote">Alpha Bot currently uses independent technical indicators and server-recomputed live Deriv tick data. The unfinished Hybrid Prediction Engine is not a dependency for indicator-driven demo execution.</p>
                     </article>
 
                     <article className="alpha-bot__panel alpha-bot__panel--notifications" id="alpha-bot-settings">

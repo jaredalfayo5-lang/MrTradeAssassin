@@ -31,7 +31,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":cors,"Access-Control-Allow-Headers":"authorization, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"}});
  if(req.method!=="POST")return json({error:"method_not_allowed"},405,cors);
  if(!URL||!KEY)return json({error:"service_not_configured"},503,cors);
- const bearer=req.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim()??"";
+ const bearer=req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()??"";
  if(bearer.length<20||bearer.length>4096)return json({error:"deriv_auth_required"},401,cors);
  let b:R;try{const raw=await req.text();if(raw.length>5000)return json({error:"payload_too_large"},413,cors);b=JSON.parse(raw) as R;}catch{return json({error:"invalid_json"},400,cors);}
  const accountId=typeof b.accountId==="string"?b.accountId:"",sessionId=typeof b.sessionId==="string"?b.sessionId:"",symbol=typeof b.symbol==="string"?b.symbol:"",stake=Number(b.stake),currency=typeof b.currency==="string"?b.currency.toUpperCase():"",idem=typeof b.idempotencyKey==="string"?b.idempotencyKey:"";

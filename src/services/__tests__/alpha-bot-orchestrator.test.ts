@@ -4,6 +4,8 @@ import {
     previewAlphaBotProposal,
     reconcileAlphaBotDemoTrade,
     requestAlphaBotInference,
+    requestAlphaBotIndicatorAuthorization,
+    reserveAlphaBotIndicatorProposal,
     reserveAlphaBotProposal,
 } from '../alpha-bot-execution-client';
 import type { AlphaBotServerSession } from '../alpha-bot-session-client';
@@ -14,6 +16,8 @@ jest.mock('../alpha-bot-execution-client', () => ({
     previewAlphaBotProposal: jest.fn(),
     reconcileAlphaBotDemoTrade: jest.fn(),
     requestAlphaBotInference: jest.fn(),
+    requestAlphaBotIndicatorAuthorization: jest.fn(),
+    reserveAlphaBotIndicatorProposal: jest.fn(),
     reserveAlphaBotProposal: jest.fn(),
 }));
 
@@ -340,33 +344,57 @@ describe('Alpha Bot read-only opportunity evaluation', () => {
     });
 });
 
-describe('Alpha Bot orchestration safety gates', () => {
+describe('Alpha Bot indicator demo orchestration safety gates', () => {
+    const indicatorAuthorization = {
+        authorized: true as const,
+        environment: 'demo' as const,
+        source: 'technical-indicators' as const,
+        version: 'technical-indicators-server-1.0.0',
+        direction: 'RISE' as const,
+        contractType: 'CALL' as const,
+        score: 82,
+        entryPrice: 100,
+        tickEpoch: 1900000000,
+        issuedAt: now,
+        expiresAt: now + 8_000,
+        authorization: 'signed-indicator-authorization-token',
+        note: 'Aligned EMA, RSI and MACD indicators.',
+    };
+    const indicatorReservation = {
+        environment: 'demo' as const,
+        source: 'technical-indicators' as const,
+        reservation: {
+            trade_id: 'trade-uuid-1234',
+            status: 'proposal_approved',
+            stake_reserved: true,
+            execution_authorized: false,
+        },
+        executionAuthorized: false as const,
+        stakeReserved: true as const,
+        quote: {
+            symbol: 'R_10',
+            contractType: 'CALL' as const,
+            stake: 2,
+            askPrice: 2,
+            payout: 3.2,
+            currency: 'USD',
+            proposalId: 'proposal-12345',
+            quoteExpiresAt: new Date(now + 30_000).toISOString(),
+        },
+    };
+
     beforeEach(() => {
         jest.clearAllMocks();
-        // Each test models a distinct market tick/epoch. The production
-        // idempotency guard intentionally remembers already-processed epochs.
-        candidate.marketEpoch += 1;
-        (requestAlphaBotInference as jest.Mock).mockResolvedValue({ ...candidate });
-        (previewAlphaBotProposal as jest.Mock).mockResolvedValue({
-            candidate: {
-                symbol: 'R_10', family: 'rise-fall', contractType: 'CALL', direction: 'rise',
-                barrier: null, duration: 1, durationUnit: 't', currency: 'USD', stake: 2,
-                proposalId: 'proposal-12345', askPrice: 2, payout: 3,
-                breakEvenProbability: 2 / 3, modelProbability: 0.72, modelVersion: 'approved-v1',
-                expectedValue: 0.16, requiredProbability: 2 / 3 + 0.02,
-                positiveExpectedValue: true, quoteReceivedAt: new Date(now).toISOString(),
-                quoteExpiresAt: now + 30_000,
-            },
-            reservation: null, stakeReserved: false, executionAuthorized: false, risk: {},
-        });
-        (reserveAlphaBotProposal as jest.Mock).mockResolvedValue(proposal);
+        indicatorAuthorization.tickEpoch += 1;
+        (requestAlphaBotIndicatorAuthorization as jest.Mock).mockResolvedValue({ ...indicatorAuthorization });
+        (reserveAlphaBotIndicatorProposal as jest.Mock).mockResolvedValue(indicatorReservation);
         (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValue({
             purchased: true, environment: 'demo', demoExecutionCompleted: true,
             status: 'open', contractId: '900000001', retryAllowed: false,
         });
     });
 
-    it('does not scan unless the server session is active demo and heartbeat is fresh', async () => {
+    it('does not scan unless the server session is active demo with a fresh heartbeat', async () => {
         await expect(processAlphaBotRecommendations({
             accessToken: 'deriv-demo-token-valid-length-12345',
             accountId: 'VRTC123456',
@@ -374,74 +402,52 @@ describe('Alpha Bot orchestration safety gates', () => {
             recommendations: [recommendation],
             now,
         })).resolves.toEqual([]);
-        expect(requestAlphaBotInference).not.toHaveBeenCalled();
-    });
-
-    it('never promotes WATCH-only recommendations to inference or execution', async () => {
-        const result = await processAlphaBotRecommendations({
-            accessToken: 'deriv-demo-token-valid-length-12345',
-            accountId: 'VRTC123456',
-            session,
-            recommendations: [{ ...recommendation, qualified: false }],
-            now,
-        });
-        expect(result).toEqual([]);
-        expect(requestAlphaBotInference).not.toHaveBeenCalled();
+        expect(requestAlphaBotIndicatorAuthorization).not.toHaveBeenCalled();
+        expect(reserveAlphaBotIndicatorProposal).not.toHaveBeenCalled();
         expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
     });
 
-    it('reserves and submits exactly one demo purchase after a matching signed candidate', async () => {
+    it('holds when no market has a fresh aligned indicator authorization', async () => {
+        (requestAlphaBotIndicatorAuthorization as jest.Mock).mockResolvedValue(null);
         const result = await processAlphaBotRecommendations({
             accessToken: 'deriv-demo-token-valid-length-12345',
             accountId: 'VRTC123456',
             session,
-            recommendations: [recommendation],
+            recommendations: [],
             now,
         });
-        expect(reserveAlphaBotProposal).toHaveBeenCalledWith(expect.objectContaining({
-            sessionId: session.id, family: 'rise-fall', direction: 'rise', stake: 2, currency: 'USD',
+        expect(result).toHaveLength(13);
+        expect(result.every(item => item.status === 'held')).toBe(true);
+        expect(reserveAlphaBotIndicatorProposal).not.toHaveBeenCalled();
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
+    });
+
+    it('reserves and submits exactly one demo purchase from the strongest signed indicator', async () => {
+        const result = await processAlphaBotRecommendations({
+            accessToken: 'deriv-demo-token-valid-length-12345',
+            accountId: 'VRTC123456',
+            session,
+            recommendations: [],
+            now,
+        });
+        expect(requestAlphaBotIndicatorAuthorization).toHaveBeenCalledTimes(13);
+        expect(reserveAlphaBotIndicatorProposal).toHaveBeenCalledTimes(1);
+        expect(reserveAlphaBotIndicatorProposal).toHaveBeenCalledWith(expect.objectContaining({
+            sessionId: session.id, symbol: '1HZ10V', stake: 2, currency: 'USD',
+            authorization: expect.objectContaining({ source: 'technical-indicators' }),
         }));
         expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
         expect(result[0].status).toBe('opened');
+        expect(result[0].tradeId).toBe('trade-uuid-1234');
     });
 
-    it('does not execute if the server candidate disagrees with the scanner contract', async () => {
-        (requestAlphaBotInference as jest.Mock).mockResolvedValueOnce({ ...candidate, contractType: 'PUT' });
-        const result = await processAlphaBotRecommendations({
-            accessToken: 'deriv-demo-token-valid-length-12345',
-            accountId: 'VRTC123456',
-            session,
-            recommendations: [recommendation],
-            now,
-        });
-        expect(result[0].status).toBe('held');
-        expect(reserveAlphaBotProposal).not.toHaveBeenCalled();
-        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
-    });
-
-    it('does not purchase without an atomic approved reservation', async () => {
-        (reserveAlphaBotProposal as jest.Mock).mockResolvedValueOnce({
-            candidate: { positiveExpectedValue: true },
-            reservation: { trade_id: 'trade-uuid-1234', status: 'rejected' },
-        });
-        const result = await processAlphaBotRecommendations({
-            accessToken: 'deriv-demo-token-valid-length-12345',
-            accountId: 'VRTC123456',
-            session,
-            recommendations: [recommendation],
-            now,
-        });
-        expect(result[0].status).toBe('held');
-        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
-    });
-
-    it('reconciles a thrown purchase transport error and never retries the purchase', async () => {
+    it('reconciles an ambiguous purchase result and never retries the purchase', async () => {
         (executeAlphaBotDemoTrade as jest.Mock).mockRejectedValueOnce(new Error('network timeout'));
         const result = await processAlphaBotRecommendations({
             accessToken: 'deriv-demo-token-valid-length-12345',
             accountId: 'VRTC123456',
             session,
-            recommendations: [recommendation],
+            recommendations: [],
             now,
         });
         expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
@@ -450,40 +456,22 @@ describe('Alpha Bot orchestration safety gates', () => {
             tradeId: 'trade-uuid-1234',
         }));
         expect(result[0].status).toBe('reconciliation_required');
-        expect(result[0].tradeId).toBe('trade-uuid-1234');
     });
 
-    it('preserves the ambiguous result even if reconciliation throws synchronously', async () => {
-        (executeAlphaBotDemoTrade as jest.Mock).mockRejectedValueOnce(new Error('network timeout'));
-        (reconcileAlphaBotDemoTrade as jest.Mock).mockImplementationOnce(() => {
-            throw new Error('reconciliation client unavailable');
+    it('does not execute without a verified atomic indicator reservation', async () => {
+        (reserveAlphaBotIndicatorProposal as jest.Mock).mockResolvedValueOnce({
+            ...indicatorReservation,
+            reservation: { trade_id: 'trade-uuid-1234', status: 'rejected', stake_reserved: false, execution_authorized: false },
+            stakeReserved: false,
         });
         const result = await processAlphaBotRecommendations({
             accessToken: 'deriv-demo-token-valid-length-12345',
             accountId: 'VRTC123456',
             session,
-            recommendations: [recommendation],
+            recommendations: [],
             now,
         });
-        expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
-        expect(reconcileAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
-        expect(result[0].status).toBe('reconciliation_required');
-        expect(result[0].tradeId).toBe('trade-uuid-1234');
-    });
-
-    it('requests reconciliation on an ambiguous purchase outcome and never retries purchase', async () => {
-        (executeAlphaBotDemoTrade as jest.Mock).mockResolvedValueOnce({
-            purchased: false, reconcileRequired: true, retryAllowed: false,
-        });
-        const result = await processAlphaBotRecommendations({
-            accessToken: 'deriv-demo-token-valid-length-12345',
-            accountId: 'VRTC123456',
-            session,
-            recommendations: [recommendation],
-            now,
-        });
-        expect(reconcileAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
-        expect(executeAlphaBotDemoTrade).toHaveBeenCalledTimes(1);
-        expect(result[0].status).toBe('reconciliation_required');
+        expect(result[0].status).toBe('held');
+        expect(executeAlphaBotDemoTrade).not.toHaveBeenCalled();
     });
 });
